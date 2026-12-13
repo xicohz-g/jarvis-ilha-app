@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Jarvis — ilha</title>
+<link rel="stylesheet" href="mascote.css">
+<style>
+  :root {
+    --acento: #5CE1FF;
+    --verde: #5BE38A; --vermelho: #FF4D55; --ambar: #FFB547;
+    --mola: linear(0, 0.0072 1%, 0.0281 2%, 0.1116 4.1%, 0.4237 8.4%, 0.7224 13.2%, 0.8556 16.2%, 0.9535 19.6%, 1.0125 23.4%, 1.0425 27.5%, 1.0516 32.3%, 1.0478 36.9%, 1.0233 47.9%, 1.0039 61%, 0.998 74.7%, 1);
+    --mola-forte: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
+  }
+[hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none;
+    font-family: "Segoe UI", system-ui, sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+  body.navegador { background: linear-gradient(160deg, #e89a8c, #8f7fd6 45%, #5b78c9); }
+
+  .ilha {
+    position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+    width: 150px; height: 34px; background: #000; color: #fff;
+    border-radius: 0 0 17px 17px;
+    box-shadow: 0 10px 28px -6px rgba(0,0,0,.55), 0 0 0 .5px rgba(255,255,255,.06) inset;
+    transition: width .62s var(--mola), height .62s var(--mola), border-radius .62s var(--mola), box-shadow .3s;
+    cursor: pointer; contain: layout;
+  }
+  /* curvinhas que ligam a ilha à borda da tela, como um entalhe de verdade */
+  .ilha::before, .ilha::after { content: ""; position: absolute; top: 0; width: 12px; height: 12px; pointer-events: none; }
+  .ilha::before { left: -12px; background: radial-gradient(circle at 0 100%, transparent 11.5px, #000 12px); }
+  .ilha::after { right: -12px; background: radial-gradient(circle at 100% 100%, transparent 11.5px, #000 12px); }
+  .ilha.engolir { animation: engolir .55s var(--mola-forte); }
+  .ilha.cuspir { animation: cuspir .5s ease-out; }
+  @keyframes engolir { 0% { transform: translateX(-50%) scale(1); } 35% { transform: translateX(-50%) scale(1.14, 1.22); } 100% { transform: translateX(-50%) scale(1); } }
+  @keyframes cuspir { 0% { transform: translateX(-50%) scale(1); } 40% { transform: translateX(-50%) scale(.92, .86); } 100% { transform: translateX(-50%) scale(1); } }
+
+  .camada { position: absolute; inset: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 10px;
+    opacity: 0; filter: blur(6px); transform: scale(.94); pointer-events: none;
+    transition: opacity .22s ease, filter .3s ease, transform .45s var(--mola); white-space: nowrap; overflow: hidden; }
+  .camada.ativa { opacity: 1; filter: none; transform: none; pointer-events: auto; transition-delay: .12s, .12s, .08s; }
+
+  .mini { width: 22px; height: 22px; flex: none; }
+  .mini-grande { width: 28px; height: 28px; }
+  .ponto { width: 7px; height: 7px; border-radius: 50%; background: var(--verde); flex: none; box-shadow: 0 0 8px var(--verde); }
+  .ponto.vermelho { background: var(--vermelho); box-shadow: 0 0 10px var(--vermelho); animation: pulsar 1.1s ease-in-out infinite; }
+  @keyframes pulsar { 50% { transform: scale(.6); opacity: .6; } }
+  .hora { font: 600 13px/1 Bahnschrift, "Segoe UI", sans-serif; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+  .espaco { flex: 1; }
+  .texto { font-size: 13px; color: #e9eaee; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .texto.apagado { color: #9a9ca4; }
+
+  .bt { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; flex: none;
+    background: rgba(255,255,255,.1); color: #d8d9de; border: 0; padding: 0; cursor: pointer; transition: background .2s, transform .2s; }
+  .bt:hover { background: rgba(255,255,255,.2); transform: scale(1.08); }
+  .bt svg { width: 13px; height: 13px; }
+  .bt.mic { background: color-mix(in srgb, var(--acento) 22%, transparent); color: var(--acento); }
+  .bt.parar { background: var(--vermelho); color: #fff; border-radius: 7px; }
+
+  /* barras do microfone */
+  .barras { display: flex; align-items: center; gap: 2.5px; height: 18px; }
+  .barras i { width: 3px; height: 4px; border-radius: 2px; background: var(--vermelho); transition: height .08s linear; }
+  .barras.verde i { background: var(--acento); }
+  /* equalizador da música */
+  .eq { display: flex; align-items: flex-end; gap: 2px; height: 11px; }
+  .eq i { width: 2.5px; background: var(--verde); border-radius: 1px; animation: eq .9s ease-in-out infinite alternate; }
+  .eq i:nth-child(2) { animation-delay: -.3s; } .eq i:nth-child(3) { animation-delay: -.6s; } .eq i:nth-child(4) { animation-delay: -.15s; }
+  @keyframes eq { from { height: 3px; } to { height: 11px; } }
+  /* reticências */
+  .pontinhos { display: flex; gap: 3px; }
+  .pontinhos i { width: 4px; height: 4px; border-radius: 50%; background: var(--vermelho); animation: pt 1s ease-in-out infinite; }
+  .pontinhos.verde i { background: var(--verde); }
+  .pontinhos i:nth-child(2) { animation-delay: .15s; } .pontinhos i:nth-child(3) { animation-delay: .3s; }
+  @keyframes pt { 0%, 100% { transform: translateY(0); opacity: .45; } 40% { transform: translateY(-3px); opacity: 1; } }
+
+  /* fala: várias linhas */
+  .camada[data-m="falando"] { align-items: flex-start; padding-top: 7px; padding-bottom: 7px; }
+  .fala-box { flex: 1; min-width: 0; max-height: 58px; overflow: hidden; white-space: normal; font-size: 13px; line-height: 19px;
+    color: #f1f2f5; mask-image: linear-gradient(to bottom, transparent 0, #000 6px); }
+  .fala-box .cursor { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--acento); margin-left: 4px; vertical-align: middle; animation: pulsar 1s infinite; }
+
+  /* aviso: vira um cartãozinho */
+  .camada[data-m="aviso"] { gap: 12px; padding: 0 14px; }
+  .aviso-ic { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--cor-aviso, var(--acento)); color: #111; }
+  .aviso-ic svg { width: 20px; height: 20px; }
+  .aviso-tit { font: 600 14px/1.2 Bahnschrift, "Segoe UI", sans-serif; }
+  .aviso-sub { font-size: 12px; color: #a6a8af; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; max-width: 270px; }
+  .aviso-tempo { position: absolute; left: 14px; right: 14px; bottom: 6px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .aviso-tempo i { display: block; height: 100%; background: var(--cor-aviso, var(--acento)); transform-origin: left; }
+
+  .bt-txt { height: 28px; padding: 0 12px; border-radius: 14px; border: 0; background: rgba(255,255,255,.12); color: #fff; font: 600 12px "Segoe UI"; cursor: pointer; flex: none; }
+  .bt-txt:hover { background: rgba(255,255,255,.2); }
+  .bt-txt.verde { background: #5BE38A; color: #06130a; }
+  .camada[data-m="confirmar"] { gap: 10px; padding: 0 12px 0 14px; }
+  .progresso { position: absolute; left: 12px; right: 12px; bottom: 5px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; }
+  .progresso i { display: block; height: 100%; width: 0; background: var(--acento); transition: width .3s ease; }
+  .pct { font: 600 12px Bahnschrift, sans-serif; color: var(--acento); font-variant-numeric: tabular-nums; }
+  .musica-t { font-size: 12.5px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+  .musica-t b { font-weight: 600; } .musica-t span { color: #9a9ca4; }
+
+  @media (prefers-reduced-motion: reduce) { .ilha, .camada { transition-duration: .01s !important; } }
+</style>
+</head>
+<body>
+<div class="ilha" id="ilha" role="button" aria-label="Jarvis">
+  <div class="camada ativa" data-m="repouso">
+    <div class="mini" data-mascote></div>
+    <span class="ponto" id="ponto"></span>
+    <span class="eq" id="eq" hidden><i></i><i></i><i></i><i></i></span>
+    <span class="hora" id="hora">--:--</span>
+  </div>
+  <div class="camada" data-m="espiar">
+    <div class="mini" data-mascote></div>
+    <div class="texto" id="espiar-txt"></div>
+    <span class="espaco"></span>
+    <span id="espiar-musica" hidden style="display:flex;gap:4px">
+      <button class="bt" data-musica="anterior" title="Anterior"></button>
+      <button class="bt" data-musica="alternar" title="Tocar/pausar"></button>
+      <button class="bt" data-musica="proxima" title="Próxima"></button>
+    </span>
+    <button class="bt mic" id="bt-mic" title="Falar com o Jarvis"></button>
+  </div>
+  <div class="camada" data-m="ouvindo">
+    <div class="mini" data-mascote="ouvindo"></div>
+    <span class="ponto vermelho"></span>
+    <span class="texto apagado">Fale…</span>
+    <span class="espaco"></span>
+    <span class="barras" id="barras"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    <button class="bt" data-acao="cancelar" title="Cancelar"></button>
+    <button class="bt" data-acao="expandir" title="Abrir a conversa"></button>
+  </div>
+  <div class="camada" data-m="pensando">
+    <div class="mini" data-mascote="pensando"></div>
+    <span class="texto" id="pensando-txt"></span>
+    <span class="espaco"></span>
+    <span class="pontinhos verde"><i></i><i></i><i></i></span>
+    <button class="bt" data-acao="cancelar" title="Cancelar"></button>
+    <button class="bt" data-acao="expandir" title="Abrir a conversa"></button>
+  </div>
+  <div class="camada" data-m="falando">
+    <div class="mini mini-grande" data-mascote="falando"></div>
+    <div class="fala-box" id="fala-box"></div>
+    <button class="bt" data-acao="calar" title="Parar de falar"></button>
+  </div>
+  <div class="camada" data-m="aviso">
+    <div class="aviso-ic" id="aviso-ic"></div>
+    <div style="min-width:0;flex:1"><div class="aviso-tit" id="aviso-tit"></div><div class="aviso-sub" id="aviso-sub"></div></div>
+    <button class="bt" data-acao="fechar-aviso" title="Fechar"></button>
+    <div class="aviso-tempo"><i id="aviso-tempo"></i></div>
+  </div>
+  <div class="camada" data-m="confirmar">
+    <div class="aviso-ic" id="conf-ic" style="--cor-aviso:#5BE38A"></div>
+    <div style="min-width:0;flex:1"><div class="aviso-tit" id="conf-tit"></div><div class="aviso-sub" id="conf-sub"></div></div>
+    <button class="bt-txt" data-acao="cancelar-envio">Cancelar</button>
+    <button class="bt-txt verde" data-acao="mandar">Mandar</button>
+  </div>
+  <div class="camada" data-m="trabalhando">
+    <div class="mini mini-grande" data-mascote="trabalhando"></div>
+    <span class="texto" id="trab-txt"></span>
+    <span class="espaco"></span>
+    <span class="pct" id="trab-pct"></span>
+    <div class="progresso"><i id="trab-barra"></i></div>
+  </div>
+  <div class="camada" data-m="gravando">
+    <span class="ponto vermelho"></span>
+    <span class="hora" id="grav-tempo">00:00</span>
+    <span class="espaco"></span>
+    <button class="bt parar" data-acao="parar-gravacao" title="Parar a gravação"></button>
+  </div>
+</div>
+
+<script src="comum.js"></script>
+<script src="mascote.js"></script>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const ilhaEl = $("#ilha");
+  if (!/QtWebEngine/.test(navigator.userAgent)) document.body.classList.add("navegador");
+
+  // ícones dos botões
+  document.querySelectorAll('[data-acao="cancelar"],[data-acao="fechar-aviso"],[data-acao="calar"]').forEach((b) => b.innerHTML = J.icone("x"));
+  document.querySelectorAll('[data-acao="expandir"]').forEach((b) => b.innerHTML = J.icone("expandir"));
+  $('[data-acao="parar-gravacao"]').innerHTML = '<svg viewBox="0 0 24 24" width="10" height="10"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="#fff"/></svg>';
+  $("#bt-mic").innerHTML = J.icone("mic");
+  $('[data-musica="anterior"]').innerHTML = J.icone("ant");
+  $('[data-musica="proxima"]').innerHTML = J.icone("prox");
+
+  let entalho = {};
+  let cfg = {}, ajustes = {}, modo = "repouso", info = {}, musica = { tocando: false }, appAberto = false;
+
+  // tamanhos de cada modo
+  function medir(m) {
+    switch (m) {
+      case "repouso": return [(musica.tocando ? 158 : 146) - (entalho.hora === false ? 42 : 0), 34];
+      case "espiar": return [musica.tocando ? 360 : 268, 38];
+      case "ouvindo": return [430, 40];
+      case "pensando": return [Math.max(300, Math.min(560, 150 + textoLargura(info.texto))), 40];
+      case "falando": {
+        const w = 580; const linhas = Math.ceil(textoLargura(info.texto) / (w - 90));
+        return [Math.max(340, Math.min(w, 110 + textoLargura(info.texto))), linhas <= 1 ? 42 : linhas === 2 ? 56 : 74];
+      }
+      case "aviso": return [400, 74];
+      case "confirmar": return [500, 74];
+      case "trabalhando": return [340, 42];
+      case "gravando": return [190, 34];
+    }
+    return [146, 34];
+  }
+  const regua = document.createElement("canvas").getContext("2d");
+  function textoLargura(t) { regua.font = "13px 'Segoe UI'"; return regua.measureText(t || "").width; }
+
+  // máscara da janela: a área clicável acompanha a ilha
+  // (cresce na hora; encolhe só depois que a animação termina, para não cortar a ilha)
+  let mascaraTimer;
+  const mascara = (w, h) => J.api.post("/api/host", { cmd: "mascara", w: Math.ceil(w) + 64, h: Math.ceil(h) + 30 });
+  let tamAtual = [146, 34];
+  function aplicarTamanho() {
+    const [w, h] = medir(modo);
+    ilhaEl.style.width = w + "px"; ilhaEl.style.height = h + "px";
+    const raio = h >= 56 ? 22 : h / 2;
+    ilhaEl.style.borderRadius = `0 0 ${raio}px ${raio}px`;
+    mascara(Math.max(w, tamAtual[0]), Math.max(h, tamAtual[1]));
+    clearTimeout(mascaraTimer);
+    mascaraTimer = setTimeout(() => mascara(w, h), 700);
+    tamAtual = [w, h];
+  }
+
+  // mascotes pequenos
+  const mascotes = [];
+  function desenharMascotes() {
+    document.querySelectorAll("[data-mascote]").forEach((el) => {
+      const ex = el.dataset.mascote || (info.humor && modo === "repouso" ? "repouso" : "repouso");
+      const lupa = ex === "trabalhando";
+      el.innerHTML = Mascote.svg(cfg, lupa ? "pensando" : ex, lupa ? { lupa: true, acessorio: "nenhum" } : {});
+    });
+  }
+
+  function mudar(novo) {
+    if (novo === modo && novo !== "falando" && novo !== "pensando" && novo !== "aviso") { aplicarTamanho(); return; }
+    modo = novo;
+    document.querySelectorAll(".camada").forEach((c) => c.classList.toggle("ativa", c.dataset.m === modo));
+    aplicarTamanho();
+  }
+
+  // ----- modos -----
+  let digitar, avisoTimer, gravTimer;
+  function receberIlha(d) {
+    info = d;
+    clearInterval(digitar); clearTimeout(avisoTimer); clearInterval(gravTimer);
+    const m = d.modo;
+    if (m === "pensando") $("#pensando-txt").textContent = d.texto && d.texto !== "…" ? d.texto : "Pensando";
+    if (m === "falando") {
+      const box = $("#fala-box"); let i = 0; const t = d.texto || "";
+      box.innerHTML = ""; const span = document.createElement("span"); box.appendChild(span);
+      const cur = document.createElement("i"); cur.className = "cursor"; box.appendChild(cur);
+      digitar = setInterval(() => {
+        i += 2; span.textContent = t.slice(0, i); box.scrollTop = box.scrollHeight;
+        if (i >= t.length) { clearInterval(digitar); cur.remove(); }
+      }, 1000 / 32);
+    }
+    if (m === "aviso") {
+      const cores = { verde: "#5BE38A", vermelho: "#FF5D62", ambar: "#FFB547" };
+      ilhaEl.style.setProperty("--cor-aviso", cores[d.cor] || "var(--acento)");
+      $("#aviso-ic").innerHTML = J.icone(d.icone || "sino");
+      $("#aviso-tit").textContent = d.texto || "";
+      $("#aviso-sub").textContent = d.sub || "";
+      const dur = (d.dur || 5) * 1000;
+      const barra = $("#aviso-tempo");
+      barra.animate([{ transform: "scaleX(1)" }, { transform: "scaleX(0)" }], { duration: dur, easing: "linear", fill: "forwards" });
+      avisoTimer = setTimeout(() => J.api.post("/api/ilha", { acao: "repouso" }), dur);
+      if (d.som) tocarPlim();
+    }
+    if (m === "confirmar") {
+      $("#conf-ic").innerHTML = J.icone(d.icone === "email" ? "email" : "chat");
+      $("#conf-tit").textContent = d.texto || "";
+      $("#conf-sub").textContent = d.sub || "";
+      tocarPlim();
+    }
+    if (m === "trabalhando") {
+      $("#trab-txt").textContent = d.texto || "Trabalhando";
+      $("#trab-pct").textContent = d.pct != null ? d.pct + "%" : "";
+      $("#trab-barra").style.width = (d.pct || 0) + "%";
+    }
+    if (m === "gravando") {
+      const ini = (d.inicio || Date.now() / 1000) * 1000;
+      const tick = () => { const s = Math.max(0, Math.round((Date.now() - ini) / 1000)); $("#grav-tempo").textContent = String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
+      tick(); gravTimer = setInterval(tick, 500);
+    }
+    mudar(m === "repouso" && hover ? "espiar" : m);
+  }
+
+  // som curtinho de aviso, feito na hora (sem arquivo)
+  function tocarPlim() {
+    try {
+      const ac = new AudioContext(); const o = ac.createOscillator(); const g = ac.createGain();
+      o.type = "sine"; o.frequency.setValueAtTime(880, ac.currentTime); o.frequency.exponentialRampToValueAtTime(1320, ac.currentTime + .12);
+      g.gain.setValueAtTime(.0001, ac.currentTime); g.gain.exponentialRampToValueAtTime(.18, ac.currentTime + .02); g.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + .6);
+      o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + .65);
+    } catch (_) {}
+  }
+
+  // barras do microfone (suavizadas)
+  let nivelAlvo = 0, nivelAgora = 0;
+  const barras = [...document.querySelectorAll("#barras i")];
+  const pesos = [.45, .7, .9, 1, .85, .65, .4];
+  (function anima() {
+    nivelAgora += (nivelAlvo - nivelAgora) * .35;
+    if (modo === "ouvindo") barras.forEach((b, i) => {
+      const v = Math.min(1, nivelAgora * pesos[i] * (0.75 + Math.random() * .5));
+      b.style.height = (4 + v * 14) + "px";
+    });
+    requestAnimationFrame(anima);
+  })();
+
+  // hora
+  function relogio() { const d = new Date(); $("#hora").textContent = d.toTimeString().slice(0, 5); }
+  relogio(); setInterval(relogio, 5000);
+
+  // música: o que toca no Spotify
+  async function verMusica() {
+    if (entalho.musica === false) musica = {};
+    else try { musica = await J.api.get("/api/musica"); } catch (_) { musica = {}; }
+    $("#ponto").hidden = !!musica.tocando; $("#eq").hidden = !musica.tocando;
+    const box = $("#espiar-musica"); box.hidden = !musica.tocando;
+    $('[data-musica="alternar"]').innerHTML = J.icone(musica.tocando ? "pausa" : "play");
+    atualizarEspiar();
+    if (modo === "repouso" || modo === "espiar") aplicarTamanho();
+  }
+  function atualizarEspiar() {
+    const el = $("#espiar-txt");
+    if (musica.tocando) el.innerHTML = `<span class="musica-t"><b>${J.esc(musica.titulo)}</b> <span>${J.esc(musica.artista)}</span></span>`;
+    else el.innerHTML = `<span class="texto apagado">Clique para abrir · ${atalhoTexto()} fala</span>`;
+  }
+  function atalhoTexto() { return ({ "ctrl+space": "Ctrl+Espaço", "ctrl+alt+j": "Ctrl+Alt+J", f9: "F9", pagedown: "PageDown" })[ajustes.atalho] || "Ctrl+Espaço"; }
+  setInterval(() => { if (modo === "repouso" || modo === "espiar") verMusica(); }, 6000);
+
+  function aplicarEntalho() {
+    $("#hora").hidden = entalho.hora === false;
+    verMusica();
+  }
+
+  // ----- interações -----
+  let hover = false, hoverTimer;
+  ilhaEl.addEventListener("mouseenter", () => {
+    hover = true; clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => { if (hover && modo === "repouso") mudar("espiar"); }, 140);
+  });
+  ilhaEl.addEventListener("mouseleave", () => {
+    hover = false; clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => { if (!hover && modo === "espiar") mudar("repouso"); }, 380);
+  });
+  ilhaEl.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (b) {
+      e.stopPropagation();
+      if (b.id === "bt-mic") return J.api.post("/api/ouvir", { acao: "comecar" });
+      if (b.dataset.musica) { J.api.post("/api/musica", { acao: b.dataset.musica }); return setTimeout(verMusica, 700); }
+      const a = b.dataset.acao;
+      if (a === "cancelar") return J.api.post("/api/ouvir", { acao: "cancelar" });
+      if (a === "expandir") return J.api.post("/api/host", { cmd: "abrir_app", pagina: "conversa" });
+      if (a === "calar") return J.api.post("/api/host", { cmd: "calar" });
+      if (a === "fechar-aviso") return J.api.post("/api/ilha", { acao: "repouso" });
+      if (a === "parar-gravacao") return J.api.post("/api/gravar", { acao: "parar" });
+      if (a === "mandar" || a === "cancelar-envio") return J.api.post("/api/pendente", { id: info.pid, mandar: a === "mandar" });
+      return;
+    }
+    if (modo === "ouvindo") return J.api.post("/api/ouvir", { acao: "parar" });
+    if (modo === "aviso") return J.api.post("/api/ilha", { acao: "repouso" });
+    if (modo === "confirmar") return J.api.post("/api/host", { cmd: "abrir_app", pagina: "conversa" });
+    if ((modo === "repouso" || modo === "espiar") && entalho.clique === "falar") return J.api.post("/api/ouvir", { acao: "comecar" });
+    if (modo === "trabalhando") return J.api.post("/api/host", { cmd: "abrir_app", pagina: "meupc" });
+    if (modo === "falando" || modo === "pensando") return J.api.post("/api/host", { cmd: "abrir_app", pagina: "conversa" });
+    J.api.post("/api/host", { cmd: "alternar_app" });
+  });
+
+  // ----- eventos ao vivo -----
+  J.eventos((ev) => {
+    if (ev.tipo === "ilha") receberIlha(ev);
+    else if (ev.tipo === "nivel") nivelAlvo = ev.v;
+    else if (ev.tipo === "mascote") { cfg = ev; J.aplicarTema(ajustes, cfg); desenharMascotes(); }
+    else if (ev.tipo === "ajustes") { ajustes = ev; atualizarEspiar(); }
+    else if (ev.tipo === "config" && ev.secao === "entalho") { entalho = ev.valores; aplicarEntalho(); }
+    else if (ev.tipo === "app") {
+      appAberto = ev.aberto;
+      ilhaEl.classList.remove("engolir", "cuspir"); void ilhaEl.offsetWidth;
+      ilhaEl.classList.add(ev.aberto ? "cuspir" : "engolir");
+    }
+  });
+
+  (async () => {
+    const d = await J.api.get("/api/estado");
+    cfg = d.mascote; ajustes = d.ajustes; entalho = d.entalho || {}; J.aplicarTema(ajustes, cfg); aplicarEntalho();
+    desenharMascotes(); atualizarEspiar(); verMusica();
+    receberIlha(d._.ilha);
+  })();
+})();
+</script>
+</body>
+</html>

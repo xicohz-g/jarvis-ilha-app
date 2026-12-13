@@ -1,0 +1,482 @@
+/* Configurações do Jarvis: janela própria, aberta pelo item "Configurações" do app. */
+(() => {
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const ic = J.icone, h = J.esc;
+  const noQt = !/QtWebEngine/.test(navigator.userAgent);
+  if (noQt) document.body.classList.add("navegador");
+  const S = { d: null, pagina: "inicio", cx: null, cel: null, rosto: null };
+
+  const PAGINAS = [
+    { id: "inicio", nome: "Início", icone: "casa", c: ["#7EE36B", "#2E9E3A"], desc: "Tudo do Jarvis num lugar só." },
+    { id: "conversar", nome: "Conversar", icone: "conversar", c: ["#66D4FF", "#1A8FE0"], desc: "O jeito que o Jarvis fala com você." },
+    { id: "personalizar", nome: "Personalizar", icone: "pincel", c: ["#FF8AD8", "#D63AA6"], desc: "Deixe o Jarvis do seu jeito — as mudanças aparecem na hora no topo da tela." },
+    { id: "cerebro", nome: "Cérebro (IA)", icone: "chip", c: ["#C08BFF", "#7B3FE0"], grupo: "Assistente", desc: "Qual inteligência pensa pelo Jarvis." },
+    { id: "funcoes", nome: "Funções", icone: "funcoes", c: ["#FF9A70", "#E8530C"], desc: "Ligue só o que você usa. O que desligar some do app." },
+    { id: "voz", nome: "Voz", icone: "som", c: ["#FF6B8A", "#D7264D"], desc: "Como ele fala e por qual microfone ouve." },
+    { id: "rotinas", nome: "Rotinas", icone: "raio", c: ["#FFD15C", "#E09400"], desc: "Várias coisas de uma vez, por um horário ou um pedido." },
+    { id: "entalho", nome: "Entalho", icone: "ilha", c: ["#7A9BFF", "#3D5AFE"], desc: "A ilha preta no topo da tela." },
+    { id: "celular", nome: "Celular e agendas", icone: "celular", c: ["#4BE38B", "#13A04A"], grupo: "Conexões", desc: "Fale com o Jarvis pelo celular, de qualquer lugar, e ligue sua agenda." },
+    { id: "rosto", nome: "Proteção com rosto", icone: "cadeado", c: ["#5CE1FF", "#0E8FB5"], desc: "O app só abre quando ele vê você." },
+    { id: "conexoes", nome: "Conexões", icone: "link", c: ["#8FA6FF", "#4F63D9"], desc: "WhatsApp, e-mail e o resto que o Jarvis pode olhar por você." },
+    { id: "atalhos", nome: "Atalhos", icone: "teclado", c: ["#B5BBC8", "#5D6370"], desc: "Teclas e frases para chamar o Jarvis." },
+    { id: "mais", nome: "Mais", icone: "mais3", c: ["#C9B8FF", "#7C6BD6"], desc: "Sobre, dados e sair." },
+  ];
+  const P = Object.fromEntries(PAGINAS.map((p) => [p.id, p]));
+  const tile = (p) => `<span class="tile" style="--c1:${p.c[0]};--c2:${p.c[1]}">${ic(p.icone)}</span>`;
+  const cab = (p) => `<div class="cab">${tile(p)}<div><h1>${p.id === "personalizar" ? "Personalizar " + h(S.d.perfil.assistente) : h(p.nome)}</h1><p>${h(p.desc)}</p></div></div>`;
+  const alternar = (on, attrs) => `<button class="alternar ${on ? "on" : ""}" ${attrs}></button>`;
+  const salvarCfg = (secao, valores) => { Object.assign(S.d[secao], valores); return J.api.post("/api/config", { secao, valores }); };
+  const recarregar = async () => { S.d = await J.api.get("/api/estado"); };
+
+  // ---------- janela ----------
+  const janela = $("#janela");
+  window.abrirJanela = (pagina) => {
+    if (pagina && P[pagina]) ir(pagina);
+    janela.classList.add("aberta");
+    janela.animate([{ transform: "translateY(14px) scale(.965)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 420, easing: "cubic-bezier(.2,1.1,.3,1)" });
+    setTimeout(marcador, 50);
+  };
+  function fechar() {
+    const a = janela.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(10px) scale(.97)" }], { duration: 200, easing: "ease-in" });
+    a.onfinish = () => { janela.classList.remove("aberta"); J.api.post("/api/host", { cmd: "esconder_config" }); if (noQt) window.close(); };
+  }
+  $("#bt-min").innerHTML = ic("minimizar"); $("#bt-fechar").innerHTML = ic("x");
+  $("#bt-min").onclick = () => J.api.post("/api/host", { cmd: "minimizar_config" });
+  $("#bt-fechar").onclick = fechar;
+  $("#arrastar").addEventListener("mousedown", (e) => { if (e.button === 0) J.api.post("/api/host", { cmd: "arrastar_config" }); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$(".dialogo-fundo")) fechar(); });
+
+  // ---------- lado ----------
+  function montarNav() {
+    let html = '<div class="marcador" id="marcador"></div>', grupo = null;
+    for (const p of PAGINAS) {
+      if (p.grupo && p.grupo !== grupo) { grupo = p.grupo; html += `<div class="grupo" style="text-transform:uppercase;letter-spacing:.06em;font-size:10.5px;font-weight:600">${h(grupo)}</div>`; }
+      html += `<button class="item" data-p="${p.id}">${tile(p)}<span>${h(p.nome)}</span></button>`;
+    }
+    $("#nav").innerHTML = html;
+    $$(".item").forEach((b) => b.onclick = () => ir(b.dataset.p));
+    $("#busca-ic").innerHTML = ic("lupa");
+  }
+  function marcador() {
+    const at = $(`.item[data-p="${S.pagina}"]`), m = $("#marcador");
+    if (at && m) { m.style.transform = `translateY(${at.offsetTop}px)`; m.style.height = at.offsetHeight + "px"; }
+  }
+  let euM;
+  function lado() {
+    $("#eu-nome").textContent = S.d.perfil.assistente;
+    const at = { "ctrl+space": "Ctrl+Espaço", "ctrl+alt+j": "Ctrl+Alt+J", f9: "F9", pagedown: "PageDown" }[S.d.ajustes.atalho] || "Ctrl+Espaço";
+    $("#dica").innerHTML = `Dica: <kbd>${at}</kbd> para falar com o ${h(S.d.perfil.assistente)}`;
+  }
+
+  // busca: filtra a lista e acha ajustes pelo nome
+  const PALAVRAS = { conversar: "tom jeito falar apelido regras memoria", personalizar: "mascote cor olhos gorro acessorio nome visor corpo",
+    cerebro: "ia gemini modelo inteligencia rapido", funcoes: "ligar desligar musica copiados gravar tarefas habitos", voz: "voz falar microfone antonio francisca",
+    rotinas: "bom dia horario automatico", entalho: "ilha topo hora musica tela cheia", celular: "celular app qr chave agenda google calendario 4g",
+    rosto: "rosto camera trancar seguranca", conexoes: "whatsapp email gmail obsidian clima arquivos spotify", atalhos: "tecla atalho ctrl espaço", mais: "sobre sair dados versao" };
+  const sem = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  $("#busca-cfg").addEventListener("input", (e) => {
+    const q = sem(e.target.value.trim());
+    $$(".item").forEach((b) => { const p = P[b.dataset.p]; b.hidden = q && !sem(p.nome + " " + (PALAVRAS[p.id] || "")).includes(q); });
+    $$(".grupo").forEach((g) => g.hidden = !!q);
+    marcador();
+  });
+  $("#busca-cfg").addEventListener("keydown", (e) => { if (e.key === "Enter") { const b = $$(".item").find((x) => !x.hidden); if (b) ir(b.dataset.p); } });
+
+  // ---------- navegação ----------
+  let atual = null;
+  function ir(id) {
+    if (!P[id]) id = "inicio";
+    S.pagina = id;
+    $$(".item").forEach((b) => b.classList.toggle("ativo", b.dataset.p === id));
+    marcador();
+    if (atual && atual.sair) atual.sair();
+    atual = PG[id];
+    const el = $("#pagina"); el.className = "pagina entrando"; el.scrollTop = 0;
+    el.innerHTML = cab(P[id]) + `<div id="corpo">${PG[id].html()}</div>`;
+    PG[id].montar && PG[id].montar(el);
+    setTimeout(() => el.classList.remove("entrando"), 340);
+  }
+  function redesenhar() {
+    const el = $("#corpo"); if (!el || !atual) return;
+    if (document.activeElement && el.contains(document.activeElement) && document.activeElement.matches("input,textarea,select")) return;
+    const y = $("#pagina").scrollTop; el.innerHTML = atual.html(); atual.montar && atual.montar($("#pagina"), true); $("#pagina").scrollTop = y;
+  }
+  const ajuste = (titulo, desc, controle, busca = "") => `<div class="ajuste" ${busca ? `data-busca="${busca}"` : ""}><div class="t"><b>${titulo}</b>${desc ? `<div class="mini-t">${desc}</div>` : ""}</div>${controle}</div>`;
+
+  const PG = {};
+
+  // ---------- Início ----------
+  PG.inicio = {
+    html() {
+      const d = S.d, cx = S.cx || {}, cel = S.cel || {};
+      const nCx = ["whatsapp", "email", "agenda", "obsidian"].filter((k) => cx[k] && (cx[k].conectado || cx[k].rodando)).length;
+      const card = (id, titulo, valor, on) => `<button class="mini-card" data-ir="${id}"><span class="mini-ic" style="--c:${P[id].c[0]}">${ic(P[id].icone)}</span><b style="font-size:16px">${titulo}</b><span>${valor}</span>${on !== undefined ? `<small style="color:${on ? "var(--verde)" : "var(--texto-3)"}">${on ? "ligado" : "desligado"}</small>` : ""}</button>`;
+      return `<div class="cartao" style="display:flex;align-items:center;gap:18px;margin-bottom:14px"><div style="width:84px;height:84px">${Mascote.svg(d.mascote, "feliz")}</div>
+        <div><div style="font:600 20px var(--titulo)">Oi, ${h(d.perfil.nome)}. Aqui você ajusta tudo do ${h(d.perfil.assistente)}.</div>
+        <div class="sub">Clique num cartão para ir direto. As mudanças valem na hora, na ilha, no app e no celular.</div></div></div>
+        <div class="mini-grade" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">
+        ${card("cerebro", "Cérebro", d._.tem_chave ? "Gemini conectado" : "Sem chave do Gemini", d._.tem_chave)}
+        ${card("voz", "Voz", (d._.vozes.find((v) => v.id === d.ajustes.voz) || {}).nome || "Antônio", d.ajustes.falar)}
+        ${card("celular", "Celular", cel.estado === "online" ? `online · ${cel.conectados || 0} conectado(s)` : "acesso desligado", cel.estado === "online")}
+        ${card("conexoes", "Conexões", `${nCx} de 4 contas ligadas`)}
+        ${card("rosto", "Proteção com rosto", d.rosto.ligado ? "pede seu rosto" : "abre direto", d.rosto.ligado)}
+        ${card("funcoes", "Funções", `${Object.values(d.funcoes).filter(Boolean).length} ligadas`)}
+        ${card("rotinas", "Rotinas", `${d.rotinas.length} criadas`)}
+        ${card("personalizar", "Personalizar", "mascote, cores e nome")}</div>`;
+    },
+    montar(el) { el.querySelector("#corpo").onclick = (e) => { const b = e.target.closest("[data-ir]"); if (b) ir(b.dataset.ir); }; },
+  };
+
+  // ---------- Conversar ----------
+  PG.conversar = {
+    html() {
+      const c = S.d.conversar;
+      const chips = (campo, ops) => `<div class="chips">${ops.map(([k, n]) => `<button class="chip ${c[campo] === k ? "on" : ""}" data-campo="${campo}" data-v="${k}">${n}</button>`).join("")}</div>`;
+      return `<div class="cartao" style="padding:4px 18px">
+        ${ajuste("Jeito de falar", "Muda na próxima resposta.", chips("tom", [["amigo", "Amigo"], ["mordomo", "Mordomo (estilo J.A.R.V.I.S.)"], ["engracado", "Engraçado"], ["serio", "Sério"]]))}
+        ${ajuste("Tamanho das respostas", "", chips("tamanho", [["curto", "Curtas"], ["medio", "Médias"], ["detalhado", "Detalhadas"]]))}
+        ${ajuste("Seu nome", "", `<input class="campo" id="c-nome" value="${h(S.d.perfil.nome)}" style="width:220px" maxlength="30">`)}
+        ${ajuste("Como ele te chama", "Deixe vazio para usar seu nome. Ex.: senhor, chefe.", `<input class="campo" id="c-apelido" value="${h(c.apelido || "")}" style="width:220px" maxlength="30">`)}
+        ${ajuste("Usar o que ele sabe de você", "As lembranças da Memória entram na conversa.", alternar(c.usar_memoria, 'data-alt="usar_memoria"'))}</div>
+        <div class="cartao" style="margin-top:14px"><h3>Regras suas</h3><div class="sub" style="margin-bottom:10px">Coisas que ele sempre deve seguir. Ex.: “responda sempre em português”, “me chame para beber água à tarde”.</div>
+          <textarea class="campo" id="c-regras" maxlength="1500">${h(c.regras || "")}</textarea>
+          <div style="display:flex;justify-content:space-between;margin-top:10px"><button class="botao sec" id="c-limpar">${ic("lixo")} Limpar a conversa</button><button class="botao" id="c-salvar">Salvar regras</button></div></div>`;
+    },
+    montar(el) {
+      const c = $("#corpo");
+      c.onclick = (e) => {
+        const ch = e.target.closest("[data-campo]");
+        if (ch) { salvarCfg("conversar", { [ch.dataset.campo]: ch.dataset.v }); $$(`[data-campo="${ch.dataset.campo}"]`).forEach((x) => x.classList.toggle("on", x === ch)); }
+        const al = e.target.closest("[data-alt]");
+        if (al) { const on = !al.classList.contains("on"); al.classList.toggle("on", on); salvarCfg("conversar", { [al.dataset.alt]: on }); }
+      };
+      $("#c-nome").onchange = (e) => J.api.post("/api/perfil", { nome: e.target.value.trim() || "você" });
+      $("#c-apelido").onchange = (e) => salvarCfg("conversar", { apelido: e.target.value.trim() });
+      $("#c-salvar").onclick = (e) => { salvarCfg("conversar", { regras: $("#c-regras").value }); e.target.textContent = "Salvo"; setTimeout(() => e.target.textContent = "Salvar regras", 1500); };
+      $("#c-limpar").onclick = (e) => { J.api.post("/api/conversa", { acao: "limpar" }); e.target.closest("button").textContent = "Conversa limpa"; };
+    },
+  };
+
+  // ---------- Personalizar ----------
+  const PALETAS = {
+    corpo: ["#F2F4F7", "#CFEFD9", "#FFD9C2", "#E4D8FF", "#FFF2A8", "#CDEBFF", "#FFD6E5", "#8E939E", "#FFC94D", "#2B2E36"],
+    visor: ["#14161A", "#0F2A2E", "#2A1640", "#0E2A1E", "#3A1418", "#1A2440"],
+    olhos: ["#7CFF6B", "#5CE1FF", "#FF6BD6", "#FFC84D", "#FFFFFF", "#FF5D62", "#A98BFF", "#4BE38B"],
+  };
+  PG.personalizar = {
+    previa: "feliz",
+    html() {
+      const m = S.d.mascote;
+      const cores = (campo) => `<div class="cores">${PALETAS[campo].map((c) => `<button class="cor ${m[campo].toLowerCase() === c.toLowerCase() ? "on" : ""}" style="background:${c}" data-cor="${campo}" data-v="${c}" title="${c}"></button>`).join("")}
+        <label class="cor livre ${PALETAS[campo].some((c) => c.toLowerCase() === m[campo].toLowerCase()) ? "" : "on"}" title="Escolher outra cor"><input type="color" data-livre="${campo}" value="${m[campo]}"></label></div>`;
+      return `<div class="perso">
+        <div class="cartao vitrine"><div class="palco-m"><div id="vitrine-m"></div></div>
+          <div class="chips" style="justify-content:center">${Mascote.EXPRESSOES.map(([k, n]) => `<button class="chip ${this.previa === k ? "on" : ""}" data-ex="${k}">${n}</button>`).join("")}</div></div>
+        <div>
+          <div class="cartao secao-p"><div class="ajuste" style="padding:0;border:0"><div class="t"><b>Nome</b><div class="mini-t">Também é como você chama: “${h(S.d.perfil.assistente)}, …”</div></div>
+            <input class="campo" id="p-nome" value="${h(S.d.perfil.assistente)}" maxlength="24" style="width:200px"></div></div>
+          <div class="cartao secao-p"><h4>Corpo</h4>${cores("corpo")}<h4 style="margin-top:16px">Visor</h4>${cores("visor")}</div>
+          <div class="cartao secao-p"><h4>Olhos</h4>${cores("olhos")}<div class="mini-t" style="margin-top:8px">A cor dos olhos também pinta o app e a ilha.</div>
+            <h4 style="margin-top:16px">Formato</h4><div class="formas">${Mascote.FORMATOS.map(([k, n]) => `<button class="forma ${m.formato === k ? "on" : ""}" data-forma="${k}"><div class="m">${Mascote.svg({ ...m, formato: k }, "repouso", { acessorio: "nenhum" })}</div>${n}</button>`).join("")}</div></div>
+          <div class="cartao secao-p"><h4>Acessório</h4><div class="formas">${Mascote.ACESSORIOS.map(([k, n]) => `<button class="forma ${m.acessorio === k ? "on" : ""}" data-acess="${k}"><div class="m">${Mascote.svg({ ...m, acessorio: k }, "repouso")}</div>${n}</button>`).join("")}</div></div>
+        </div></div>`;
+    },
+    montar() {
+      const c = $("#corpo");
+      this.vit = Mascote.montar($("#vitrine-m"), S.d.mascote, this.previa);
+      const salvar = (mud) => { Object.assign(S.d.mascote, mud); J.aplicarTema(S.d.ajustes, S.d.mascote); J.api.post("/api/mascote", mud); euM.config(S.d.mascote); };
+      c.onclick = (e) => {
+        const t = e.target;
+        const ex = t.closest("[data-ex]"); if (ex) { this.previa = ex.dataset.ex; $$("[data-ex]").forEach((b) => b.classList.toggle("on", b === ex)); this.vit.cara(this.previa); return; }
+        const co = t.closest("[data-cor]"); if (co) { salvar({ [co.dataset.cor]: co.dataset.v }); return this.refazer(); }
+        const f = t.closest("[data-forma]"); if (f) { salvar({ formato: f.dataset.forma }); return this.refazer(); }
+        const a = t.closest("[data-acess]"); if (a) { salvar({ acessorio: a.dataset.acess }); return this.refazer(); }
+      };
+      $$("[data-livre]").forEach((i) => i.addEventListener("change", () => { salvar({ [i.dataset.livre]: i.value }); this.refazer(); }));
+      $$("[data-livre]").forEach((i) => i.addEventListener("input", () => { S.d.mascote[i.dataset.livre] = i.value; this.vit.config(S.d.mascote); }));
+      $("#p-nome").addEventListener("change", (e) => { const n = e.target.value.trim() || "Jarvis"; S.d.perfil.assistente = n; J.api.post("/api/perfil", { assistente: n }); lado(); });
+    },
+    refazer() { const y = $("#pagina").scrollTop; $("#corpo").innerHTML = this.html(); this.montar(); $("#pagina").scrollTop = y; },
+  };
+
+  // ---------- Cérebro ----------
+  PG.cerebro = {
+    html() {
+      const c = S.d.cerebro, auto = c.modelo === "auto";
+      return `<div class="modos-grav"><button class="modo-grav ${auto ? "on" : ""}" data-modo="auto"><span class="tile" style="--c1:#FFD15C;--c2:#E09400">${ic("raio")}</span>
+          <span><b>Automático grátis</b> <span class="chip on" style="height:20px;font-size:10.5px;padding:0 7px">Recomendado</span><div class="mini-t">Uso o melhor Gemini livre e troco sozinho quando um bate no limite do dia.</div></span></button>
+        <button class="modo-grav ${auto ? "" : "on"}" data-modo="manual"><span class="tile" style="--c1:#FF7FA0;--c2:#E0245E">${ic("alvo")}</span>
+          <span><b>Eu escolho o modelo</b><div class="mini-t">Sempre o mesmo modelo, e os outros só de reserva.</div></span></button></div>
+        ${auto ? "" : `<div class="cartao" style="margin-top:12px;padding:6px 18px">${S.d._.modelos.filter((m) => m.id !== "auto").map((m) => ajuste(h(m.nome), h(m.desc), `<button class="chip ${c.modelo === m.id ? "on" : ""}" data-mod="${m.id}">${c.modelo === m.id ? "Em uso" : "Usar"}</button>`)).join("")}</div>`}
+        <h3 style="font:600 13px var(--titulo);color:var(--texto-2);margin:22px 0 8px">IAs conectadas</h3>
+        <div class="conexao ${S.d._.tem_chave ? "on" : ""}"><div class="topo"><span class="tile" style="--c1:#66D4FF;--c2:#7B3FE0">${ic("chip")}</span><b>Gemini</b><span class="selo">${S.d._.tem_chave ? "Conectado" : "Sem chave"}</span></div>
+          <div class="sub">${S.d._.tem_chave ? "Grátis, usa a chave que já está no Jarvis X. Entende a sua voz direto, sem precisar de outro programa." : "Coloque a chave do Gemini em dados/chave.txt (veja o README)."}</div></div>
+        <div class="cartao" style="margin-top:14px;padding:4px 18px">
+          ${ajuste("Velocidade", "Rápido responde antes; esperto pensa um pouco mais.", `<div class="chips"><button class="chip ${c.velocidade === "rapido" ? "on" : ""}" data-vel="rapido">Rápido</button><button class="chip ${c.velocidade !== "rapido" ? "on" : ""}" data-vel="esperto">Esperto</button></div>`)}
+          ${ajuste("Testar esta IA", "Mando um “oi” e a resposta aparece na ilha.", `<button class="botao sec" id="testar">${ic("play")} Testar</button>`)}</div>`;
+    },
+    montar() {
+      $("#corpo").onclick = (e) => {
+        const m = e.target.closest("[data-modo]"); if (m) { salvarCfg("cerebro", { modelo: m.dataset.modo === "auto" ? "auto" : "gemini-2.5-flash" }); redesenhar(); }
+        const md = e.target.closest("[data-mod]"); if (md) { salvarCfg("cerebro", { modelo: md.dataset.mod }); redesenhar(); }
+        const v = e.target.closest("[data-vel]"); if (v) { salvarCfg("cerebro", { velocidade: v.dataset.vel }); redesenhar(); }
+        if (e.target.closest("#testar")) { J.api.post("/api/falar", { texto: "Me dá um oi curtinho para eu ver se você está funcionando." }); e.target.closest("#testar").textContent = "Olhe a ilha ↑"; }
+      };
+    },
+  };
+
+  // ---------- Funções ----------
+  const FUNCOES = [["memoria", "Memória", "rede", "O mapa do que ele sabe de você"], ["tarefas", "Tarefas", "lista", "Lista do que fazer"], ["lembretes", "Lembretes", "sino", "Avisos na hora certa"],
+    ["habitos", "Hábitos", "gota", "Água, leitura, treino…"], ["timers", "Timers", "relogio", "Contagem regressiva"], ["musica", "Música", "nota", "Controle do Spotify"],
+    ["copiados", "Copiados", "prancheta", "Gaveta e textos copiados"], ["rotinas", "Rotinas", "raio", "Várias coisas de uma vez"], ["meupc", "Meu PC", "monitor", "Verificar e limpar o PC"], ["gravar", "Gravar tela", "video", "Gravar o monitor"]];
+  const CONSULTAS = [["whatsapp", "WhatsApp", "chat", "Ler quem mandou mensagem e preparar respostas"], ["email", "E-mail", "email", "Ler os não lidos e preparar e-mails"], ["agenda", "Agenda", "calendario", "Ver seus compromissos"],
+    ["clima", "Clima", "sol", "Dizer o tempo da sua cidade"], ["obsidian", "Obsidian", "livro", "Procurar e anotar nas suas notas"], ["arquivos", "Arquivos do PC", "pasta", "Achar arquivos pelo nome"], ["pc", "Estado do PC", "monitor", "Memória, processador e disco"]];
+  PG.funcoes = {
+    html() {
+      const lin = (lista, secao) => lista.map(([k, n, i, d]) => ajuste(`<span style="display:inline-flex;gap:8px;align-items:center">${ic(i)} ${n}</span>`, d, alternar(S.d[secao][k] !== false, `data-sec="${secao}" data-k="${k}"`))).join("");
+      return `<div class="ajustes-grade"><div class="cartao"><h3>No app</h3>${lin(FUNCOES, "funcoes")}</div>
+        <div class="cartao"><h3>O que ele pode olhar por você</h3>${lin(CONSULTAS, "conexoes_on")}</div></div>`;
+    },
+    montar() {
+      $("#corpo").onclick = (e) => { const a = e.target.closest("[data-sec]"); if (!a) return; const on = !a.classList.contains("on"); a.classList.toggle("on", on); salvarCfg(a.dataset.sec, { [a.dataset.k]: on }); };
+    },
+  };
+
+  // ---------- Voz ----------
+  PG.voz = {
+    html() {
+      const a = S.d.ajustes;
+      return `<div class="cartao" style="padding:4px 18px">${ajuste("Falar as respostas", "Desligado, ele só escreve na ilha. Pelo celular ele sempre fala.", alternar(a.falar, 'data-aj="falar"'))}
+        ${ajuste("Microfone", "Qual microfone o Jarvis ouve no PC.", `<select class="campo" id="v-mic" style="width:300px"><option value="">Padrão do Windows</option></select>`)}</div>
+        <h3 style="font:600 13px var(--titulo);color:var(--texto-2);margin:22px 0 8px">Vozes</h3>
+        <div class="cfg-grade">${S.d._.vozes.map((v) => `<div class="conexao ${a.voz === v.id ? "on" : ""}"><div class="topo"><span class="tile" style="--c1:#FF6B8A;--c2:#D7264D">${ic("som")}</span><b>${h(v.nome)}</b><span class="selo">${a.voz === v.id ? "Em uso" : ""}</span></div>
+          <div class="sub">${h(v.tipo)}</div><div class="acoes-c"><button class="botao sec" data-ouvir="${v.id}">${ic("play")} Ouvir</button>${a.voz === v.id ? "" : `<button class="botao" data-usar="${v.id}">Usar</button>`}</div></div>`).join("")}</div>`;
+    },
+    async montar() {
+      $("#corpo").onclick = (e) => {
+        const al = e.target.closest("[data-aj]"); if (al) { const on = !al.classList.contains("on"); al.classList.toggle("on", on); S.d.ajustes.falar = on; J.api.post("/api/ajustes", { falar: on }); }
+        const o = e.target.closest("[data-ouvir]"); if (o) J.api.post("/api/voz", { acao: "exemplo", voz: o.dataset.ouvir });
+        const u = e.target.closest("[data-usar]"); if (u) { S.d.ajustes.voz = u.dataset.usar; J.api.post("/api/ajustes", { voz: u.dataset.usar }); redesenhar(); }
+      };
+      const mics = (await J.api.get("/api/microfones_pc")).lista || [];
+      const sel = $("#v-mic"); if (!sel) return;
+      sel.innerHTML = `<option value="">Padrão do Windows</option>` + mics.map((m) => `<option ${S.d.ajustes.microfone === m ? "selected" : ""}>${h(m)}</option>`).join("");
+      sel.onchange = () => { S.d.ajustes.microfone = sel.value; J.api.post("/api/ajustes", { microfone: sel.value }); };
+    },
+  };
+
+  // ---------- Rotinas ----------
+  PG.rotinas = {
+    html() {
+      return `<div class="cartao" style="padding:4px 18px">${S.d.rotinas.map((r) => {
+        const g = r.gatilho || {};
+        const quando = g.tipo === "hora" ? `Às ${h(g.hora)} · ${(g.dias || []).length === 7 ? "todo dia" : (g.dias || []).join() === "0,1,2,3,4" ? "dias úteis" : (g.dias || []).length + " dias"}` : "Quando você pedir";
+        return ajuste(h(r.nome), quando, `<div style="display:flex;gap:8px;align-items:center"><button class="botao sec" data-rodar="${r.id}">${ic("play")} Rodar</button>${alternar(r.ligada, `data-ligar="${r.id}"`)}</div>`);
+      }).join("") || '<div class="vazio">Nenhuma rotina.</div>'}</div>
+      <button class="botao" id="r-editar" style="margin-top:14px">${ic("raio")} Criar e editar no app</button>
+      <p class="sub">Por voz: “${h(S.d.perfil.assistente)}, bom dia” roda a rotina Bom dia. As de horário rodam sozinhas, uma vez por dia.</p>`;
+    },
+    montar() {
+      $("#corpo").onclick = (e) => {
+        const r = e.target.closest("[data-rodar]"); if (r) J.api.post("/api/rotinas", { acao: "rodar", id: r.dataset.rodar });
+        const l = e.target.closest("[data-ligar]"); if (l) { const rot = S.d.rotinas.find((x) => x.id === l.dataset.ligar); J.api.post("/api/rotinas", { acao: "salvar", rotina: { ...rot, ligada: !rot.ligada } }); }
+        if (e.target.closest("#r-editar")) J.api.post("/api/host", { cmd: "abrir_app", pagina: "rotinas" });
+      };
+    },
+  };
+
+  // ---------- Entalho (ilha) ----------
+  PG.entalho = {
+    html() {
+      const e = S.d.entalho;
+      return `<div class="cartao" style="text-align:center"><div class="ilha-demo"><div style="position:absolute;left:50%;top:0;transform:translateX(-50%);background:#000;border-radius:0 0 17px 17px;height:34px;padding:0 12px;display:flex;align-items:center;gap:8px;color:#fff">
+          <div style="width:22px;height:22px">${Mascote.svg(S.d.mascote, "repouso")}</div><i style="width:7px;height:7px;border-radius:50%;background:#5BE38A"></i>${e.hora !== false ? `<b class="num" style="font-size:13px">${new Date().toTimeString().slice(0, 5)}</b>` : ""}</div></div>
+        <div class="sub" style="margin:12px 0 8px">Veja na ilha de verdade, lá no topo da tela:</div>
+        <div class="chips" style="justify-content:center">${[["ouvindo", "Ouvindo"], ["pensando", "Pensando"], ["falando", "Falando"], ["aviso", "Aviso"], ["trabalhando", "Trabalhando"]].map(([k, n]) => `<button class="chip" data-demo="${k}">${n}</button>`).join("")}</div></div>
+        <div class="cartao" style="margin-top:14px;padding:4px 18px">
+        ${ajuste("Mostrar a hora", "", alternar(e.hora !== false, 'data-e="hora"'))}
+        ${ajuste("Mostrar a música", "Equalizador quando o Spotify toca e a música ao passar o mouse.", alternar(e.musica !== false, 'data-e="musica"'))}
+        ${ajuste("Esconder em tela cheia", "Some quando um jogo ou vídeo está em tela cheia.", alternar(e.esconder_tela_cheia !== false, 'data-e="esconder_tela_cheia"'))}
+        ${ajuste("Ao clicar na ilha", "", `<div class="chips"><button class="chip ${e.clique !== "falar" ? "on" : ""}" data-clique="abrir">Abrir o app</button><button class="chip ${e.clique === "falar" ? "on" : ""}" data-clique="falar">Começar a ouvir</button></div>`)}</div>`;
+    },
+    montar() {
+      $("#corpo").onclick = (ev) => {
+        const d = ev.target.closest("[data-demo]"); if (d) J.api.post("/api/ilha", { acao: "demo", modo: d.dataset.demo });
+        const a = ev.target.closest("[data-e]"); if (a) { const on = !a.classList.contains("on"); a.classList.toggle("on", on); salvarCfg("entalho", { [a.dataset.e]: on }); }
+        const c = ev.target.closest("[data-clique]"); if (c) { salvarCfg("entalho", { clique: c.dataset.clique }); $$("[data-clique]").forEach((x) => x.classList.toggle("on", x === c)); }
+      };
+    },
+  };
+
+  // ---------- Celular e agendas ----------
+  PG.celular = {
+    html() {
+      const c = S.cel || {}, cx = S.cx || {};
+      const nomes = { online: "Online — o celular acha o PC de qualquer lugar", ligando: "Ligando o acesso…", erro: "Deu erro no acesso", desligada: "Acesso desligado" };
+      const ag = cx.agenda || {};
+      return `<div class="cartao"><div class="rot-topo"><div><b>Jarvis no celular</b><div class="mini-t">O mesmo app que você já usa com o Jarvis X. Conversa por voz e texto, até no 4G.</div></div>
+          ${alternar(c.acesso, 'id="cel-acesso" aria-label="Acesso pelo celular"')}</div>
+        <div style="display:flex;gap:22px;align-items:center;margin-top:16px;flex-wrap:wrap">
+          ${c.qr ? `<div class="qr">${c.qr}</div>` : ""}
+          <div><span class="estado-dot ${c.estado || "desligada"}"><i></i>${nomes[c.estado] || nomes.desligada}</span>
+            <div class="mini-t" style="margin-top:14px">Chave do celular</div><div class="chave-cel">${h(c.chave || "—")}</div>
+            <div class="sub" style="margin-top:10px;max-width:360px">Abra a câmera do celular no QR (ou ${c.link ? `<a href="#" id="cel-link" style="color:var(--acento)">copie o link</a>` : "o link"}) e o app já entra com a chave.
+              ${c.conectados ? `<b style="color:var(--verde)">${c.conectados} celular(es) conectado(s) agora.</b>` : ""}</div>
+            ${c.jarvis_x_aberto ? `<div class="aviso-chave" style="margin:12px 0 0">${ic("alerta")} O Jarvis X está aberto e usa a mesma chave. Feche ele para o celular falar com o Jarvis Ilha.</div>` : ""}</div></div></div>
+        <div class="cartao" style="margin-top:14px"><div class="rot-topo"><div><b>Google Agenda</b><div class="mini-t">Ele lê seus compromissos (só leitura). Vale para o Jarvis X também.</div></div><span class="selo estado-dot ${ag.conectado ? "online" : ""}"><i></i>${ag.conectado ? "Conectada" : "Não conectada"}</span></div>
+          ${ag.conectado ? `<div id="ag-lista" class="lista" style="margin-top:10px"><div class="vazio">Carregando…</div></div><button class="botao sec" id="ag-sair" style="margin-top:10px">Desconectar</button>`
+            : `<ol class="sub" style="margin:12px 0;padding-left:18px;line-height:1.7"><li>Abra o Google Agenda no computador → Configurações (engrenagem).</li><li>Clique na sua agenda, à esquerda, e desça até “Endereço secreto no formato iCal”.</li><li>Copie e cole aqui.</li></ol>
+              <form id="ag-form" class="linha-campo"><input class="campo" id="ag-url" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"><button class="botao">Conectar</button></form><div class="mini-t" id="ag-msg" style="margin-top:6px"></div>`}</div>`;
+    },
+    async montar(el, re) {
+      $("#cel-acesso").onclick = async (e) => { const on = !e.currentTarget.classList.contains("on"); e.currentTarget.classList.toggle("on", on); await J.api.post("/api/celular", { acao: on ? "ligar" : "desligar" }); };
+      $("#cel-link")?.addEventListener("click", (e) => { e.preventDefault(); navigator.clipboard?.writeText(S.cel.link); e.target.textContent = "link copiado"; });
+      $("#ag-form")?.addEventListener("submit", async (e) => {
+        e.preventDefault(); $("#ag-msg").textContent = "Testando…";
+        const r = await J.api.post("/api/conexoes", { acao: "agenda_conectar", url: $("#ag-url").value });
+        if (r.ok) { await carregarCx(); redesenhar(); } else $("#ag-msg").textContent = r.erro;
+      });
+      $("#ag-sair")?.addEventListener("click", async () => { await J.api.post("/api/conexoes", { acao: "agenda_desconectar" }); await carregarCx(); redesenhar(); });
+      if ($("#ag-lista")) {
+        const r = await J.api.get("/api/resumo");
+        const ag = r.agenda || [];
+        $("#ag-lista").innerHTML = ag.map((e) => `<div class="linha"><span class="tile" style="--c1:#D58BFF;--c2:#8E2FD0">${ic("calendario")}</span><div class="t"><div>${h(e.titulo)}</div><div class="mini-t">${new Date(e.inicio * 1000).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</div></div></div>`).join("") || '<div class="vazio">Nada nos próximos dias.</div>';
+      }
+      if (!re) { carregarCel().then(() => S.pagina === "celular" && redesenhar()); }
+    },
+  };
+
+  // ---------- Proteção com rosto ----------
+  PG.rosto = {
+    html() {
+      const r = S.rosto || {};
+      return `<div class="cartao" style="display:flex;gap:20px;align-items:center"><div style="width:96px;height:96px">${Mascote.svg(S.d.mascote, S.d.rosto.ligado ? "descolado" : "repouso")}</div>
+        <div style="flex:1"><b style="font:600 17px var(--titulo)">${S.d.rosto.ligado ? "O app está protegido" : "Qualquer um que sentar no PC abre o app"}</b>
+        <div class="sub">Usa o rosto que você já cadastrou no Jarvis X. Tudo fica no seu PC, nada vai para a internet. A ilha continua funcionando.</div></div>
+        ${alternar(S.d.rosto.ligado, 'id="rosto-on" aria-label="Proteção com rosto"')}</div>
+        <div class="cartao" style="margin-top:14px;padding:4px 18px">
+        ${ajuste("Cadastro do rosto", r.cadastrado ? "Encontrado no Jarvis X." : "Ainda não tem rosto cadastrado no Jarvis X.", r.cadastrado ? `<span class="status-ok">${ic("ok")} Pronto</span>` : `<span class="status-ok" style="color:var(--ambar)">${ic("alerta")} Falta</span>`)}
+        ${ajuste("Testar agora", "Olhe para a câmera por alguns segundos.", `<button class="botao sec" id="rosto-testar" ${r.cadastrado ? "" : "disabled"}>${ic("olho")} Testar</button>`)}
+        ${ajuste("Depois de reconhecer", "Fica destrancado por 15 minutos.", "")}</div><div class="sub" id="rosto-msg" style="margin-top:10px"></div>`;
+    },
+    async montar(el, re) {
+      $("#rosto-on").onclick = (e) => { if (!S.rosto?.cadastrado) return; const on = !e.currentTarget.classList.contains("on"); e.currentTarget.classList.toggle("on", on); salvarCfg("rosto", { ligado: on }); };
+      $("#rosto-testar").onclick = async (e) => {
+        const b = e.currentTarget; b.disabled = true; $("#rosto-msg").textContent = "Olhe para a câmera…";
+        const r = await J.api.post("/api/rosto", { acao: "testar" });
+        $("#rosto-msg").innerHTML = r.ok ? `<b style="color:var(--verde)">Reconheci você.</b> Nota ${r.nota}.` : `<b style="color:var(--vermelho)">${h(r.motivo || "Não reconheci.")}</b>`;
+        b.disabled = false;
+      };
+      if (!re) { S.rosto = await J.api.get("/api/rosto"); redesenhar(); }
+    },
+  };
+
+  // ---------- Conexões ----------
+  PG.conexoes = {
+    html() {
+      const cx = S.cx;
+      if (!cx) return `<div class="vazio">Olhando suas conexões…</div>`;
+      const card = (id, nome, cor, icone, on, selo, desc, acoes) => `<div class="conexao ${on ? "on" : ""}" data-cx="${id}"><div class="topo"><span class="tile" style="--c1:${cor[0]};--c2:${cor[1]}">${ic(icone)}</span><b>${nome}</b><span class="selo">${selo}</span></div><div class="sub">${desc}</div>${acoes ? `<div class="acoes-c">${acoes}</div>` : ""}</div>`;
+      const w = cx.whatsapp, em = cx.email, ob = cx.obsidian;
+      return `<div class="cfg-grade">
+        ${card("whatsapp", "WhatsApp", ["#4BE38B", "#13A04A"], "chat", w.rodando, w.rodando ? "Conectado" : w.instalado ? "Desligado" : "Não instalado",
+          w.rodando ? "Ele lê quem mandou mensagem e prepara respostas. Você confirma antes de mandar." : w.instalado ? "Usa a Secretária do WhatsApp do Jarvis X. Ligue para ele poder ler." : "Precisa da Secretária do WhatsApp do Jarvis X.",
+          w.rodando ? `<button class="botao sec" data-acao="wpp_ver">Quem espera resposta</button>` : w.instalado ? `<button class="botao" data-acao="wpp_ligar">Ligar</button><button class="botao sec" data-acao="wpp_qr">Ver QR</button>` : "")}
+        ${card("email", "E-mail (Gmail)", ["#FF7A6B", "#D93025"], "email", em.conectado, em.conectado ? "Conectado" : "Conectar",
+          em.conectado ? `Lendo ${h(em.conta)}. Ele prepara e-mails e você confirma antes de sair.` : `Precisa de uma <a href="#" data-abrir="https://myaccount.google.com/apppasswords" style="color:var(--acento)">senha de app do Google</a> (16 letras), não a senha normal.`,
+          em.conectado ? `<button class="botao sec" data-acao="email_sair">Desconectar</button>` : `<form id="em-form" style="width:100%"><input class="campo" id="em-conta" placeholder="seu@gmail.com"><input class="campo" id="em-senha" type="password" placeholder="senha de app" autocomplete="off"><button class="botao">Conectar</button><div class="mini-t" id="em-msg"></div></form>`)}
+        ${card("agenda", "Google Agenda", ["#7AA2FF", "#1A73E8"], "calendario", cx.agenda.conectado, cx.agenda.conectado ? "Conectada" : "Conectar", "Compromissos do dia no Início e por voz.", `<button class="botao sec" data-ir="celular">${cx.agenda.conectado ? "Ver" : "Conectar"}</button>`)}
+        ${card("obsidian", "Obsidian", ["#B48CFF", "#6C3FD9"], "livro", ob.conectado, ob.conectado ? "Conectado" : "Não achei", ob.conectado ? `Seu cofre com ${ob.notas} notas. Ele procura e anota no diário e em Ideias.` : "Não achei o Cofre Gabriel.", "")}
+        ${card("clima", "Clima", ["#FFD15C", "#E09400"], "sol", true, "Ligado", "Tempo agora e previsão do dia, sem cadastro.", `<form id="cl-form" class="linha-campo" style="width:100%"><input class="campo" id="cl-cidade" value="${h(cx.clima.cidade || "São Paulo")}"><button class="botao sec">Salvar</button></form>`)}
+        ${card("arquivos", "Arquivos do PC", ["#9BB1D6", "#4F6A9A"], "pasta", true, "Ligado", "Acha arquivos pelo nome na Área de Trabalho, Documentos, Downloads, Imagens e Vídeos.", "")}
+        ${card("spotify", "Spotify", ["#4BE38B", "#13A04A"], "nota", true, "Ligado", "Toca, pausa e pula música, e mostra o que está tocando na ilha.", "")}
+        ${card("celularcx", "Celular", ["#4BE38B", "#0E8F5A"], "celular", (S.cel || {}).estado === "online", (S.cel || {}).estado === "online" ? "Online" : "Desligado", "Converse pelo app do celular, até no 4G.", `<button class="botao sec" data-ir="celular">Abrir</button>`)}
+      </div><div class="cartao" id="cx-saida" hidden style="margin-top:14px;white-space:pre-wrap"></div>`;
+    },
+    async montar(el, re) {
+      const c = $("#corpo");
+      c.onclick = async (e) => {
+        const a = e.target.closest("[data-acao]"), i = e.target.closest("[data-ir]"), ab = e.target.closest("[data-abrir]");
+        if (ab) { e.preventDefault(); J.api.post("/api/abrir", { alvo: ab.dataset.abrir }); }
+        if (i) ir(i.dataset.ir);
+        if (!a) return;
+        const saida = $("#cx-saida");
+        if (a.dataset.acao === "wpp_ligar") { a.textContent = "Ligando…"; await J.api.post("/api/conexoes", { acao: "whatsapp_ligar" }); setTimeout(async () => { await carregarCx(); redesenhar(); }, 6000); }
+        if (a.dataset.acao === "wpp_qr") { saida.hidden = false; saida.innerHTML = `<b>Escaneie com o WhatsApp do celular</b> (Aparelhos conectados → Conectar um aparelho)<br><img src="/api/whatsapp_qr?t=${Date.now()}" style="width:240px;margin-top:10px;border-radius:12px;background:#fff" alt="QR do WhatsApp" onerror="this.replaceWith('Sem QR agora: ligue a secretária e espere alguns segundos.')">`; }
+        if (a.dataset.acao === "wpp_ver") { saida.hidden = false; saida.textContent = "Olhando…"; const r = await J.api.get("/api/resumo"); saida.textContent = (r.whatsapp && r.whatsapp.esperando) || "Ninguém esperando resposta."; }
+        if (a.dataset.acao === "email_sair") { await J.api.post("/api/conexoes", { acao: "email_desconectar" }); await carregarCx(); redesenhar(); }
+      };
+      $("#em-form")?.addEventListener("submit", async (e) => {
+        e.preventDefault(); $("#em-msg").textContent = "Testando com o Google…";
+        const r = await J.api.post("/api/conexoes", { acao: "email_conectar", email: $("#em-conta").value, senha: $("#em-senha").value });
+        if (r.ok) { await carregarCx(); redesenhar(); } else $("#em-msg").textContent = r.erro;
+      });
+      $("#cl-form")?.addEventListener("submit", async (e) => { e.preventDefault(); const b = $("button", e.target); b.textContent = "…"; await J.api.post("/api/conexoes", { acao: "cidade", cidade: $("#cl-cidade").value }); b.textContent = "Salvo"; });
+      if (!re) { await Promise.all([carregarCx(), carregarCel()]); if (S.pagina === "conexoes") redesenhar(); }
+    },
+  };
+
+  // ---------- Atalhos ----------
+  PG.atalhos = {
+    html() {
+      const a = S.d.ajustes;
+      const ops = [["ctrl+space", "Ctrl + Espaço"], ["ctrl+alt+j", "Ctrl + Alt + J"], ["f9", "F9"], ["pagedown", "PageDown"]];
+      const linha = (tecla, o) => `<div class="linha"><kbd class="chip" style="display:inline-flex;align-items:center">${tecla}</kbd><div class="t">${o}</div></div>`;
+      return `<div class="cartao" style="padding:4px 18px">${ajuste("Falar com o Jarvis", "Aperte uma vez para ele ouvir. Se ele estiver falando, corta e já ouve.", `<select class="campo" id="at-falar" style="width:200px">${ops.map(([k, n]) => `<option value="${k}" ${a.atalho === k ? "selected" : ""}>${n}</option>`).join("")}</select>`)}</div>
+        <div class="ajustes-grade" style="margin-top:14px"><div class="cartao"><h3>No app</h3>${linha("Esc", "Guarda o app na ilha")}${linha("Ctrl K", "Ir para qualquer tela")}${linha("Clique na ilha", "Abre o app")}${linha("Mouse na ilha", "Mostra a música e o microfone")}</div>
+        <div class="cartao"><h3>Frases que funcionam</h3>${["quem me mandou mensagem hoje?", "tenho e-mail novo?", "o que tenho na agenda amanhã?", "anota no Obsidian que…", "acha o arquivo do contrato", "manda no WhatsApp pro Pedro que já tô indo", "bom dia (roda a rotina)", "verifica meu PC"].map((f) => `<div class="linha"><span class="mini-t">“${h(S.d.perfil.assistente)}, ${h(f)}”</span></div>`).join("")}</div></div>`;
+    },
+    montar() { $("#at-falar").onchange = (e) => { S.d.ajustes.atalho = e.target.value; J.api.post("/api/ajustes", { atalho: e.target.value }); lado(); }; },
+  };
+
+  // ---------- Mais ----------
+  PG.mais = {
+    html() {
+      const xp = S.d.perfil.xp || 0, n = Math.floor(Math.sqrt(xp / 25)) + 1;
+      return `<div class="cartao" style="padding:4px 18px">
+        ${ajuste(`Jarvis Ilha ${h(S.d._.versao)}`, "Versão de teste do visual novo. Usa a chave, o celular, o WhatsApp e o rosto do Jarvis X.", "")}
+        ${ajuste("Nível", `${xp} XP — ganha concluindo tarefas, hábitos e limpando o PC.`, `<span class="num" style="font-size:20px;color:var(--ambar)">Nv ${n}</span>`)}
+        ${ajuste("Tema", "", `<div class="chips"><button class="chip ${S.d.ajustes.tema !== "claro" ? "on" : ""}" data-tema="escuro">${ic("lua")} Escuro</button><button class="chip ${S.d.ajustes.tema === "claro" ? "on" : ""}" data-tema="claro">${ic("sol")} Claro</button></div>`)}
+        ${ajuste("Guardar o que eu copiar", "A lista de Copiados. Senhas e chaves são ignoradas.", alternar(S.d.ajustes.copiados, 'data-cop="1"'))}
+        ${ajuste("Abrir o app", "", `<button class="botao sec" id="m-app">Abrir</button>`)}
+        ${ajuste("Sair do Jarvis", "Fecha a ilha e o app. Abre de novo pelo atalho da Área de Trabalho.", `<button class="botao perigo" id="m-sair">Sair</button>`)}</div>`;
+    },
+    montar() {
+      $("#corpo").onclick = (e) => {
+        const t = e.target.closest("[data-tema]"); if (t) { S.d.ajustes.tema = t.dataset.tema; J.api.post("/api/ajustes", { tema: t.dataset.tema }); J.aplicarTema(S.d.ajustes, S.d.mascote); redesenhar(); }
+        const c = e.target.closest("[data-cop]"); if (c) { const on = !c.classList.contains("on"); c.classList.toggle("on", on); J.api.post("/api/ajustes", { copiados: on }); }
+      };
+      $("#m-app").onclick = () => J.api.post("/api/host", { cmd: "abrir_app" });
+      $("#m-sair").onclick = () => J.api.post("/api/host", { cmd: "sair" });
+    },
+  };
+
+  async function carregarCx() { try { S.cx = await J.api.get("/api/conexoes"); } catch (_) {} }
+  async function carregarCel() { try { S.cel = await J.api.get("/api/celular"); } catch (_) {} }
+
+  // ---------- eventos ao vivo ----------
+  J.eventos(async (ev) => {
+    if (!S.d) return;
+    if (ev.tipo === "ilha") {
+      const nomes = { ouvindo: "Ouvindo", pensando: "Pensando", falando: "Falando", trabalhando: "Trabalhando" };
+      $("#eu-status span").textContent = nomes[ev.modo] || "Pronto";
+    } else if (ev.tipo === "mascote") { S.d.mascote = ev; J.aplicarTema(S.d.ajustes, ev); euM.config(ev); }
+    else if (ev.tipo === "celular") { S.cel = { ...(S.cel || {}), ...ev }; if (["celular", "inicio"].includes(S.pagina)) redesenhar(); }
+    else if (ev.tipo === "dados" && ev.parte === "rotinas") { await recarregar(); if (S.pagina === "rotinas") redesenhar(); }
+    else if (ev.tipo === "perfil") { S.d.perfil = ev; lado(); }
+    else if (ev.tipo === "ir_config") { ir(ev.pagina); }
+  });
+
+  // ---------- começo ----------
+  (async () => {
+    await recarregar();
+    J.aplicarTema(S.d.ajustes, S.d.mascote);
+    montarNav(); lado();
+    euM = Mascote.montar($("#eu-mascote"), S.d.mascote, "repouso");
+    ir(new URLSearchParams(location.search).get("p") || "inicio");
+    carregarCx(); carregarCel().then(() => { if (S.pagina === "inicio") redesenhar(); });
+    if (noQt) abrirJanela();
+    window.addEventListener("resize", marcador);
+  })();
+})();

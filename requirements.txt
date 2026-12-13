@@ -1,0 +1,10 @@
+PyQt6
+PyQt6-WebEngine
+edge-tts
+sounddevice
+numpy
+psutil
+qrcode
+websockets
+google-genai
+opencv-python

@@ -1,0 +1,106 @@
+"""Ouvir (microfone com corte automático) e preparar a fala (Edge TTS).
+
+A fala toca no host (Qt), que sabe quando o som acabou.
+"""
+from __future__ import annotations
+
+import asyncio
+import io
+import tempfile
+import threading
+import time
+import wave
+from pathlib import Path
+
+TAXA = 16_000
+
+
+def ouvir(nivel_cb, parar: threading.Event, max_seg: float = 14.0, silencio_fim: float = 1.1,
+          microfone: str = "") -> bytes | None:
+    """Grava até a pessoa parar de falar (ou `parar` ser ligado). Devolve WAV ou None se não houve fala.
+
+    nivel_cb(0..1) é chamado ~20x por segundo para as barrinhas da ilha.
+    """
+    import numpy as np
+    import sounddevice as sd
+
+    blocos: list = []
+    falou = False
+    ultimo_som = time.time()
+    inicio = time.time()
+    base = None  # ruído do ambiente, medido no primeiro meio segundo
+    ganho = 1.0
+
+    dispositivo = None
+    if microfone:
+        for i, d in enumerate(sd.query_devices()):
+            if d["name"] == microfone and d["max_input_channels"] > 0:
+                dispositivo = i
+                break
+    with sd.InputStream(samplerate=TAXA, channels=1, dtype="int16", blocksize=800, device=dispositivo) as st:
+        while not parar.is_set():
+            dados, _ = st.read(800)
+            bloco = dados[:, 0].copy()
+            blocos.append(bloco)
+            rms = float(np.sqrt(np.mean(bloco.astype(np.float32) ** 2)) + 1e-6)
+            agora = time.time()
+            if agora - inicio < 0.45:
+                base = rms if base is None else (base * 0.7 + rms * 0.3)
+                nivel_cb(0.05)
+                continue
+            # mic baixo (o dele chega quase mudo): ganho automático até 20x
+            alvo = max(base * 3.2, 120.0)
+            if rms * ganho < alvo and not falou:
+                ganho = min(20.0, ganho * 1.02)
+            n = min(1.0, (rms * ganho) / 2500.0)
+            nivel_cb(n)
+            if rms * ganho > alvo:
+                falou = True
+                ultimo_som = agora
+            if falou and agora - ultimo_som > silencio_fim:
+                break
+            if not falou and agora - inicio > 6.0:
+                break
+            if agora - inicio > max_seg:
+                break
+    nivel_cb(0.0)
+    if not falou:
+        return None
+    import numpy as np  # noqa: F811
+    audio = np.concatenate(blocos).astype(np.float32) * min(ganho, 8.0)
+    audio = np.clip(audio, -32768, 32767).astype("int16")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(TAXA)
+        w.writeframes(audio.tobytes())
+    return buf.getvalue()
+
+
+def preparar_fala(texto: str, voz: str = "pt-BR-AntonioNeural") -> Path | None:
+    """Gera o mp3 da fala. None se não der (sem internet)."""
+    if not texto.strip():
+        return None
+    try:
+        import edge_tts
+    except Exception:
+        return None
+    destino = Path(tempfile.gettempdir()) / f"jarvis-ilha-fala-{int(time.time()*1000)}.mp3"
+
+    async def _gerar():
+        await edge_tts.Communicate(texto, voz, rate="+6%").save(str(destino))
+
+    try:
+        asyncio.run(_gerar())
+        return destino if destino.exists() and destino.stat().st_size > 0 else None
+    except Exception:
+        return None
+
+
+VOZES = [
+    {"id": "pt-BR-AntonioNeural", "nome": "Antônio", "tipo": "grave, calmo"},
+    {"id": "pt-BR-FranciscaNeural", "nome": "Francisca", "tipo": "clara, simpática"},
+    {"id": "pt-BR-ThalitaMultilingualNeural", "nome": "Thalita", "tipo": "jovem, natural"},
+    {"id": "pt-PT-DuarteNeural", "nome": "Duarte", "tipo": "português de Portugal"},
+]

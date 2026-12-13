@@ -1,0 +1,6 @@
+# criados ao usar — dados pessoais e chave
+dados/
+__pycache__/
+*.py[cod]
+.venv/
+*.log

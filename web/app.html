@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-tema="escuro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<link rel="stylesheet" href="mascote.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="palco">
+  <div class="janela" id="janela">
+    <aside class="lado simples">
+      <div class="eu">
+        <div class="eu-mascote" id="eu-mascote"></div>
+        <div>
+          <div class="eu-nome" id="eu-nome">Jarvis</div>
+          <div class="eu-status" id="eu-status"><i></i><span>Pronto</span></div>
+          <div class="nivel"><span id="nivel-n">Nv 1</span><div class="nivel-barra"><i id="nivel-barra" style="width:0"></i></div></div>
+        </div>
+      </div>
+      <nav class="nav" id="nav"><div class="marcador" id="marcador"></div></nav>
+      <div class="rodape-nav" id="rodape-nav"></div>
+      <div class="dica" id="dica"></div>
+    </aside>
+    <main class="miolo">
+      <div class="barra-topo">
+        <div class="arrastar" id="arrastar"></div>
+        <button class="bt-janela" id="bt-ilha" title="Guardar na ilha (Esc)"></button>
+        <button class="bt-janela" id="bt-max" title="Maximizar"></button>
+        <button class="bt-janela" id="bt-fechar" title="Fechar (continua na ilha)"></button>
+      </div>
+      <section class="pagina" id="pagina"></section>
+    </main>
+    <div class="busca-fundo" id="busca">
+      <div class="busca-caixa">
+        <input id="busca-campo" placeholder="Ir para… (ex.: tarefas, voz, WhatsApp)" autocomplete="off">
+        <div class="busca-res" id="busca-res"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="comum.js"></script>
+<script src="mascote.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-tema="escuro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configurações do Jarvis</title>
+<link rel="stylesheet" href="mascote.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="config">
+<div class="palco">
+  <div class="janela" id="janela">
+    <aside class="lado">
+      <div class="eu">
+        <div class="eu-mascote" id="eu-mascote"></div>
+        <div>
+          <div class="eu-nome" id="eu-nome">Jarvis</div>
+          <div class="eu-status" id="eu-status"><i></i><span>Pronto</span></div>
+        </div>
+      </div>
+      <label class="busca-bt" style="cursor:text"><span id="busca-ic"></span><input id="busca-cfg" placeholder="Buscar configuração" autocomplete="off"
+        style="border:0;outline:0;background:transparent;width:100%;color:var(--texto)"></label>
+      <nav class="nav" id="nav"><div class="marcador" id="marcador"></div></nav>
+      <div class="dica" id="dica"></div>
+    </aside>
+    <main class="miolo">
+      <div class="barra-topo">
+        <div class="arrastar" id="arrastar"></div>
+        <button class="bt-janela" id="bt-min" title="Minimizar"></button>
+        <button class="bt-janela" id="bt-fechar" title="Fechar"></button>
+      </div>
+      <section class="pagina" id="pagina"></section>
+    </main>
+  </div>
+</div>
+<script src="comum.js"></script>
+<script src="mascote.js"></script>
+<script src="config.js"></script>
+</body>
+</html>
