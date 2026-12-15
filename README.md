@@ -5,7 +5,7 @@ mascotinho que reage) e um **app que sai dela** quando você precisa de mais. Co
 **Gemini** (chave grátis do Google AI Studio).
 
 ## O que ele faz
-- Conversa por voz e por texto (Ctrl+Espaço para falar)
+- Conversa **ao vivo** com o Gemini Live: ouve enquanto você fala e responde em voz em menos de 1 s (Ctrl+Espaço para falar)
 - Mascote com olhos, cores e acessórios personalizáveis
 - Mostra uso do PC (memória, processador, disco) e ajuda a limpar
 - Configurações em janela própria: Cérebro, Voz, Rotinas, Atalhos, Conexões e mais
