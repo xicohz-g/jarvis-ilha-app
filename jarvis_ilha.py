@@ -132,8 +132,9 @@ class Jarvis(QObject):
         self.janela.setWindowTitle("Jarvis")
         self.janela.setWindowIcon(icone_mascote())
         disp = app.primaryScreen().availableGeometry()
-        w = min(1300, int(disp.width() * 0.84))
-        h = min(880, int(disp.height() * 0.9))
+        # 15/12: um terço menor (era 1300x880), com o layout compacto do app.css
+        w = min(1000, int(disp.width() * 0.66))
+        h = min(580, int(disp.height() * 0.72))
         self.geo_normal = QRect(disp.x() + (disp.width() - w) // 2, disp.y() + 30, w, h)
         self.janela.setGeometry(self.geo_normal)
         self.aberto = False
@@ -143,8 +144,8 @@ class Jarvis(QObject):
         self.config.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
         self.config.setWindowTitle("Configurações do Jarvis")
         self.config.setWindowIcon(icone_mascote())
-        cw = min(1220, int(disp.width() * 0.78))
-        ch = min(840, int(disp.height() * 0.86))
+        cw = min(960, int(disp.width() * 0.64))
+        ch = min(570, int(disp.height() * 0.72))
         self.config.setGeometry(disp.x() + (disp.width() - cw) // 2, disp.y() + (disp.height() - ch) // 2, cw, ch)
 
         # ---- some em tela cheia (jogo, vídeo) ----

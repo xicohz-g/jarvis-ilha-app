@@ -333,7 +333,7 @@ body.max .janela { border-radius: 0; }
 .aviso-chave { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-radius: 14px; margin-bottom: 14px; background: color-mix(in srgb, var(--ambar) 12%, transparent); color: var(--ambar); font-size: 13px; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; transition-duration: .01s !important; } }
-@media (max-width: 860px) {
+@media (max-width: 700px) {
   .janela { grid-template-columns: 72px 1fr; }
   .lado .eu > div:last-child, .item > span:not(.tile), .grupo, .busca-bt span, .busca-bt kbd, .dica, .item .contador { display: none; }
   .inicio-grade, .resumo, .pc-grade, .perso, .ajustes-grade, .pc-hero { grid-template-columns: 1fr; }
@@ -400,3 +400,110 @@ body.config .janela { grid-template-columns: 250px 1fr; }
 .estado-dot.erro i { background: var(--vermelho); }
 .ilha-demo { height: 120px; border-radius: 16px; position: relative; overflow: hidden; background: linear-gradient(160deg, #e89a8c, #8f7fd6 50%, #4c64b8); }
 textarea.campo { height: auto; min-height: 90px; padding: 10px 14px; resize: vertical; }
+
+/* ======================================================================
+   Versão compacta (15/12): janela um terço menor, tudo alinhado e legível.
+   ====================================================================== */
+.palco { padding: 16px 18px 26px; }
+.janela { grid-template-columns: 206px 1fr; border-radius: 18px; }
+body.config .janela { grid-template-columns: 214px 1fr; }
+
+/* lado */
+.eu { padding: 14px 14px 10px; gap: 9px; }
+.eu-mascote { width: 36px; height: 36px; }
+.lado.simples .nav { padding: 4px 8px 8px; }
+.lado.simples .item { padding: 6px 10px; gap: 10px; font-size: 13px; border-radius: 10px; }
+.lado.simples .item .ic { width: 16px; height: 16px; }
+.marcador { left: 8px; right: 8px; border-radius: 10px; }
+.lado.simples .rodape-nav { padding: 6px 8px 8px; }
+.dica { padding: 8px 14px 10px; font-size: 11px; line-height: 1.35; }
+
+/* topo e páginas */
+.barra-topo { height: 38px; padding: 0 8px; }
+.bt-janela { width: 30px; height: 26px; border-radius: 8px; }
+.bt-janela .ic { width: 15px; height: 15px; }
+.pagina { padding: 0 24px 24px; }
+.cab { margin: 0 0 16px; align-items: flex-start; }
+.cab h1 { font-size: 21px; }
+.cab p { font-size: 12.5px; margin-top: 3px; }
+.cab .acoes { align-self: center; flex-wrap: wrap; justify-content: flex-end; }
+.diga { display: inline-flex; align-items: center; gap: 7px; margin-top: 9px; padding: 5px 11px 5px 8px; border-radius: 10px;
+  font-size: 12px; color: var(--texto-2); background: color-mix(in srgb, var(--acento) 8%, var(--cartao));
+  border: 1px solid color-mix(in srgb, var(--acento) 22%, transparent); }
+.diga .ic { width: 14px; height: 14px; color: var(--acento); }
+.diga b { color: var(--texto); font-weight: 600; }
+
+/* peças: mesma altura e cantos em todos os botões e campos */
+.cartao { padding: 14px; border-radius: 15px; }
+.cartao h3 { font-size: 13.5px; margin-bottom: 10px; }
+.botao { height: 34px; padding: 0 14px; border-radius: 10px; font-size: 13px; }
+.botao.grande { height: 42px; font-size: 14px; }
+.campo { height: 36px; border-radius: 10px; font-size: 13px; padding: 0 12px; }
+.chip { height: 28px; padding: 0 11px; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
+.icone-bt { width: 30px; height: 30px; }
+.linha .acoes-l { opacity: .55; }
+.linha:hover .acoes-l { opacity: 1; }
+select.campo, .ajuste select { height: 34px; border-radius: 10px; border: 1px solid var(--linha); background: var(--campo); padding: 0 10px; color: var(--texto); }
+input[type="datetime-local"].campo, input[type="date"].campo, input[type="time"].campo { color-scheme: dark; color: var(--texto-2); }
+html[data-tema="claro"] input[type="datetime-local"].campo { color-scheme: light; }
+input[type="datetime-local"]::-webkit-calendar-picker-indicator { opacity: .6; cursor: pointer; }
+input[type="number"].campo { text-align: center; }
+
+/* Início */
+.ola2 { margin: 2px 0 14px; gap: 12px; }
+.ola2 h1 { font-size: 24px; }
+.ola2 p { font-size: 12.5px; }
+.clima-chip { padding: 6px 11px; border-radius: 12px; }
+.clima-chip b { font-size: 16px; }
+.pergunta { padding: 4px 4px 4px 14px; border-radius: 14px; margin-bottom: 12px; }
+.pergunta input { height: 34px; font-size: 13.5px; }
+.mic-bt, .enviar-bt { width: 34px; height: 34px; border-radius: 10px; }
+.inicio-grade { gap: 12px; grid-template-columns: 1.25fr 1fr; }
+.conv-mini { max-height: 190px; }
+.conv-mini .bolha, .bolha { font-size: 12.5px; padding: 7px 11px; }
+.capa { width: 52px; height: 52px; border-radius: 12px; }
+.player .t { font-size: 14px; }
+.mini-grade { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; margin-top: 12px; }
+.mini-card { padding: 11px 13px; border-radius: 14px; }
+.mini-card b { font-size: 19px; }
+.mini-card span { font-size: 12px; }
+
+/* listas e grades: preenchem a linha toda (sem buraco no fim) */
+.habitos { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.anel { width: 86px; height: 86px; margin: 2px 0 6px; }
+.anel .centro b { font-size: 20px; }
+.timers { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.timer-n { font-size: 32px; }
+.resumo { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.mem-palco { height: 320px; border-radius: 16px; }
+.gaveta { padding: 18px; border-radius: 15px; }
+.pc-hero { grid-template-columns: 150px 1fr; gap: 20px; padding: 18px 20px; }
+.pc-anel { width: 140px; height: 140px; }
+.pc-anel .m { width: 86px; height: 86px; }
+.pc-anel .pctn { font-size: 18px; bottom: -26px; }
+.pc-hero h2 { font-size: 20px; margin-bottom: 8px; }
+.pc-grade { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.pc-grade .dois { grid-column: auto; }
+.nota { font-size: 48px; }
+.modos-grav { gap: 10px; }
+.modo-grav { padding: 12px 14px; border-radius: 14px; }
+.modo-grav .tela { width: 46px; height: 32px; }
+.gravar-bt { height: 44px; margin-top: 12px; border-radius: 13px; font-size: 14.5px; }
+.opcoes-grav { gap: 10px 16px; margin-top: 14px; }
+.perso { grid-template-columns: 240px 1fr; gap: 14px; }
+.vitrine .palco-m { height: 190px; }
+.vitrine .palco-m > div { width: 130px; height: 130px; }
+.ajuste { padding: 11px 2px; gap: 12px; }
+.ajuste .t b { font-size: 13.5px; }
+.ajustes-grade { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.cfg-grade { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.conexao { padding: 13px; border-radius: 14px; }
+.qr { width: 160px; height: 160px; }
+.busca-fundo { padding-top: 60px; }
+
+/* 15/12 (2): retangular e mais limpo */
+.marcador { top: 0; }                       /* a faixa azul ficava abaixo do item (começava depois do respiro do menu) */
+.lado.simples .dica { display: none; }      /* a dica já aparece na Início e em cada página ("Diga: …") */
+.lado { border-right-color: var(--linha); }
+.cartao, .mini-card, .conexao { border-color: rgba(255,255,255,.045); }
+body.config .dica { display: none; }

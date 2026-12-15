@@ -10,17 +10,17 @@
 
   const PAGINAS = [
     { id: "inicio", nome: "Início", icone: "casa" },
-    { id: "conversa", nome: "Conversa", icone: "chat", desc: "Escreva ou fale. Eu respondo aqui, na ilha e no celular." },
-    { id: "memoria", nome: "Memória", icone: "rede", desc: "O que eu sei sobre você, ligado como um mapa." },
-    { id: "tarefas", nome: "Tarefas", icone: "lista", desc: "Toque no círculo para concluir." },
-    { id: "lembretes", nome: "Lembretes", icone: "sino", desc: "Eu aviso na ilha e falo na hora certa." },
-    { id: "habitos", nome: "Hábitos", icone: "gota", desc: "Pequenas vitórias de hoje." },
-    { id: "timers", nome: "Timers", icone: "relogio", desc: "Conto o tempo e aviso quando acabar." },
-    { id: "musica", nome: "Música", icone: "nota", desc: "Controle o que está tocando no Spotify." },
-    { id: "copiados", nome: "Copiados", icone: "prancheta", desc: "Sua gaveta de arquivos e tudo que você copiou." },
-    { id: "rotinas", nome: "Rotinas", icone: "raio", desc: "Uma frase ou um horário e eu faço várias coisas de uma vez." },
-    { id: "meupc", nome: "Meu PC", icone: "monitor", desc: "Vejo o que pesa no seu PC e limpo o que sobra." },
-    { id: "gravar", nome: "Gravar tela", icone: "video", desc: "Grava o que aparece no monitor, direto em Vídeos." },
+    { id: "conversa", nome: "Conversa", icone: "chat", desc: "Escreva ou fale. Eu respondo aqui, na ilha e no celular.", fala: "qual a previsão pra amanhã?" },
+    { id: "memoria", nome: "Memória", icone: "rede", desc: "O que eu sei sobre você, ligado como um mapa.", fala: "lembra que meu treino é às 18h" },
+    { id: "tarefas", nome: "Tarefas", icone: "lista", desc: "Toque no círculo para concluir.", fala: "cria a tarefa comprar óculos de natação" },
+    { id: "lembretes", nome: "Lembretes", icone: "sino", desc: "Eu aviso na ilha e falo na hora certa.", fala: "me lembra de beber água em 20 minutos" },
+    { id: "habitos", nome: "Hábitos", icone: "gota", desc: "Pequenas vitórias de hoje.", fala: "marquei mais um copo de água" },
+    { id: "timers", nome: "Timers", icone: "relogio", desc: "Conto o tempo e aviso quando acabar.", fala: "põe um timer de 25 minutos" },
+    { id: "musica", nome: "Música", icone: "nota", desc: "Controle o que está tocando no Spotify.", fala: "toca uma música / próxima" },
+    { id: "copiados", nome: "Copiados", icone: "prancheta", desc: "Sua gaveta de arquivos e tudo que você copiou.", fala: "abre o que eu copiei" },
+    { id: "rotinas", nome: "Rotinas", icone: "raio", desc: "Uma frase ou um horário e eu faço várias coisas de uma vez.", fala: "bom dia (roda a rotina)" },
+    { id: "meupc", nome: "Meu PC", icone: "monitor", desc: "Vejo o que pesa no seu PC e limpo o que sobra.", fala: "meu PC tá lento, dá uma olhada" },
+    { id: "gravar", nome: "Gravar tela", icone: "video", desc: "Grava o que aparece no monitor, direto em Vídeos.", fala: "abre a gravação de tela" },
   ];
   const P = Object.fromEntries(PAGINAS.map((p) => [p.id, p]));
 
@@ -89,8 +89,8 @@
     ], { duration: 360, easing: "cubic-bezier(.55,0,.75,.2)" });
     animando.onfinish = () => { janela.classList.remove("aberta"); J.api.post("/api/host", { cmd: "esconder" }); };
   }
-  $("#bt-ilha").innerHTML = ic("ilha"); $("#bt-max").innerHTML = ic("janela"); $("#bt-fechar").innerHTML = ic("x");
-  $("#bt-ilha").onclick = guardarNaIlha; $("#bt-fechar").onclick = guardarNaIlha;
+  $("#bt-max").innerHTML = ic("janela"); $("#bt-fechar").innerHTML = ic("minimizar");
+  $("#bt-fechar").onclick = guardarNaIlha;
   $("#bt-max").onclick = () => { document.body.classList.toggle("max"); J.api.post("/api/host", { cmd: "maximizar", max: document.body.classList.contains("max") }); };
   $("#arrastar").addEventListener("mousedown", (e) => { if (e.button === 0) J.api.post("/api/host", { cmd: "arrastar" }); });
   $("#arrastar").addEventListener("dblclick", () => $("#bt-max").click());
@@ -168,7 +168,7 @@
     PG[id].montar && PG[id].montar(el, extra);
     setTimeout(() => el.classList.remove("entrando"), 340);
   }
-  const cab = (p, acoes) => `<div class="cab"><div><h1>${h(p.nome)}</h1><p>${h(p.desc || "")}</p></div><div class="acoes">${acoes || ""}</div></div>`;
+  const cab = (p, acoes) => `<div class="cab"><div><h1>${h(p.nome)}</h1><p>${h(p.desc || "")}</p>${p.fala ? `<div class="diga">${ic("mic")}<span>Diga: <b>“${h(p.fala)}”</b></span></div>` : ""}</div><div class="acoes">${acoes || ""}</div></div>`;
   function redesenhar(parte) {
     atualizarLado();
     const pg = paginaAtual; if (!pg) return;
@@ -221,7 +221,7 @@
       return `
       <div class="ola2"><div><h1>Olá, ${h(d.perfil.nome)}!</h1><p>Escreva, fale ou aperte ${atalhoTxt()} para falar com o ${h(d.perfil.assistente)}</p></div>
         <div class="clima-chip" id="clima" hidden></div></div>
-      ${d._.tem_chave ? "" : `<div class="aviso-chave">${ic("alerta")} Não achei a chave do Gemini. Coloque ela nas Configurações do Jarvis X e eu passo a responder.</div>`}
+      ${d._.tem_chave ? "" : `<div class="aviso-chave">${ic("alerta")} Não achei a chave do Gemini. Coloque a chave grátis (aistudio.google.com/apikey) em <b>dados/chave.txt</b> e eu passo a responder.</div>`}
       ${caixaPergunta(`Escreva ou fale com o ${d.perfil.assistente}…`)}
       <div data-pendentes>${pendentesHtml()}</div>
       <div class="inicio-grade">
@@ -487,7 +487,7 @@
         <input class="campo" id="hab-nome" placeholder="Nome (ex.: Alongar)" maxlength="40">
         <input class="campo" id="hab-meta" type="number" min="1" max="50" value="1" style="width:90px" title="Quantas vezes por dia">
         <input class="campo" id="hab-un" placeholder="vez" style="width:110px" maxlength="16">
-        <select class="campo" id="hab-ic" style="width:120px">${Object.keys(CORES_H).map((k) => `<option>${k}</option>`).join("")}</select>
+        <select class="campo" id="hab-ic" style="width:130px" title="Ícone do hábito">${Object.keys(CORES_H).map((k) => `<option value="${k}">${({ gota: "Água", livro: "Leitura", raio: "Energia", estrela: "Meta", alvo: "Foco", sol: "Manhã", lua: "Sono", nota: "Música", ok: "Feito" })[k] || k}</option>`).join("")}</select>
         <button class="botao">Criar</button></form></div>`;
     },
     preencher() {
