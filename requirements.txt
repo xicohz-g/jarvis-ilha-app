@@ -8,3 +8,8 @@ qrcode
 websockets
 google-genai
 opencv-python
+httpx
+anthropic
+faster-whisper
+mss
+pytest

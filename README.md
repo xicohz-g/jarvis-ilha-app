@@ -5,6 +5,11 @@ mascotinho que reage) e um **app que sai dela** quando você precisa de mais. Co
 **Gemini** (chave grátis do Google AI Studio).
 
 ## O que ele faz
+- **Sabe o que tem à disposição:** mapeia o seu PC (programas instalados, navegadores, IAs locais como Claude Code
+  e Ollama, contas que você cadastra) e usa essas coisas sozinho — abre qualquer programa pelo nome e pode pedir
+  tarefas ao Claude Code em segundo plano
+- **Vários cérebros:** Gemini ao vivo (grátis, padrão), Claude, ChatGPT ou Llama no PC — troque em
+  Configurações → Cérebro; se o escolhido falhar, ele volta sozinho para o Gemini
 - Conversa **ao vivo** com o Gemini Live: ouve enquanto você fala e responde em voz em menos de 1 s (Ctrl+Espaço para falar)
 - Mascote com olhos, cores e acessórios personalizáveis
 - Mostra uso do PC (memória, processador, disco) e ajuda a limpar
@@ -25,6 +30,11 @@ mascotinho que reage) e um **app que sai dela** quando você precisa de mais. Co
 ## Opcional
 Algumas conexões (WhatsApp, Gmail/Agenda, rosto, celular) usam o motor do Jarvis X quando ele está instalado
 na pasta vizinha `jarvis-x`. Sem ele, o resto funciona normalmente.
+
+## Testes
+```
+.venv\Scripts\python -m pytest testes -q
+```
 
 ## Licença
 MIT — veja [LICENSE](LICENSE).

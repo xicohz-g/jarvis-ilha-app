@@ -136,7 +136,16 @@ def _contexto(estado: dict, ativas: set[str]) -> dict:
         "tarefas": tar,
         "habitos": ", ".join(f"{h['nome']} (id {h['id']})" for h in estado.get("habitos", [])) or "nenhum",
         "rotinas": ", ".join(r["nome"] for r in estado.get("rotinas", [])) or "nenhuma",
+        "recursos": _recursos(),
     }
+
+
+def _recursos() -> str:
+    try:
+        import recursos
+        return recursos.resumo(recursos.mapear())
+    except Exception as e:  # nunca derruba a conversa por causa do mapa
+        return f"(não consegui montar o mapa agora: {str(e)[:80]})"
 
 
 def _modelos(estado: dict) -> tuple[str, ...]:

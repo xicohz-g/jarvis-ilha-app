@@ -507,3 +507,7 @@ input[type="number"].campo { text-align: center; }
 .lado { border-right-color: var(--linha); }
 .cartao, .mini-card, .conexao { border-color: rgba(255,255,255,.045); }
 body.config .dica { display: none; }
+.sec-t { display: flex; align-items: center; gap: 8px; font: 600 13px var(--titulo); color: var(--texto-2); margin: 20px 0 8px; }
+.sec-t:first-child { margin-top: 2px; }
+.conexao .linha-campo .campo { height: 32px; }
+.conexao .linha-campo .botao { height: 32px; }

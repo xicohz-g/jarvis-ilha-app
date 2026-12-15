@@ -22,69 +22,13 @@ import time
 import wave
 
 import cerebro
+import ferramentas
 
 # 3.8 primeiro: nos testes de 15/12 foi o mais rápido e o que melhor usou o resultado das ferramentas
 MODELOS_LIVE = ("models/gemini-3.8-live", "models/gemini-4-live", "models/gemini-3.1-flash-live-preview")
 VOZ_PADRAO = "Charon"
 TAXA_SAIDA = 24_000
 _descanso: dict[str, float] = {}
-
-SISTEMA = """Você é {assistente}, o assistente pessoal de {nome}, que mora numa ilha no topo da tela do PC dele.
-Fala português do Brasil, {tom}. Tamanho das respostas: {tamanho}. Fale natural, como numa conversa.
-{chamar}
-{regras}
-Você tem duas ferramentas:
-- consultar: quando precisar de informação que não tem (fontes disponíveis abaixo). Chame ANTES de responder.
-- fazer: para agir (tarefa, lembrete, timer, memória, música, abrir algo, hábito, página, rotina…). Use só quando
-  ele pedir ou for óbvio. Pode chamar várias vezes.
-Fontes para consultar:
-{consultas}
-Ações extras: {acoes_extra}
-Agora: {agora}.
-Hábitos: {habitos}. Rotinas: {rotinas}.
-O que você sabe dele: {memorias}
-Tarefas abertas: {tarefas}
-Se ele disser algo pessoal importante (nome de alguém, gosto, data), guarde com fazer tipo=memoria sem perguntar.
-Mandar mensagem ou e-mail: você só PREPARA (fazer whatsapp_enviar / email_enviar); ele confirma na tela.
-Diga "preparei, é só confirmar".
-Se o que chegou for só ruído ou silêncio, não diga nada."""
-
-TIPOS = ["tarefa", "concluir_tarefa", "lembrete", "timer", "memoria", "musica", "abrir", "habito", "pagina",
-         "meupc", "rotina", "humor_mascote", "whatsapp_enviar", "email_enviar", "anotar"]
-
-
-def _ferramentas(ativas: set[str]) -> list[dict]:
-    fontes = [k for k in cerebro.CONSULTAS if k in ativas] or ["clima"]
-    s = {"type": "STRING"}
-    return [{"function_declarations": [
-        {
-            "name": "consultar",
-            "description": "Busca uma informação para responder (WhatsApp, e-mail, agenda, clima, notas, arquivos, PC).",
-            "parameters": {"type": "OBJECT", "properties": {
-                "fonte": {"type": "STRING", "enum": fontes},
-                "termo": {"type": "STRING", "description": "nome do contato, cidade, assunto ou parte do nome do arquivo"},
-                "dias": {"type": "INTEGER", "description": "agenda: quantos dias à frente"},
-            }, "required": ["fonte"]},
-        },
-        {
-            "name": "fazer",
-            "description": (
-                "Executa uma ação. tarefa{texto} · concluir_tarefa{texto} · lembrete{texto, em_minutos ou "
-                "quando='AAAA-MM-DD HH:MM'} · timer{segundos, nome} · memoria{texto, grupo=pessoas|gostos|trabalho|"
-                "saude|outras} · musica{cmd=tocar|pausar|proxima|anterior|mais_alto|mais_baixo} · abrir{alvo=spotify|"
-                "youtube|whatsapp|navegador|explorer|url|caminho} · habito{id} · pagina{nome=inicio|conversa|memoria|"
-                "tarefas|lembretes|habitos|timers|musica|copiados|rotinas|meupc|gravar|configuracoes} · meupc{} · "
-                "rotina{nome} · humor_mascote{expressao} · whatsapp_enviar{para, texto} · "
-                "email_enviar{para, assunto, texto} · anotar{texto, onde=diario|ideia}"),
-            "parameters": {"type": "OBJECT", "properties": {
-                "tipo": {"type": "STRING", "enum": TIPOS},
-                "texto": s, "para": s, "assunto": s, "alvo": s, "cmd": s, "nome": s, "id": s,
-                "quando": s, "grupo": s, "onde": s, "expressao": s,
-                "segundos": {"type": "INTEGER"}, "em_minutos": {"type": "NUMBER"},
-            }, "required": ["tipo"]},
-        },
-    ]}]
-
 
 def _pcm_de_wav(wav_bytes: bytes) -> tuple[bytes, int]:
     with wave.open(io.BytesIO(wav_bytes)) as w:
@@ -141,7 +85,7 @@ class SemFala(Exception):
 
 def conversar(estado: dict, ativas: set[str], texto: str = "", audio_wav: bytes | None = None,
               ao_consultar=None, ao_agir=None, ao_falar=None, tocar: bool = True,
-              microfone: "Gravacao | None" = None) -> dict:
+              microfone: "Gravacao | None" = None, ao_ferramenta=None) -> dict:
     ks = cerebro.chaves()
     if not ks:
         raise RuntimeError("Sem chave do Gemini. Coloque a chave em dados/chave.txt.")
@@ -153,7 +97,7 @@ def conversar(estado: dict, ativas: set[str], texto: str = "", audio_wav: bytes 
                 continue
             try:
                 return asyncio.run(_sessao(chave, modelo, estado, ativas, texto, audio_wav,
-                                           ao_consultar, ao_agir, ao_falar, tocar, microfone))
+                                           ao_consultar, ao_agir, ao_falar, tocar, microfone, ao_ferramenta))
             except (_JaFalou, SemFala):
                 raise
             except Exception as e:
@@ -190,15 +134,15 @@ async def _mandar_microfone(s, mic: Gravacao) -> None:
 
 
 async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar, ao_agir, ao_falar, tocar,
-                  microfone=None) -> dict:
+                  microfone=None, ao_ferramenta=None) -> dict:
     from google import genai
     from google.genai import types
 
     ctx = cerebro._contexto(estado, ativas)
     cfg = {
         "response_modalities": ["AUDIO"],
-        "system_instruction": SISTEMA.format(**ctx),
-        "tools": _ferramentas(ativas),
+        "system_instruction": ferramentas.SISTEMA.format(**ctx),
+        "tools": ferramentas.para_gemini(ferramentas.lista(ativas)),
         "input_audio_transcription": {},
         "output_audio_transcription": {},
         "speech_config": {"voice_config": {"prebuilt_voice_config": {
@@ -239,12 +183,8 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
                         respostas = []
                         for fc in r.tool_call.function_calls:
                             args = dict(fc.args or {})
-                            if fc.name == "consultar":
-                                res = await loop.run_in_executor(None, ao_consultar, args) if ao_consultar else "indisponível"
-                            else:
-                                if ao_agir:
-                                    await loop.run_in_executor(None, ao_agir, args)
-                                res = "feito"
+                            res = await loop.run_in_executor(None, ferramentas.despachar, fc.name, args,
+                                                             ao_consultar, ao_agir, ao_ferramenta)
                             respostas.append(types.FunctionResponse(id=fc.id, name=fc.name,
                                                                     response={"resultado": str(res)[:12000]}))
                         await s.send_tool_response(function_responses=respostas)

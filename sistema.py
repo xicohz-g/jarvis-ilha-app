@@ -70,6 +70,22 @@ def abrir(alvo: str) -> bool:
     destino = ALVOS.get(a.lower(), a)
     if not destino:
         return False
+    # nome de programa instalado (inclui apps da Microsoft Store, abertos pelo AppID)
+    if not re.search(r"[:/\\.]", destino):
+        try:
+            import recursos
+            app = recursos.achar_app(destino)
+        except Exception:
+            app = None
+        if app:
+            try:
+                if app.get("id"):
+                    subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + app["id"]])
+                else:
+                    os.startfile(app["caminho"])
+                return True
+            except Exception:
+                pass
     if re.match(r"^[\w.-]+\.(com|br|net|org|io|app|dev)(/.*)?$", destino):
         destino = "https://" + destino
     try:

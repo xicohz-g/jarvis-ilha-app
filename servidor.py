@@ -22,6 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import aovivo
+import cerebros
 import cerebro
 import dados
 import meupc
@@ -160,6 +161,13 @@ def consultar(c: dict) -> str:
             return conexoes.obsidian_buscar(termo)
         if f == "arquivos":
             return conexoes.arquivos_texto(termo)
+        if f == "programas":
+            import recursos
+            apps = [a["nome"] for a in recursos.mapear()["apps"]]
+            if termo:
+                achados = [n for n in apps if termo.lower() in n.lower()]
+                return ("Achei: " + ", ".join(achados[:30])) if achados else f"Nenhum programa com “{termo}”."
+            return f"{len(apps)} programas: " + ", ".join(apps)
         if f == "pc":
             import psutil
             vm = psutil.virtual_memory()
@@ -176,6 +184,25 @@ _NOMES_FONTE = {"whatsapp": "o WhatsApp", "whatsapp_conversa": "a conversa", "em
                 "pc": "o PC"}
 
 
+_NOMES_IA = {"claude_code": "o Claude Code", "ollama": "o Llama do PC"}
+
+
+def ao_ferramenta(nome: str, args: dict) -> str:
+    """Ferramentas além de consultar/fazer (hoje: pedir_ia)."""
+    if nome == "pedir_ia":
+        import ias
+        ia = args.get("ia") or "claude_code"
+        ilha("trabalhando", "Pedindo a " + _NOMES_IA.get(ia, ia), icone="chip")
+
+        def terminou(texto: str) -> None:
+            publicar("ia_terminou", {"ia": ia, "texto": texto[:2000]})
+            _guardar_conversa({"ouvi": "", "resposta": f"[{_NOMES_IA.get(ia, ia)}] {texto[:1500]}", "humor": "conseguiu"}, "pc")
+            threading.Thread(target=_falar_aviso, args=(f"{_NOMES_IA.get(ia, ia).capitalize()} terminou. " + texto[:300],),
+                             daemon=True).start()
+        return ias.pedir(ia, args.get("pedido") or "", pasta=args.get("pasta") or "", ao_terminar=terminou)
+    return f"ferramenta desconhecida: {nome}"
+
+
 def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc", microfone=None) -> None:
     """Gemini ao vivo (voz direta); se ele não conectar, cai no cérebro antigo por pedido."""
     estado = dados.ler()
@@ -188,14 +215,11 @@ def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc", 
         return consultar(c)
 
     def ao_agir(a):
-        try:
-            executar(a)
-        except Exception:
-            pass
+        executar(a)   # erro sobe: ferramentas.despachar devolve "erro: …" para o cérebro explicar
 
     try:
-        r = aovivo.conversar(estado, ativas, texto=texto, audio_wav=audio, microfone=microfone,
-                             ao_consultar=ao_consultar, ao_agir=ao_agir, tocar=tocar,
+        r = cerebros.conversar(estado, ativas, texto=texto, audio_wav=audio, microfone=microfone,
+                             ao_consultar=ao_consultar, ao_agir=ao_agir, tocar=tocar, ao_ferramenta=ao_ferramenta,
                              ao_falar=lambda t: ilha("falando", t or "…", humor="feliz"))
     except aovivo.SemFala:
         ilha("repouso")
@@ -421,6 +445,9 @@ def rodar_rotina(nome_ou_id: str) -> bool:
 
 
 # ---------------- ações (cérebro e telas usam as mesmas) ----------------
+_ultimo_aberto: dict[str, float] = {}
+
+
 def executar(a: dict) -> None:
     t = a.get("tipo")
     if t == "whatsapp_enviar" and a.get("texto"):
@@ -468,7 +495,20 @@ def executar(a: dict) -> None:
         sistema.tecla_midia(a.get("cmd") or "alternar")
         publicar("musica", {})
     elif t == "abrir":
-        sistema.abrir(a.get("alvo") or "")
+        alvo_ = (a.get("alvo") or "").strip().lower()
+        if _ultimo_aberto.get(alvo_, 0) > time.time() - 4:   # o cérebro às vezes pede o mesmo 2x seguidas
+            return
+        _ultimo_aberto[alvo_] = time.time()
+        if not sistema.abrir(a.get("alvo") or ""):
+            raise RuntimeError(f"não achei como abrir “{a.get('alvo')}”")
+    elif t == "conta_nova" and (a.get("nome") or a.get("texto")):
+        site, para = (a.get("nome") or a.get("texto") or "").strip(), (a.get("texto") if a.get("nome") else "") or ""
+
+        def f(d):
+            d.setdefault("contas", [])
+            d["contas"] = [c for c in d["contas"] if c.get("site", "").lower() != site.lower()]
+            d["contas"].append({"site": site, "para": para.strip()})
+        dados.mudar(f)
     elif t == "habito":
         marcar_habito(a.get("id") or "", +1)
     elif t == "pagina":
@@ -759,7 +799,9 @@ class Tratador(BaseHTTPRequestHandler):
             d["_"] = {"ilha": ILHA, "tem_chave": cerebro.tem_chave(), "versao": VERSAO, "hoje": _hoje(),
                       "modelos": cerebro.ESCOLHIVEIS, "pendentes": PENDENTES,
                       "vozes": voz.VOZES, "pc": _pc["relatorio"], "pc_rodando": _pc["rodando"],
-                      "gravando": GRAVADOR.gravando(), "host": HOST is not None}
+                      "gravando": GRAVADOR.gravando(), "host": HOST is not None,
+                      "cerebros": cerebros.estado_lista(d.get("cerebro", {}).get("principal", "")),
+                      "recursos": _recursos_resumo()}
             return self._json(d)
         if p == "/api/musica":
             return self._json(sistema.tocando())
@@ -873,9 +915,22 @@ class Tratador(BaseHTTPRequestHandler):
             return resolver_pendente(c.get("id", ""), bool(c.get("mandar")))
         if p == "/api/config":
             secao, val = c.get("secao", ""), c.get("valores") or {}
+            if secao == "chaves":
+                cerebros.salvar_chaves(val)
+                publicar("config", {"secao": "cerebro", "valores": dados.ler().get("cerebro", {})})
+                return {"ok": True, "cerebros": cerebros.estado_lista(dados.ler().get("cerebro", {}).get("principal", ""))}
+            if secao == "recursos":
+                import recursos
+                recursos.mapear(forcar=True)
+                return {"ok": True, "recursos": _recursos_resumo()}
             if secao in ("conversar", "cerebro", "funcoes", "entalho", "conexoes_on", "celular", "rosto"):
                 dados.mudar(lambda d: d.setdefault(secao, {}).update(val))
                 publicar("config", {"secao": secao, "valores": dados.ler()[secao]})
+            return {"ok": True}
+        if p == "/api/contas":
+            lista = [{"site": str(x.get("site", ""))[:60], "para": str(x.get("para", ""))[:80]}
+                     for x in (c.get("contas") or []) if str(x.get("site", "")).strip()]
+            dados.mudar(lambda d: d.__setitem__("contas", lista))
             return {"ok": True}
         if p == "/api/rotinas":
             if acao == "rodar":
@@ -1174,11 +1229,31 @@ def _baixar(gid: str, como: str) -> None:
 GRAVADOR = sistema.Gravador()
 
 
+def _recursos_resumo() -> dict:
+    try:
+        import recursos
+        m = recursos.mapear()
+        return {"texto": recursos.resumo(m), "apps": len(m.get("apps", [])), "ias": m.get("ias", {}),
+                "contas": m.get("contas", []), "atualizado": m.get("atualizado", 0)}
+    except Exception as e:
+        return {"texto": f"(erro: {e})", "apps": 0, "ias": {}, "contas": [], "atualizado": 0}
+
+
+def _aquecer_mapa() -> None:
+    """Monta o mapa do que ele tem ao abrir, para a 1ª conversa não esperar ~3 s."""
+    try:
+        import recursos
+        recursos.mapear()
+    except Exception:
+        pass
+
+
 def iniciar(porta: int = 8790) -> ThreadingHTTPServer:
     srv = ThreadingHTTPServer(("127.0.0.1", porta), Tratador)
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     threading.Thread(target=_relogio, daemon=True).start()
+    threading.Thread(target=_aquecer_mapa, daemon=True).start()
     _ligar_celular()
     return srv
 

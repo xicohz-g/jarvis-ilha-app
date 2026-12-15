@@ -201,29 +201,58 @@
   };
 
   // ---------- Cérebro ----------
+  const LINK_CHAVE = { claude: "https://console.anthropic.com/settings/keys", openai: "https://platform.openai.com/api-keys" };
+  const COR_CEREBRO = { gemini_live: ["#66D4FF", "#7B3FE0"], claude: ["#FFB27A", "#D9713F"], openai: ["#7BE3B4", "#1F9E6E"], ollama: ["#C9CDD6", "#5D6270"] };
   PG.cerebro = {
     html() {
-      const c = S.d.cerebro, auto = c.modelo === "auto";
-      return `<div class="modos-grav"><button class="modo-grav ${auto ? "on" : ""}" data-modo="auto"><span class="tile" style="--c1:#FFD15C;--c2:#E09400">${ic("raio")}</span>
-          <span><b>Gemini ao vivo</b> <span class="chip on" style="height:20px;font-size:10.5px;padding:0 7px">Recomendado</span><div class="mini-t">Voz direta: ele já vai ouvindo enquanto você fala e responde em voz na hora. Grátis.</div></span></button>
-        <button class="modo-grav ${auto ? "" : "on"}" data-modo="manual"><span class="tile" style="--c1:#FF7FA0;--c2:#E0245E">${ic("alvo")}</span>
-          <span><b>Escolher a reserva</b><div class="mini-t">O ao vivo continua primeiro; este modelo entra só se ele não conectar.</div></span></button></div>
-        ${auto ? "" : `<div class="cartao" style="margin-top:12px;padding:6px 18px">${S.d._.modelos.filter((m) => m.id !== "auto").map((m) => ajuste(h(m.nome), h(m.desc), `<button class="chip ${c.modelo === m.id ? "on" : ""}" data-mod="${m.id}">${c.modelo === m.id ? "Em uso" : "Usar"}</button>`)).join("")}</div>`}
-        <h3 style="font:600 13px var(--titulo);color:var(--texto-2);margin:22px 0 8px">IAs conectadas</h3>
-        <div class="conexao ${S.d._.tem_chave ? "on" : ""}"><div class="topo"><span class="tile" style="--c1:#66D4FF;--c2:#7B3FE0">${ic("chip")}</span><b>Gemini</b><span class="selo">${S.d._.tem_chave ? "Conectado" : "Sem chave"}</span></div>
-          <div class="sub">${S.d._.tem_chave ? "Grátis. Conversa ao vivo: entende a sua voz direto e responde falando." : "Coloque a chave do Gemini em dados/chave.txt (veja o README)."}</div></div>
-        <div class="cartao" style="margin-top:14px;padding:4px 18px">
-          ${ajuste("Voz ao vivo", "A voz que o Gemini usa para responder.", `<div class="chips">${["Charon", "Orus", "Puck", "Fenrir", "Kore", "Aoede"].map((v) => `<button class="chip ${(c.voz_live || "Charon") === v ? "on" : ""}" data-vlive="${v}">${v}</button>`).join("")}</div>`)}
-          ${ajuste("Velocidade da reserva", "Rápido responde antes; esperto pensa um pouco mais.", `<div class="chips"><button class="chip ${c.velocidade === "rapido" ? "on" : ""}" data-vel="rapido">Rápido</button><button class="chip ${c.velocidade !== "rapido" ? "on" : ""}" data-vel="esperto">Esperto</button></div>`)}
-          ${ajuste("Testar esta IA", "Mando um “oi” e a resposta aparece na ilha.", `<button class="botao sec" id="testar">${ic("play")} Testar</button>`)}</div>`;
+      const c = S.d.cerebro, cs = S.d._.cerebros || [], rec = S.d._.recursos || {};
+      const card = (x) => {
+        const [c1, c2] = COR_CEREBRO[x.id] || ["#888", "#444"];
+        const selo = x.em_uso ? "Em uso" : x.pronto ? "Pronto" : h(x.motivo);
+        const chave = x.precisa_chave ? `<form class="linha-campo" data-chave="${x.id}" style="margin-top:8px">
+            <input class="campo" type="password" name="k" placeholder="${x.chave_salva ? "Chave salva ✓ (cole outra para trocar)" : "Cole a chave aqui"}" autocomplete="off">
+            <button class="botao sec">Salvar</button></form>
+            <div class="mini-t" style="margin-top:4px">Pegue a chave em <a href="#" data-link="${LINK_CHAVE[x.id]}">${LINK_CHAVE[x.id].replace("https://", "")}</a></div>` : "";
+        return `<div class="conexao ${x.em_uso ? "on" : ""}"><div class="topo"><span class="tile" style="--c1:${c1};--c2:${c2}">${ic("chip")}</span><b>${h(x.nome)}</b><span class="selo">${selo}</span></div>
+          <div class="sub">${h(x.desc)}</div>
+          ${x.em_uso ? "" : `<div class="acoes-c"><button class="botao ${x.pronto ? "" : "sec"}" data-usar="${x.id}" ${x.pronto ? "" : "disabled"}>Usar este</button></div>`}${chave}</div>`;
+      };
+      const ias = rec.ias || {}, cc = ias.claude_code || {}, ol = ias.ollama || {};
+      const linhas = [
+        ["monitor", "Seu PC", `${rec.apps || 0} programas que eu abro pelo nome`],
+        ["chip", "Claude Code", cc.ok ? "Instalado: eu peço tarefas de programação, arquivos e pesquisa" : "Não instalado"],
+        ["chip", "Llama (Ollama)", ol.ok ? `Ligado (${(ol.modelos || []).slice(0, 2).join(", ")})` : ol.instalado ? "Instalado, desligado (eu ligo quando precisar)" : "Não instalado"],
+        ["celular", "Celular", "O app do Jarvis no seu celular"],
+      ];
+      return `<h3 class="sec-t">Qual IA pensa por mim</h3>
+        <div class="cfg-grade" style="grid-template-columns:repeat(2,1fr)">${cs.map(card).join("")}</div>
+        <p class="mini-t" style="margin:8px 2px 0">Se a escolhida falhar, eu volto sozinho para o Gemini ao vivo.</p>
+        <h3 class="sec-t">O que eu tenho à disposição <button class="chip" id="rec-atualizar" style="margin-left:auto">${ic("seta")} Atualizar</button></h3>
+        <div class="cartao" style="padding:4px 16px">${linhas.map(([i, n, t]) => ajuste(n, t, "")).join("")}</div>
+        <h3 class="sec-t">Suas contas</h3>
+        <div class="cartao" style="padding:10px 16px">
+          <p class="mini-t" style="margin:0 0 8px">Sites onde você já tem conta. Eu uso o navegador onde você está logado — nunca peço nem guardo senha.</p>
+          <div class="chips" id="contas">${(rec.contas || []).map((x, i) => `<span class="chip on">${h(x.site)}${x.para ? " · " + h(x.para) : ""} <b data-tirar-conta="${i}" style="cursor:pointer;margin-left:4px">×</b></span>`).join("") || '<span class="mini-t">Nenhuma ainda. Fale “tenho conta na Hotmart, uso pra vender” ou adicione aqui.</span>'}</div>
+          <form class="linha-campo" id="conta-nova" style="margin-top:10px"><input class="campo" name="site" placeholder="Site (ex.: Hotmart)"><input class="campo" name="para" placeholder="Para que você usa"><button class="botao sec">Adicionar</button></form></div>
+        <div class="cartao" style="margin-top:14px;padding:4px 16px">
+          ${ajuste("Voz ao vivo", "A voz do Gemini ao vivo.", `<div class="chips">${["Charon", "Orus", "Puck", "Fenrir", "Kore", "Aoede"].map((v) => `<button class="chip ${(c.voz_live || "Charon") === v ? "on" : ""}" data-vlive="${v}">${v}</button>`).join("")}</div>`)}
+          ${ajuste("Testar", "Mando um “oi” e a resposta aparece na ilha.", `<button class="botao sec" id="testar">${ic("play")} Testar</button>`)}</div>`;
     },
     montar() {
-      $("#corpo").onclick = (e) => {
-        const m = e.target.closest("[data-modo]"); if (m) { salvarCfg("cerebro", { modelo: m.dataset.modo === "auto" ? "auto" : "gemini-3.5-flash" }); redesenhar(); }
+      const corpo = $("#corpo");
+      corpo.onclick = async (e) => {
+        const u = e.target.closest("[data-usar]"); if (u) { await salvarCfg("cerebro", { principal: u.dataset.usar }); S.d._.cerebros.forEach((x) => x.em_uso = x.id === u.dataset.usar); redesenhar(); }
         const vl = e.target.closest("[data-vlive]"); if (vl) { salvarCfg("cerebro", { voz_live: vl.dataset.vlive }); redesenhar(); }
-        const md = e.target.closest("[data-mod]"); if (md) { salvarCfg("cerebro", { modelo: md.dataset.mod }); redesenhar(); }
-        const v = e.target.closest("[data-vel]"); if (v) { salvarCfg("cerebro", { velocidade: v.dataset.vel }); redesenhar(); }
-        if (e.target.closest("#testar")) { J.api.post("/api/falar", { texto: "Me dá um oi curtinho para eu ver se você está funcionando." }); e.target.closest("#testar").textContent = "Olhe a ilha ↑"; }
+        const lk = e.target.closest("[data-link]"); if (lk) { e.preventDefault(); J.api.post("/api/abrir", { alvo: lk.dataset.link }); }
+        if (e.target.closest("#rec-atualizar")) { e.target.closest("#rec-atualizar").textContent = "Olhando o PC…"; const r = await J.api.post("/api/config", { secao: "recursos" }); S.d._.recursos = r.recursos; redesenhar(); }
+        const tc = e.target.closest("[data-tirar-conta]"); if (tc) { const lista = (S.d._.recursos.contas || []).filter((_, i) => i !== +tc.dataset.tirarConta); await J.api.post("/api/contas", { contas: lista }); S.d._.recursos.contas = lista; redesenhar(); }
+        if (e.target.closest("#testar")) { J.api.post("/api/falar", { texto: "Me dá um oi curtinho e diz qual IA você é." }); e.target.closest("#testar").textContent = "Olhe a ilha ↑"; }
+      };
+      corpo.onsubmit = async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        if (f.dataset.chave) { const k = f.k.value.trim(); if (!k) return; const r = await J.api.post("/api/config", { secao: "chaves", valores: { [f.dataset.chave]: k } }); S.d._.cerebros = r.cerebros; redesenhar(); }
+        if (f.id === "conta-nova") { const site = f.site.value.trim(); if (!site) return; const lista = [...(S.d._.recursos.contas || []), { site, para: f.para.value.trim() }]; await J.api.post("/api/contas", { contas: lista }); S.d._.recursos.contas = lista; redesenhar(); }
       };
     },
   };
@@ -389,7 +418,7 @@
           em.conectado ? `Lendo ${h(em.conta)}. Ele prepara e-mails e você confirma antes de sair.` : `Precisa de uma <a href="#" data-abrir="https://myaccount.google.com/apppasswords" style="color:var(--acento)">senha de app do Google</a> (16 letras), não a senha normal.`,
           em.conectado ? `<button class="botao sec" data-acao="email_sair">Desconectar</button>` : `<form id="em-form" style="width:100%"><input class="campo" id="em-conta" placeholder="seu@gmail.com"><input class="campo" id="em-senha" type="password" placeholder="senha de app" autocomplete="off"><button class="botao">Conectar</button><div class="mini-t" id="em-msg"></div></form>`)}
         ${card("agenda", "Google Agenda", ["#7AA2FF", "#1A73E8"], "calendario", cx.agenda.conectado, cx.agenda.conectado ? "Conectada" : "Conectar", "Compromissos do dia no Início e por voz.", `<button class="botao sec" data-ir="celular">${cx.agenda.conectado ? "Ver" : "Conectar"}</button>`)}
-        ${card("obsidian", "Obsidian", ["#B48CFF", "#6C3FD9"], "livro", ob.conectado, ob.conectado ? "Conectado" : "Não achei", ob.conectado ? `Seu cofre com ${ob.notas} notas. Ele procura e anota no diário e em Ideias.` : "Não achei o Cofre Gabriel.", "")}
+        ${card("obsidian", "Obsidian", ["#B48CFF", "#6C3FD9"], "livro", ob.conectado, ob.conectado ? "Conectado" : "Não achei", ob.conectado ? `Seu cofre com ${ob.notas} notas. Ele procura e anota no diário e em Ideias.` : "Não achei seu cofre do Obsidian.", "")}
         ${card("clima", "Clima", ["#FFD15C", "#E09400"], "sol", true, "Ligado", "Tempo agora e previsão do dia, sem cadastro.", `<form id="cl-form" class="linha-campo" style="width:100%"><input class="campo" id="cl-cidade" value="${h(cx.clima.cidade || "São Paulo")}"><button class="botao sec">Salvar</button></form>`)}
         ${card("arquivos", "Arquivos do PC", ["#9BB1D6", "#4F6A9A"], "pasta", true, "Ligado", "Acha arquivos pelo nome na Área de Trabalho, Documentos, Downloads, Imagens e Vídeos.", "")}
         ${card("spotify", "Spotify", ["#4BE38B", "#13A04A"], "nota", true, "Ligado", "Toca, pausa e pula música, e mostra o que está tocando na ilha.", "")}

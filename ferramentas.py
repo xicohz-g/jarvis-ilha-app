@@ -1,0 +1,146 @@
+"""As ferramentas do Jarvis e o texto de sistema, num formato só para qualquer cérebro.
+
+    lista(ativas)          -> ferramentas no formato neutro
+    para_gemini(lista)     -> Gemini (Live ou REST)
+    para_anthropic(lista)  -> Claude
+    para_openai(lista)     -> ChatGPT / Ollama / qualquer API no formato da OpenAI
+    despachar(nome, args, ganchos) -> texto do resultado (o mesmo para todos os cérebros)
+"""
+from __future__ import annotations
+
+import cerebro
+
+SISTEMA = """Você é {assistente}, o assistente pessoal de {nome}, que mora numa ilha no topo da tela do PC dele.
+Fala português do Brasil, {tom}. Tamanho das respostas: {tamanho}. Fale natural, como numa conversa.
+{chamar}
+{regras}
+O QUE VOCÊ TEM À DISPOSIÇÃO (você não é só uma IA de conversa: você tem mãos neste PC):
+{recursos}
+Use essas coisas por conta própria quando forem o melhor caminho, sem esperar ele mandar: abra programas pelo nome,
+peça ao Claude Code tarefas de programação, de arquivos e pastas ou pesquisas longas (pedir_ia), use os sites onde
+ele já está logado no navegador. Nunca peça nem guarde senha: se algo precisar de login, peça para ele entrar.
+Ferramentas:
+- consultar: quando precisar de informação que não tem. Chame ANTES de responder.
+- fazer: para agir (tarefa, lembrete, timer, memória, música, abrir qualquer programa ou site, página, rotina…).
+  Pode chamar várias vezes.
+  Quando ele pedir para ABRIR um programa ou site ("abre o WhatsApp", "abre o Discord"), use fazer tipo=abrir
+  na hora; consultar é só para LER informação.
+- pedir_ia: passa um pedido para outra IA do PC e devolve o resultado.
+Fontes para consultar:
+{consultas}
+Ações extras: {acoes_extra}
+Agora: {agora}.
+Hábitos: {habitos}. Rotinas: {rotinas}.
+O que você sabe dele: {memorias}
+Tarefas abertas: {tarefas}
+Se ele disser algo pessoal importante (nome de alguém, gosto, data), guarde com fazer tipo=memoria sem perguntar.
+Se ele contar que tem conta num site ou serviço, guarde com fazer tipo=conta_nova.
+Mandar mensagem ou e-mail: você só PREPARA (fazer whatsapp_enviar / email_enviar); ele confirma na tela.
+Diga "preparei, é só confirmar".
+Se o que chegou for só ruído ou silêncio, não diga nada."""
+
+TIPOS = ["tarefa", "concluir_tarefa", "lembrete", "timer", "memoria", "musica", "abrir", "habito", "pagina",
+         "meupc", "rotina", "humor_mascote", "whatsapp_enviar", "email_enviar", "anotar", "conta_nova"]
+
+_T = {"texto": "STRING", "inteiro": "INTEGER", "numero": "NUMBER"}
+_J = {"texto": "string", "inteiro": "integer", "numero": "number"}
+
+
+def ias_disponiveis() -> list[str]:
+    """Só as IAs do PC que existem de verdade (senão o cérebro promete o que não tem)."""
+    try:
+        import recursos
+        ias = recursos.mapear()["ias"]
+    except Exception:
+        return []
+    out = []
+    if ias.get("claude_code", {}).get("ok"):
+        out.append("claude_code")
+    if ias.get("ollama", {}).get("ok") or ias.get("ollama", {}).get("instalado"):
+        out.append("ollama")
+    return out
+
+
+_DESC_IA = {"claude_code": "claude_code: programar, mexer em arquivos/pastas, pesquisar, tarefas longas (roda em "
+                           "segundo plano e avisa)",
+            "ollama": "ollama: IA local sem internet"}
+
+
+def lista(ativas: set[str], ias: list[str] | None = None) -> list[dict]:
+    fontes = [k for k in cerebro.CONSULTAS if k in ativas] + ["programas"]
+    ias = ias_disponiveis() if ias is None else ias
+    t = {"tipo": "texto"}
+    fs = [
+        {"nome": "consultar",
+         "descricao": "Busca uma informação para responder (WhatsApp, e-mail, agenda, clima, notas, arquivos, PC, "
+                      "programas instalados).",
+         "parametros": {"fonte": {"tipo": "texto", "opcoes": fontes},
+                        "termo": {"tipo": "texto", "descricao": "nome do contato, cidade, assunto, programa ou arquivo"},
+                        "dias": {"tipo": "inteiro", "descricao": "agenda: quantos dias à frente"}},
+         "obrigatorios": ["fonte"]},
+        {"nome": "fazer",
+         "descricao": (
+             "Executa uma ação. tarefa{texto} · concluir_tarefa{texto} · lembrete{texto, em_minutos ou "
+             "quando='AAAA-MM-DD HH:MM'} · timer{segundos, nome} · memoria{texto, grupo=pessoas|gostos|trabalho|"
+             "saude|outras} · musica{cmd=tocar|pausar|proxima|anterior|mais_alto|mais_baixo} · abrir{alvo=nome de "
+             "qualquer programa instalado, site, url ou caminho} · habito{id} · pagina{nome=inicio|conversa|memoria|"
+             "tarefas|lembretes|habitos|timers|musica|copiados|rotinas|meupc|gravar|configuracoes} · meupc{} · "
+             "rotina{nome} · humor_mascote{expressao} · whatsapp_enviar{para, texto} · "
+             "email_enviar{para, assunto, texto} · anotar{texto, onde=diario|ideia} · conta_nova{nome=site, texto=para que serve}"),
+         "parametros": {"tipo": {"tipo": "texto", "opcoes": TIPOS},
+                        **{k: t for k in ("texto", "para", "assunto", "alvo", "cmd", "nome", "id", "quando", "grupo",
+                                          "onde", "expressao")},
+                        "segundos": {"tipo": "inteiro"}, "em_minutos": {"tipo": "numero"}},
+         "obrigatorios": ["tipo"]},
+    ]
+    if ias:
+        fs.append({"nome": "pedir_ia",
+                   "descricao": "Pede algo a outra IA do PC. " + " · ".join(_DESC_IA[i] for i in ias),
+                   "parametros": {"ia": {"tipo": "texto", "opcoes": ias},
+                                  "pedido": {"tipo": "texto", "descricao": "o pedido completo, com todo o contexto "
+                                             "(inclusive nomes de pastas e arquivos que ele citou)"},
+                                  "pasta": {"tipo": "texto", "descricao": "caminho da pasta onde trabalhar, se ele citou"}},
+                   "obrigatorios": ["ia", "pedido"]})
+    return fs
+
+
+def _props(f: dict, tipos: dict, maiusculo: bool) -> dict:
+    props = {}
+    for nome, p in f["parametros"].items():
+        d = {"type": tipos[p["tipo"]]}
+        if p.get("descricao"):
+            d["description"] = p["descricao"]
+        if p.get("opcoes"):
+            d["enum"] = list(p["opcoes"])
+        props[nome] = d
+    return {"type": "OBJECT" if maiusculo else "object", "properties": props, "required": list(f["obrigatorios"])}
+
+
+def para_gemini(fs: list[dict]) -> list[dict]:
+    return [{"function_declarations": [
+        {"name": f["nome"], "description": f["descricao"], "parameters": _props(f, _T, True)} for f in fs]}]
+
+
+def para_anthropic(fs: list[dict]) -> list[dict]:
+    return [{"name": f["nome"], "description": f["descricao"], "input_schema": _props(f, _J, False)} for f in fs]
+
+
+def para_openai(fs: list[dict]) -> list[dict]:
+    return [{"type": "function", "function": {"name": f["nome"], "description": f["descricao"],
+                                              "parameters": _props(f, _J, False)}} for f in fs]
+
+
+def despachar(nome: str, args: dict, ao_consultar=None, ao_agir=None, ao_ferramenta=None) -> str:
+    """Executa a ferramenta pedida por qualquer cérebro e devolve o texto do resultado."""
+    try:
+        if nome == "consultar":
+            return str(ao_consultar(args)) if ao_consultar else "indisponível"
+        if nome == "fazer":
+            if ao_agir:
+                ao_agir(args)
+            return "feito"
+        if ao_ferramenta:
+            return str(ao_ferramenta(nome, args))
+    except Exception as e:  # o cérebro precisa saber que falhou, não pode travar
+        return f"erro: {str(e)[:200]}"
+    return f"ferramenta desconhecida: {nome}"
