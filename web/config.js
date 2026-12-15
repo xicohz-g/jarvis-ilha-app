@@ -205,20 +205,22 @@
     html() {
       const c = S.d.cerebro, auto = c.modelo === "auto";
       return `<div class="modos-grav"><button class="modo-grav ${auto ? "on" : ""}" data-modo="auto"><span class="tile" style="--c1:#FFD15C;--c2:#E09400">${ic("raio")}</span>
-          <span><b>Automático grátis</b> <span class="chip on" style="height:20px;font-size:10.5px;padding:0 7px">Recomendado</span><div class="mini-t">Uso o melhor Gemini livre e troco sozinho quando um bate no limite do dia.</div></span></button>
+          <span><b>Gemini ao vivo</b> <span class="chip on" style="height:20px;font-size:10.5px;padding:0 7px">Recomendado</span><div class="mini-t">Voz direta: ele já vai ouvindo enquanto você fala e responde em voz na hora. Grátis.</div></span></button>
         <button class="modo-grav ${auto ? "" : "on"}" data-modo="manual"><span class="tile" style="--c1:#FF7FA0;--c2:#E0245E">${ic("alvo")}</span>
-          <span><b>Eu escolho o modelo</b><div class="mini-t">Sempre o mesmo modelo, e os outros só de reserva.</div></span></button></div>
+          <span><b>Escolher a reserva</b><div class="mini-t">O ao vivo continua primeiro; este modelo entra só se ele não conectar.</div></span></button></div>
         ${auto ? "" : `<div class="cartao" style="margin-top:12px;padding:6px 18px">${S.d._.modelos.filter((m) => m.id !== "auto").map((m) => ajuste(h(m.nome), h(m.desc), `<button class="chip ${c.modelo === m.id ? "on" : ""}" data-mod="${m.id}">${c.modelo === m.id ? "Em uso" : "Usar"}</button>`)).join("")}</div>`}
         <h3 style="font:600 13px var(--titulo);color:var(--texto-2);margin:22px 0 8px">IAs conectadas</h3>
         <div class="conexao ${S.d._.tem_chave ? "on" : ""}"><div class="topo"><span class="tile" style="--c1:#66D4FF;--c2:#7B3FE0">${ic("chip")}</span><b>Gemini</b><span class="selo">${S.d._.tem_chave ? "Conectado" : "Sem chave"}</span></div>
-          <div class="sub">${S.d._.tem_chave ? "Grátis, usa a chave que já está no Jarvis X. Entende a sua voz direto, sem precisar de outro programa." : "Coloque a chave do Gemini em dados/chave.txt (veja o README)."}</div></div>
+          <div class="sub">${S.d._.tem_chave ? "Grátis. Conversa ao vivo: entende a sua voz direto e responde falando." : "Coloque a chave do Gemini em dados/chave.txt (veja o README)."}</div></div>
         <div class="cartao" style="margin-top:14px;padding:4px 18px">
-          ${ajuste("Velocidade", "Rápido responde antes; esperto pensa um pouco mais.", `<div class="chips"><button class="chip ${c.velocidade === "rapido" ? "on" : ""}" data-vel="rapido">Rápido</button><button class="chip ${c.velocidade !== "rapido" ? "on" : ""}" data-vel="esperto">Esperto</button></div>`)}
+          ${ajuste("Voz ao vivo", "A voz que o Gemini usa para responder.", `<div class="chips">${["Charon", "Orus", "Puck", "Fenrir", "Kore", "Aoede"].map((v) => `<button class="chip ${(c.voz_live || "Charon") === v ? "on" : ""}" data-vlive="${v}">${v}</button>`).join("")}</div>`)}
+          ${ajuste("Velocidade da reserva", "Rápido responde antes; esperto pensa um pouco mais.", `<div class="chips"><button class="chip ${c.velocidade === "rapido" ? "on" : ""}" data-vel="rapido">Rápido</button><button class="chip ${c.velocidade !== "rapido" ? "on" : ""}" data-vel="esperto">Esperto</button></div>`)}
           ${ajuste("Testar esta IA", "Mando um “oi” e a resposta aparece na ilha.", `<button class="botao sec" id="testar">${ic("play")} Testar</button>`)}</div>`;
     },
     montar() {
       $("#corpo").onclick = (e) => {
-        const m = e.target.closest("[data-modo]"); if (m) { salvarCfg("cerebro", { modelo: m.dataset.modo === "auto" ? "auto" : "gemini-2.5-flash" }); redesenhar(); }
+        const m = e.target.closest("[data-modo]"); if (m) { salvarCfg("cerebro", { modelo: m.dataset.modo === "auto" ? "auto" : "gemini-3.5-flash" }); redesenhar(); }
+        const vl = e.target.closest("[data-vlive]"); if (vl) { salvarCfg("cerebro", { voz_live: vl.dataset.vlive }); redesenhar(); }
         const md = e.target.closest("[data-mod]"); if (md) { salvarCfg("cerebro", { modelo: md.dataset.mod }); redesenhar(); }
         const v = e.target.closest("[data-vel]"); if (v) { salvarCfg("cerebro", { velocidade: v.dataset.vel }); redesenhar(); }
         if (e.target.closest("#testar")) { J.api.post("/api/falar", { texto: "Me dá um oi curtinho para eu ver se você está funcionando." }); e.target.closest("#testar").textContent = "Olhe a ilha ↑"; }

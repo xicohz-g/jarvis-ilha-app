@@ -13,14 +13,14 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-MODELOS_RAPIDO = ("gemini-2.5-flash-lite", "gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-3.5-flash")
-MODELOS_ESPERTO = ("gemini-2.5-flash", "gemini-3.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite")
+# Reserva quando o Gemini ao vivo (aovivo.py) não conecta. Os 2.5 saíram do ar em 12/2026 (404).
+MODELOS_RAPIDO = ("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash", "gemini-3.8-flash")
+MODELOS_ESPERTO = ("gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest")
 MODELOS = MODELOS_ESPERTO
 ESCOLHIVEIS = [
-    {"id": "auto", "nome": "Automático grátis", "desc": "Uso o melhor Gemini livre e troco sozinho se bater no limite."},
-    {"id": "gemini-2.5-flash", "nome": "Gemini 2.5 Flash", "desc": "Equilibrado."},
-    {"id": "gemini-3.5-flash", "nome": "Gemini 3.5 Flash", "desc": "Mais novo."},
-    {"id": "gemini-2.5-flash-lite", "nome": "Gemini 2.5 Flash Lite", "desc": "O mais rápido."},
+    {"id": "auto", "nome": "Gemini ao vivo (grátis)", "desc": "Voz direta, começa a responder em menos de 2 s. Se cair, uso a reserva sozinho."},
+    {"id": "gemini-3.5-flash", "nome": "Reserva: Gemini 3.5 Flash", "desc": "Usado só se o ao vivo não conectar."},
+    {"id": "gemini-3.5-flash-lite", "nome": "Reserva: Gemini 3.5 Flash Lite", "desc": "Reserva mais leve."},
 ]
 _descanso: dict[str, float] = {}
 
@@ -154,7 +154,7 @@ def pensar(estado: dict, texto: str = "", audio_wav: bytes | None = None, ativas
 
     ks = chaves()
     if not ks:
-        raise RuntimeError("Sem chave do Gemini. Coloque a chave nas Configurações do Jarvis X.")
+        raise RuntimeError("Sem chave do Gemini. Coloque a chave em dados/chave.txt (ou nas Configurações do Jarvis X).")
     ativas = ativas or set()
 
     historico = []

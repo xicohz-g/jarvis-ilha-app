@@ -16,7 +16,7 @@ TAXA = 16_000
 
 
 def ouvir(nivel_cb, parar: threading.Event, max_seg: float = 14.0, silencio_fim: float = 1.1,
-          microfone: str = "") -> bytes | None:
+          microfone: str = "", ao_bloco=None) -> bytes | None:
     """Grava até a pessoa parar de falar (ou `parar` ser ligado). Devolve WAV ou None se não houve fala.
 
     nivel_cb(0..1) é chamado ~20x por segundo para as barrinhas da ilha.
@@ -52,6 +52,8 @@ def ouvir(nivel_cb, parar: threading.Event, max_seg: float = 14.0, silencio_fim:
             alvo = max(base * 3.2, 120.0)
             if rms * ganho < alvo and not falou:
                 ganho = min(20.0, ganho * 1.02)
+            if ao_bloco:   # ao vivo: manda já com o ganho (até 8x, igual ao WAV final)
+                ao_bloco(np.clip(bloco.astype(np.float32) * min(ganho, 8.0), -32768, 32767).astype("int16").tobytes())
             n = min(1.0, (rms * ganho) / 2500.0)
             nivel_cb(n)
             if rms * ganho > alvo:

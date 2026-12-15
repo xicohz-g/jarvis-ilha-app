@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import aovivo
 import cerebro
 import dados
 import meupc
@@ -82,18 +83,26 @@ def ouvir_e_responder() -> None:
     try:
         _parar_ouvir.clear()
         ilha("ouvindo", "Fale…")
-        try:
-            wav = voz.ouvir(_nivel, _parar_ouvir, microfone=dados.ler()["ajustes"].get("microfone", ""))
-        except Exception as e:
-            ilha("aviso", "Não consegui abrir o microfone", sub=str(e)[:80], icone="mic", cor="vermelho")
+        erro_mic = []
+
+        def gravar(ao_bloco):
+            try:
+                wav = voz.ouvir(_nivel, _parar_ouvir, microfone=dados.ler()["ajustes"].get("microfone", ""),
+                                ao_bloco=ao_bloco)
+            except Exception as e:
+                erro_mic.append(e)
+                return None
+            if wav:
+                ilha("pensando", "…")
+            return wav
+
+        # o Gemini ao vivo já vai recebendo a fala enquanto ela acontece
+        mic = aovivo.Gravacao(gravar)
+        _responder(microfone=mic)
+        if erro_mic:
+            ilha("aviso", "Não consegui abrir o microfone", sub=str(erro_mic[0])[:80], icone="mic", cor="vermelho")
             time.sleep(3)
             ilha("repouso")
-            return
-        if not wav:
-            ilha("repouso")
-            return
-        ilha("pensando", "…")
-        _responder(audio=wav)
     finally:
         _ocupado.release()
 
@@ -162,7 +171,76 @@ def consultar(c: dict) -> str:
     return f"Fonte desconhecida: {f}"
 
 
-def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc") -> None:
+_NOMES_FONTE = {"whatsapp": "o WhatsApp", "whatsapp_conversa": "a conversa", "email": "os e-mails",
+                "agenda": "a agenda", "clima": "o tempo", "obsidian": "suas notas", "arquivos": "seus arquivos",
+                "pc": "o PC"}
+
+
+def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc", microfone=None) -> None:
+    """Gemini ao vivo (voz direta); se ele não conectar, cai no cérebro antigo por pedido."""
+    estado = dados.ler()
+    ativas = _ativas()
+    aj = estado["ajustes"]
+    tocar = origem == "pc" and aj.get("falar", True)
+
+    def ao_consultar(c):
+        ilha("trabalhando", "Olhando " + _NOMES_FONTE.get(c.get("fonte"), "isso"), icone="lupa")
+        return consultar(c)
+
+    def ao_agir(a):
+        try:
+            executar(a)
+        except Exception:
+            pass
+
+    try:
+        r = aovivo.conversar(estado, ativas, texto=texto, audio_wav=audio, microfone=microfone,
+                             ao_consultar=ao_consultar, ao_agir=ao_agir, tocar=tocar,
+                             ao_falar=lambda t: ilha("falando", t or "…", humor="feliz"))
+    except aovivo.SemFala:
+        ilha("repouso")
+        return
+    except Exception as e:
+        print(f"[ao vivo] {e}")
+        if microfone is not None:
+            microfone.acabou.wait()
+            audio = microfone.wav
+            if not audio:
+                ilha("repouso")
+                return
+        if ILHA.get("modo") == "falando":   # caiu no meio da fala: não repete
+            _voltar_repouso()
+            return
+        return _responder_antigo(texto=texto, audio=audio, origem=origem)
+    if not r["ouvi"] and not r["resposta"]:
+        ilha("repouso")
+        return
+    _guardar_conversa(r, origem)
+    if r.get("tocou"):
+        _voltar_repouso()
+    else:
+        falar(r["resposta"], humor=r["humor"], origem=origem)
+
+
+def _guardar_conversa(r: dict, origem: str) -> None:
+    def guardar(d):
+        if r["ouvi"]:
+            d["conversa"].append({"id": dados.novo_id(), "de": "eu", "texto": r["ouvi"], "t": dados.agora(), "origem": origem})
+        if r["resposta"]:
+            d["conversa"].append({"id": dados.novo_id(), "de": "jarvis", "texto": r["resposta"],
+                                  "t": dados.agora(), "humor": r["humor"]})
+        d["conversa"] = d["conversa"][-300:]
+    dados.mudar(guardar)
+    publicar("conversa", {})
+    if CEL:
+        if r["ouvi"]:
+            CEL.log("eu", r["ouvi"])
+        if r["resposta"]:
+            CEL.log("jarvis", r["resposta"])
+
+
+def _responder_antigo(texto: str = "", audio: bytes | None = None, origem: str = "pc") -> None:
+    """Reserva: Gemini por pedido (JSON com resposta + ações) e voz do Edge."""
     estado = dados.ler()
     ativas = _ativas()
     try:
@@ -191,21 +269,7 @@ def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc") 
         return
     if r["ouvi"]:
         ilha("pensando", r["ouvi"])
-
-    def guardar(d):
-        if r["ouvi"]:
-            d["conversa"].append({"id": dados.novo_id(), "de": "eu", "texto": r["ouvi"], "t": dados.agora(), "origem": origem})
-        if r["resposta"]:
-            d["conversa"].append({"id": dados.novo_id(), "de": "jarvis", "texto": r["resposta"],
-                                  "t": dados.agora(), "humor": r["humor"]})
-        d["conversa"] = d["conversa"][-300:]
-    dados.mudar(guardar)
-    publicar("conversa", {})
-    if CEL:
-        if r["ouvi"]:
-            CEL.log("eu", r["ouvi"])
-        if r["resposta"]:
-            CEL.log("jarvis", r["resposta"])
+    _guardar_conversa(r, origem)
     for a in r["acoes"]:
         try:
             executar(a)
