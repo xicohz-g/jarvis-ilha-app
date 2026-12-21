@@ -30,7 +30,10 @@ def test_para_anthropic_input_schema():
 def test_para_openai_function():
     o = ferramentas.para_openai(FS)
     assert all(x["type"] == "function" for x in o)
-    assert o[2]["function"]["parameters"]["required"] == ["ia", "pedido"]
+    pedir = next(x for x in o if x["function"]["name"] == "pedir_ia")
+    assert pedir["function"]["parameters"]["required"] == ["ia", "pedido"]
+    assert pedir["function"]["parameters"]["properties"]["ia"]["enum"] == ["ollama"]   # Claude Code vai pelo gerente
+    assert any(x["function"]["name"] == "mandar_tarefa" for x in o)
 
 
 def test_despachar():

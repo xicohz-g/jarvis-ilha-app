@@ -511,3 +511,33 @@ body.config .dica { display: none; }
 .sec-t:first-child { margin-top: 2px; }
 .conexao .linha-campo .campo { height: 32px; }
 .conexao .linha-campo .botao { height: 32px; }
+
+/* ---------- Trabalhos (gerente do Claude) ---------- */
+.tr-grade { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 10px; margin-top: 10px; }
+.tr-lista { padding: 6px; max-height: 330px; overflow: auto; }
+.tr-det { padding: 14px 18px; max-height: 330px; overflow: auto; }
+.tr-item { display: flex; gap: 10px; width: 100%; text-align: left; padding: 9px 10px; border-radius: 11px; background: transparent; color: var(--texto); align-items: flex-start; }
+.tr-item:hover, .tr-item.on { background: var(--cartao-2); }
+.tr-item .t { min-width: 0; flex: 1; display: grid; gap: 2px; }
+.tr-item b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr-item small { color: var(--texto-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr-ponto { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; margin-top: 6px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 20%, transparent); }
+.tr-barra { height: 4px; border-radius: 3px; background: var(--linha); overflow: hidden; margin-top: 4px; }
+.tr-barra i { display: block; height: 100%; background: var(--acento); border-radius: 3px; transition: width .5s ease; }
+.tr-barra.grande { height: 7px; margin: 10px 0 4px; }
+.tr-cab { display: flex; gap: 10px; align-items: flex-start; }
+.tr-cab h3 { margin: 0; font-size: 16px; }
+.tr-cab small { color: var(--texto-2); }
+.tr-ideia { color: var(--texto-2); margin: 8px 0; font-style: italic; }
+.tr-todos { margin: 8px 0; padding-left: 18px; display: grid; gap: 2px; font-size: 13px; }
+.tr-todos li.completed { color: var(--texto-3); text-decoration: line-through; }
+.tr-todos li.in_progress { color: var(--acento); }
+.tr-resp { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, #FFC44D 12%, transparent); }
+.tr-bts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.tr-entrega pre, .tr-prompt { white-space: pre-wrap; font: 12.5px/1.5 "Segoe UI", system-ui, sans-serif; background: var(--cartao-2); padding: 10px 12px; border-radius: 10px; margin: 10px 0 0; max-height: 220px; overflow: auto; }
+.tr-reg { margin-top: 12px; font-size: 12.5px; color: var(--texto-2); }
+.tr-reg summary { cursor: pointer; }
+.tr-reg div { padding: 2px 0; }
+.tr-rodape { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-top: 10px; font-size: 12.5px; color: var(--texto-2); }
+.tr-rodape .ic { width: 15px; height: 15px; vertical-align: -3px; }
+.tr-chk { display: flex; gap: 6px; align-items: center; cursor: pointer; }

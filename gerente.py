@@ -1,0 +1,610 @@
+"""Gerente do Claude: o Jarvis não faz o projeto, ele manda o Claude Code fazer e acompanha.
+
+    gerente.receber("quero um site pra academia, escuro, com whatsapp", origem="celular")
+    gerente.responder(tid, "é para a academia do bairro")      # pergunta do Jarvis ou do Claude
+    gerente.decidir(aprovacao_id, sim=True)                    # começar, publicar, apagar…
+    gerente.ligar()                                            # trabalhador + batimento (no núcleo)
+
+Eventos (gerente.ouvintes): tarefa, aprovacao, aprovacao_resolvida, pergunta, entrega, aviso, lembrar, batimento.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import uuid
+import zipfile
+from pathlib import Path
+
+import claude_sessao
+import ecossistema
+import fila
+import orcamento
+import politica
+import redator
+import registro
+
+BASE = Path(__file__).resolve().parent
+PASTA = BASE / "dados"
+PORTA = 8795
+PADRAO = {"confirmar_inicio": True, "max_paralelo": 1, "batimento_min": 20, "pasta_projetos": "",
+          "expira_aprovacao_h": 6, "lembrar_min": 30, "claude": "", "modelo": ""}
+BATIMENTO_MD = """# Batimento do Jarvis
+
+A cada 15 a 30 minutos o Jarvis acorda e olha:
+- a fila: começa o que está esperando e retoma sessão do Claude que parou;
+- aprovações e perguntas paradas há mais de 30 minutos: lembra você (uma vez a cada 30 min);
+- aprovações sem resposta em 6 horas: viram "não";
+- tarefas que pararam por limite de uso do Claude: tenta de novo;
+- o orçamento do mês: avisa uma vez por dia quando passa de 80%.
+
+Linhas que começam com "- lembrar:" viram um aviso uma vez por dia. Exemplo (tire o # para valer):
+# - lembrar: conferir se os sites dos clientes estão no ar
+"""
+_CRIA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_IGNORAR_ZIP = {"node_modules", ".git", ".next", "__pycache__", ".venv", "venv", ".cache", ".turbo", ".vercel"}
+LIMITE_ZIP = 300 * 1024 * 1024
+
+ouvintes: list = []          # fn(tipo, dict)
+REDATOR_LLM = None           # testes trocam por uma IA falsa
+_procs: dict[str, subprocess.Popen] = {}
+_tokens: dict[str, str] = {}
+_esperas: dict[str, threading.Event] = {}
+_trava = threading.RLock()
+_parar = threading.Event()
+_avisos_dia: dict[str, str] = {}
+
+
+def emitir(tipo: str, d: dict) -> None:
+    for fn in list(ouvintes):
+        try:
+            fn(tipo, d)
+        except Exception:
+            pass
+
+
+# ---------------- configuração ----------------
+def _arq_cfg() -> Path:
+    return PASTA / "nucleo.json"
+
+
+def config() -> dict:
+    try:
+        d = json.loads(_arq_cfg().read_text(encoding="utf-8"))
+    except Exception:
+        d = {}
+    return {**PADRAO, **{k: v for k, v in d.items() if k in PADRAO}}
+
+
+def salvar_config(**novos) -> dict:
+    c = config()
+    for k, v in novos.items():
+        if k not in PADRAO:
+            continue
+        if isinstance(PADRAO[k], bool):
+            c[k] = v if isinstance(v, bool) else str(v).lower() in ("1", "true", "sim", "on")
+        else:
+            c[k] = type(PADRAO[k])(v) if PADRAO[k] != "" else str(v)
+    c["max_paralelo"] = min(3, max(1, int(c["max_paralelo"])))
+    c["batimento_min"] = min(30, max(15, int(c["batimento_min"])))
+    PASTA.mkdir(parents=True, exist_ok=True)
+    _arq_cfg().write_text(json.dumps(c, ensure_ascii=False, indent=1), encoding="utf-8")
+    return c
+
+
+def pasta_projetos() -> Path:
+    p = config()["pasta_projetos"]
+    return Path(p) if p else Path.home() / "Desktop" / "Projetos do Jarvis"
+
+
+# ---------------- tarefas ----------------
+_RESUMO = ("id", "titulo", "ideia", "estado", "origem", "progresso", "passo", "todos", "perguntas", "pergunta_claude",
+           "entrega", "erro", "custo", "criada", "atualizada", "pasta", "sessao", "prompt", "suposicoes",
+           "habilidades", "por", "resultado")
+
+
+def resumo(t: dict | None) -> dict:
+    return {k: t.get(k) for k in _RESUMO} if t else {}
+
+
+def _mudar(tid: str, **campos) -> dict | None:
+    t = fila.mudar(tid, **campos)
+    emitir("tarefa", resumo(t))
+    return t
+
+
+def receber(ideia: str, origem: str = "pc", pasta: str = "", esperar: bool = False) -> dict:
+    """Portão: toda ideia (PC, celular, app) entra aqui e vira uma tarefa na fila."""
+    ideia = (ideia or "").strip()
+    if not ideia:
+        raise ValueError("faltou a ideia")
+    t = fila.criar(ideia, origem, pasta)
+    registro.anotar("tarefa_nova", ideia, tarefa=t["id"], origem=origem)
+    emitir("tarefa", resumo(t))
+    th = threading.Thread(target=preparar, args=(t["id"],), daemon=True)
+    th.start()
+    if esperar:
+        th.join()
+    return resumo(fila.pegar(t["id"]))
+
+
+def preparar(tid: str) -> None:
+    try:
+        _preparar(tid)
+    except Exception as e:  # noqa: BLE001 — a tarefa não pode sumir calada
+        registro.anotar("erro", f"preparar: {e}", tarefa=tid)
+        _mudar(tid, estado="falhou", erro=f"Não consegui preparar o pedido: {str(e)[:200]}", passo="Parou")
+
+
+def _preparar(tid: str) -> None:
+    t = fila.pegar(tid)
+    if not t:
+        return
+    _mudar(tid, passo="Escrevendo o prompt")
+    try:
+        ctx = ecossistema.texto()
+    except Exception:
+        ctx = ecossistema.REGRA
+    r = redator.escrever(t["ideia"], respostas=t["respostas"] or None, pasta=t["pasta"] or "",
+                         pasta_base=str(pasta_projetos()), contexto=ctx, llm=REDATOR_LLM)
+    campos = {"titulo": r["titulo"] or t["ideia"][:50], "pasta": r["pasta"] or str(pasta_projetos() / tid),
+              "prompt": r["prompt"], "habilidades": r.get("habilidades", []), "suposicoes": r.get("suposicoes", []),
+              "por": r.get("por", "")}
+    registro.anotar("prompt_escrito", campos["titulo"], tarefa=tid, por=campos["por"])
+    if r["perguntas"]:
+        _mudar(tid, estado="perguntando", perguntas=r["perguntas"], passo="Esperando a sua resposta", **campos)
+        registro.anotar("pergunta", " / ".join(r["perguntas"]), tarefa=tid)
+        emitir("pergunta", {"tarefa": tid, "titulo": campos["titulo"], "perguntas": r["perguntas"], "de": "jarvis"})
+        return
+    _mudar(tid, perguntas=[], **campos)
+    _pronto_para_mandar(tid)
+
+
+def _pronto_para_mandar(tid: str) -> None:
+    t = fila.pegar(tid)
+    if orcamento.conta("claude_code"):
+        v = orcamento.verificar(0.0)
+        if not v["ok"]:
+            _mudar(tid, estado="aguardando_sim", passo="Orçamento do mês estourado")
+            _pedir(tid, "orcamento", v["texto"], t["titulo"])
+            return
+    if config()["confirmar_inicio"]:
+        _mudar(tid, estado="aguardando_sim", passo="Esperando o seu sim para começar")
+        _pedir(tid, "comecar", f"Mandar para o Claude Code: {t['titulo']}?", t["prompt"])
+        return
+    _mudar(tid, estado="na_fila", passo="Na fila")
+
+
+def _pedir(tid: str, tipo: str, titulo: str, detalhe: str = "") -> dict:
+    a = fila.pedir_aprovacao(tid, tipo, titulo, detalhe)
+    _esperas[a["id"]] = threading.Event()
+    registro.anotar("aprovacao_pedida", titulo, tarefa=tid, qual=tipo, aprovacao=a["id"])
+    t = fila.pegar(tid)
+    emitir("aprovacao", {**a, "titulo_tarefa": t["titulo"] if t else ""})
+    return a
+
+
+def responder(tid: str, texto: str) -> dict:
+    t = fila.pegar(tid)
+    texto = (texto or "").strip()
+    if not t or not texto:
+        return {"ok": False, "erro": "não achei a tarefa" if not t else "faltou a resposta"}
+    if t["estado"] == "perguntando":
+        resp = (t["respostas"] or []) + [{"pergunta": " / ".join(t["perguntas"] or []), "resposta": texto}]
+        _mudar(tid, respostas=resp, perguntas=[], estado="nova", passo="Reescrevendo o prompt com a sua resposta")
+        registro.anotar("resposta", texto, tarefa=tid)
+        threading.Thread(target=preparar, args=(tid,), daemon=True).start()
+        return {"ok": True}
+    if t["estado"] == "esperando_resposta":
+        _mudar(tid, estado="na_fila", pergunta_claude="", passo="Voltando ao trabalho com a sua resposta",
+               proximo=f"Resposta do dono à sua pergunta ({t['pergunta_claude']}): {texto}\nContinue o trabalho.")
+        registro.anotar("resposta", texto, tarefa=tid)
+        return {"ok": True}
+    perg = [a for a in fila.aprovacoes_pendentes(tid) if a["tipo"] == "pergunta"]
+    if perg:
+        return decidir(perg[0]["id"], True, texto)
+    return {"ok": False, "erro": "Essa tarefa não está esperando resposta."}
+
+
+def decidir(aid: str, sim: bool, resposta: str = "") -> dict:
+    antes = fila.aprovacao(aid)
+    if not antes:
+        return {"ok": False, "erro": "não achei essa aprovação"}
+    if antes["estado"] != "pendente":
+        return {"ok": False, "erro": "já foi resolvida", "aprovacao": antes}
+    a = fila.responder_aprovacao(aid, sim, resposta)
+    registro.anotar("aprovacao_respondida", f"{'SIM' if sim else 'NÃO'} — {a['titulo']}", tarefa=a["tarefa"],
+                    aprovacao=aid, resposta=resposta or None)
+    emitir("aprovacao_resolvida", a)
+    ev = _esperas.pop(aid, None)
+    if ev:
+        ev.set()
+    t = fila.pegar(a["tarefa"])
+    if a["tipo"] in ("comecar", "orcamento") and t and t["estado"] == "aguardando_sim":
+        if sim:
+            _mudar(t["id"], estado="na_fila", passo="Na fila")
+        else:
+            _mudar(t["id"], estado="cancelada", passo="Você disse não")
+    return {"ok": True, "aprovacao": a}
+
+
+def pedir_permissao(tid: str, token: str, ferramenta: str, entrada: dict) -> dict:
+    """Chamado pelo servidor MCP (via núcleo) a cada ferramenta que o Claude quer usar."""
+    if not tid or not token or _tokens.get(tid) != token:
+        return {"behavior": "deny", "message": "Pedido de permissão sem autorização do Jarvis."}
+    t = fila.pegar(tid)
+    d = politica.decidir(ferramenta, entrada, (t or {}).get("pasta", ""))
+    if d["decisao"] == "liberar":
+        return {"behavior": "allow", "updatedInput": entrada}
+    if d["decisao"] == "negar":
+        registro.anotar("negado", d["titulo"], tarefa=tid, ferramenta=ferramenta)
+        return {"behavior": "deny", "message": d["titulo"]}
+    tipo = "pergunta" if d["decisao"] == "repassar" else "permissao"
+    detalhe = _detalhe(ferramenta, entrada)
+    a = _pedir(tid, tipo, d["titulo"], detalhe)
+    ev = _esperas.get(a["id"])
+    passo_antes = (t or {}).get("passo", "")
+    _mudar(tid, passo="Esperando você: " + d["titulo"][:90])
+    ev.wait(timeout=config()["expira_aprovacao_h"] * 3600)
+    a = fila.aprovacao(a["id"])
+    _mudar(tid, passo=passo_antes or "Trabalhando")
+    if a["estado"] == "pendente":
+        fila.expirar(a["id"])
+        return {"behavior": "deny", "message": "O dono não respondeu a tempo. Não faça isso; explique no fim."}
+    if tipo == "pergunta":
+        r = a["resposta"] or ("sim" if a["estado"] == "sim" else "não")
+        return {"behavior": "deny", "message": f"Resposta do dono: {r}. Siga com essa resposta, sem perguntar de novo."}
+    if a["estado"] == "sim":
+        return {"behavior": "allow", "updatedInput": entrada}
+    return {"behavior": "deny", "message": "O dono disse não. Não faça isso nem tente contornar; siga sem essa ação "
+                                           "e explique no fim."}
+
+
+def _detalhe(ferramenta: str, entrada: dict) -> str:
+    if ferramenta == "AskUserQuestion":
+        linhas = []
+        for q in entrada.get("questions") or []:
+            ops = ", ".join(o.get("label", "") for o in q.get("options") or [] if isinstance(o, dict))
+            linhas.append(q.get("question", "") + (f" (opções: {ops})" if ops else ""))
+        return "\n".join(linhas)
+    if ferramenta in politica.COMANDO:
+        return str(entrada.get("command", ""))
+    return json.dumps(entrada, ensure_ascii=False)[:1500]
+
+
+def cancelar(tid: str) -> dict:
+    t = fila.pegar(tid)
+    if not t:
+        return {"ok": False, "erro": "não achei"}
+    _mudar(tid, estado="cancelada", passo="Cancelada")
+    with _trava:
+        proc = _procs.get(tid)
+    if proc:
+        _matar(proc.pid)
+    for a in fila.aprovacoes_pendentes(tid):
+        fila.expirar(a["id"])
+        ev = _esperas.pop(a["id"], None)
+        if ev:
+            ev.set()
+        emitir("aprovacao_resolvida", fila.aprovacao(a["id"]))
+    registro.anotar("cancelada", t["titulo"], tarefa=tid)
+    return {"ok": True}
+
+
+def retomar(tid: str) -> dict:
+    t = fila.pegar(tid)
+    if not t or t["estado"] not in ("falhou", "cancelada", "pronta"):
+        return {"ok": False, "erro": "só dá para retomar tarefa parada"}
+    if not t["prompt"]:
+        _mudar(tid, estado="nova")
+        threading.Thread(target=preparar, args=(tid,), daemon=True).start()
+    else:
+        _mudar(tid, estado="na_fila", erro="", passo="Na fila de novo")
+    registro.anotar("retomada", t["titulo"], tarefa=tid)
+    return {"ok": True}
+
+
+# ---------------- sessão do Claude Code ----------------
+def _claude_exe() -> str | None:
+    exe = config()["claude"] or shutil.which("claude")
+    if exe and exe.lower().endswith(".cmd"):
+        # o claude.cmd do npm só chama o claude.exe; indo direto, o texto dos argumentos não passa pelo cmd.exe
+        real = Path(exe).parent / "node_modules" / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
+        if real.exists():
+            return str(real)
+    return exe
+
+
+def _python_sem_janela() -> str:
+    exe = Path(sys.executable)
+    w = exe.with_name("pythonw.exe")
+    return str(w if w.exists() else exe)
+
+
+def _mcp_config(tid: str, token: str) -> Path:
+    arq = PASTA / "sessoes" / f"{tid}.mcp.json"
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    arq.write_text(json.dumps({"mcpServers": {"jarvis": {
+        "type": "stdio", "command": _python_sem_janela(), "args": [str(BASE / "aprovador_mcp.py")],
+        "env": {"JARVIS_NUCLEO": f"http://127.0.0.1:{PORTA}", "JARVIS_TAREFA": tid, "JARVIS_TOKEN_TAREFA": token,
+                "PYTHONIOENCODING": "utf-8"}}}}, ensure_ascii=False), encoding="utf-8")
+    return arq
+
+
+def _iniciar(t: dict) -> None:
+    tid = t["id"]
+    exe = _claude_exe()
+    if not exe:
+        _mudar(tid, estado="falhou", erro="Não achei o Claude Code neste PC (comando claude).", passo="Parou")
+        registro.anotar("claude_falhou", "claude não instalado", tarefa=tid)
+        return
+    pasta = Path(t["pasta"] or pasta_projetos() / tid)
+    pasta.mkdir(parents=True, exist_ok=True)
+    nova = not t["iniciada"]
+    sessao = t["sessao"] or str(uuid.uuid4())
+    texto = t["proximo"] or (t["prompt"] if nova else
+                             "Você foi interrompido (o PC ou o Jarvis reiniciou). Continue de onde parou. Se já tinha "
+                             "terminado, faça só a resposta final no formato combinado.")
+    token = uuid.uuid4().hex
+    cmd = claude_sessao.comando(exe, sessao, nova, str(_mcp_config(tid, token)), config()["modelo"])
+    if exe.endswith(".py"):   # um "claude" escrito em Python (os testes usam um falso)
+        cmd = [sys.executable] + cmd
+    env = {**os.environ, "MCP_TOOL_TIMEOUT": str(7 * 3600 * 1000), "PYTHONIOENCODING": "utf-8"}
+    with _trava:
+        _tokens[tid] = token
+        try:
+            proc = subprocess.Popen(cmd, cwd=str(pasta), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                                    creationflags=_CRIA, env=env)
+        except Exception as e:  # noqa: BLE001
+            _tokens.pop(tid, None)
+            _mudar(tid, estado="falhou", erro=f"Não consegui abrir o Claude Code: {e}", passo="Parou")
+            return
+        _procs[tid] = proc
+    _mudar(tid, estado="rodando", sessao=sessao, iniciada=1, proximo=None, pid=proc.pid, pasta=str(pasta), erro="",
+           passo="Abrindo o Claude Code", progresso=0 if nova else t["progresso"])
+    registro.anotar("claude_comecou" if nova else "claude_retomou", t["titulo"], tarefa=tid, sessao=sessao)
+    threading.Thread(target=_acompanhar, args=(tid, proc, texto, nova, sessao), daemon=True).start()
+
+
+def _acompanhar(tid: str, proc: subprocess.Popen, texto: str, nova: bool, sessao: str) -> None:
+    a = claude_sessao.novo_andamento()
+    a["sessao"] = sessao
+    try:
+        proc.stdin.write(texto)
+        proc.stdin.close()
+    except Exception:
+        pass
+    outras: list[str] = []
+    ultimo = 0.0
+    for linha in proc.stdout:
+        if not claude_sessao.ler_evento(linha, a):
+            if linha.strip():
+                outras = (outras + [linha.strip()])[-20:]
+            continue
+        if a["mudou"] and (time.time() - ultimo > 0.7 or a["terminou"]):
+            ultimo = time.time()
+            t = fila.pegar(tid)
+            if t and t["estado"] == "rodando" and not (t.get("passo") or "").startswith("Esperando você"):
+                _mudar(tid, progresso=a["progresso"], passo=a["passo"][:160], todos=a["todos"],
+                       sessao=a["sessao"] or sessao)
+    proc.wait()
+    with _trava:
+        _procs.pop(tid, None)
+        _tokens.pop(tid, None)
+    _terminou(tid, a, proc.returncode, "\n".join(outras), nova)
+
+
+def _terminou(tid: str, a: dict, rc: int, outras: str, nova: bool) -> None:
+    t = fila.pegar(tid)
+    if not t or t["estado"] == "cancelada":
+        return
+    if a["custo"]:
+        orcamento.gastar(a["custo"], "claude_code", tid)
+    custo = round((t["custo"] or 0) + a["custo"], 6)
+    if not a["terminou"] or a["erro"]:
+        amigavel = claude_sessao.erro_amigavel(a["erro"] or outras or f"o Claude Code saiu (código {rc})")
+        if amigavel == "sessão perdida" and not nova and (t["tentativas"] or 0) < 2:
+            _mudar(tid, estado="na_fila", iniciada=0, sessao=str(uuid.uuid4()), proximo=None, custo=custo,
+                   tentativas=(t["tentativas"] or 0) + 1, passo="Sessão perdida: começando de novo")
+            return
+        _mudar(tid, estado="falhou", erro=amigavel, passo="Parou com erro", custo=custo,
+               tentativas=(t["tentativas"] or 0) + 1)
+        registro.anotar("claude_falhou", amigavel, tarefa=tid)
+        emitir("aviso", {"tarefa": tid, "titulo": t["titulo"], "texto": amigavel, "tipo": "falhou"})
+        return
+    q = claude_sessao.pergunta(a["resultado"])
+    if q:
+        _mudar(tid, estado="esperando_resposta", pergunta_claude=q, resultado=a["resultado"][-4000:], custo=custo,
+               passo="Esperando a sua resposta")
+        registro.anotar("pergunta", q, tarefa=tid, de="claude")
+        emitir("pergunta", {"tarefa": tid, "titulo": t["titulo"], "perguntas": [q], "de": "claude"})
+        return
+    e = entregar(tid, a["resultado"])
+    _mudar(tid, estado="pronta", progresso=100, passo="Pronto", resultado=a["resultado"][-6000:], entrega=e,
+           custo=custo)
+    registro.anotar("pronta", t["titulo"], tarefa=tid, custo=custo, links=e["links"] or None)
+    emitir("entrega", {"tarefa": tid, "titulo": t["titulo"], **e})
+
+
+# ---------------- entrega ----------------
+def _zipar(pasta: Path, destino: Path) -> int:
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    total, n = 0, 0
+    with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED) as z:
+        for raiz, dirs, arqs in os.walk(pasta):
+            dirs[:] = [d for d in dirs if d not in _IGNORAR_ZIP]
+            for a in arqs:
+                p = Path(raiz) / a
+                try:
+                    tam = p.stat().st_size
+                except OSError:
+                    continue
+                if total + tam > LIMITE_ZIP:
+                    return n
+                z.write(p, p.relative_to(pasta).as_posix())
+                total, n = total + tam, n + 1
+    return n
+
+
+def achar_previa(pasta: Path) -> Path | None:
+    for sub in ("dist", "build", "out", "public", ""):
+        d = pasta / sub if sub else pasta
+        if (d / "index.html").is_file():
+            return d
+    return None
+
+
+def entregar(tid: str, resultado: str) -> dict:
+    t = fila.pegar(tid)
+    pasta = Path(t["pasta"]) if t and t["pasta"] else None
+    linhas = [l for l in (resultado or "").strip().splitlines() if l.strip()]
+    e = {"resumo": "\n".join(linhas[-6:])[:1500], "pasta": str(pasta or ""), "links": claude_sessao.links(resultado),
+         "zip": "", "previa": "", "previa_dir": "", "arquivos": 0}
+    if pasta and pasta.is_dir():
+        try:
+            n = _zipar(pasta, PASTA / "entregas" / f"{tid}.zip")
+            if n:
+                e["zip"], e["arquivos"] = f"/entregas/{tid}.zip", n
+        except Exception as ex:  # noqa: BLE001
+            registro.anotar("erro", f"zip: {ex}", tarefa=tid)
+        prev = achar_previa(pasta)
+        if prev:
+            e["previa"], e["previa_dir"] = f"/previa/{tid}/", str(prev)
+    return e
+
+
+# ---------------- trabalhador e batimento ----------------
+def _matar(pid: int) -> None:
+    if pid:
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, creationflags=_CRIA)
+
+
+def _vivo_e_claude(pid: int) -> bool:
+    """O pid ainda é um processo do Claude (node/claude)? Evita matar outro programa que herdou o número."""
+    if not pid:
+        return False
+    try:
+        r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True,
+                           text=True, creationflags=_CRIA, timeout=10)
+        nome = r.stdout.split(",")[0].strip('"').lower() if r.stdout.strip().startswith('"') else ""
+        return nome in ("claude.exe", "node.exe", "cmd.exe")
+    except Exception:
+        return False
+
+
+def passo_trabalhador() -> None:
+    with _trava:   # escolher e começar juntos: duas voltas nunca pegam a mesma tarefa
+        if config()["max_paralelo"] - len(_procs) > 0:
+            t = fila.proxima_na_fila()
+            if t:
+                _iniciar(t)
+
+
+def _laco_trabalhador() -> None:
+    while not _parar.is_set():
+        try:
+            passo_trabalhador()
+        except Exception as e:  # noqa: BLE001
+            registro.anotar("erro", f"trabalhador: {e}")
+        _parar.wait(1.5)
+
+
+def _lembretes_md() -> list[str]:
+    arq = PASTA / "batimento.md"
+    if not arq.exists():
+        PASTA.mkdir(parents=True, exist_ok=True)
+        arq.write_text(BATIMENTO_MD, encoding="utf-8")
+    out = []
+    for l in arq.read_text(encoding="utf-8").splitlines():
+        l = l.strip()
+        if l.lower().startswith("- lembrar:"):
+            out.append(l.split(":", 1)[1].strip())
+    return out
+
+
+def _uma_vez_hoje(chave: str) -> bool:
+    hoje = time.strftime("%Y-%m-%d")
+    if _avisos_dia.get(chave) == hoje:
+        return False
+    _avisos_dia[chave] = hoje
+    return True
+
+
+def batimento() -> list[str]:
+    """Acorda, olha tudo e só chama o dono se valer a pena. Devolve o que fez."""
+    cfg, agora, feito = config(), time.time(), []
+    for t in fila.rodando():
+        with _trava:
+            ativo = t["id"] in _procs
+        if not ativo:
+            _mudar(t["id"], estado="na_fila", passo="Retomando (a sessão tinha parado)")
+            feito.append(f"retomar {t['titulo']}")
+    for a in fila.aprovacoes_pendentes():
+        idade = agora - (a["criada"] or agora)
+        if idade > cfg["expira_aprovacao_h"] * 3600:
+            decidir(a["id"], False, "sem resposta a tempo")
+            feito.append(f"expirou: {a['titulo']}")
+        elif idade > cfg["lembrar_min"] * 60 and agora - (a.get("lembrado") or 0) > cfg["lembrar_min"] * 60:
+            fila.marcar_lembrado(a["id"])
+            emitir("lembrar", {"tarefa": a["tarefa"], "texto": a["titulo"], "aprovacao": a["id"]})
+            feito.append(f"lembrei: {a['titulo']}")
+    for t in fila.listar(("perguntando", "esperando_resposta")):
+        if agora - (t["atualizada"] or agora) > cfg["lembrar_min"] * 60 and agora - (t["lembrado"] or 0) > cfg["lembrar_min"] * 60:
+            fila.mudar(t["id"], lembrado=agora)
+            q = t["pergunta_claude"] or " / ".join(t["perguntas"] or [])
+            emitir("lembrar", {"tarefa": t["id"], "texto": f"{t['titulo']}: {q}"})
+            feito.append(f"lembrei pergunta: {t['titulo']}")
+    for t in fila.listar(("falhou",), limite=20):
+        if "limite de uso" in (t["erro"] or "") and (t["tentativas"] or 0) < 5:
+            _mudar(t["id"], estado="na_fila", erro="", passo="Tentando de novo (limite de uso)")
+            feito.append(f"tentar de novo: {t['titulo']}")
+    s = orcamento.situacao()
+    if s["nivel"] != "ok" and _uma_vez_hoje("orcamento"):
+        emitir("aviso", {"texto": f"Orçamento do mês em {s['pct']}% (US$ {s['gasto']:.2f} de US$ {s['limite']:.2f}).",
+                         "tipo": "orcamento"})
+        feito.append("aviso de orçamento")
+    for l in _lembretes_md():
+        if _uma_vez_hoje("md:" + l):
+            emitir("lembrar", {"texto": l})
+            feito.append(f"lembrete do batimento: {l}")
+    registro.anotar("batimento", "; ".join(feito) or "tudo em ordem", itens=len(feito))
+    emitir("batimento", {"feito": feito, "ts": agora})
+    return feito
+
+
+def _laco_batimento() -> None:
+    if _parar.wait(60):
+        return
+    while True:
+        try:
+            batimento()
+        except Exception as e:  # noqa: BLE001
+            registro.anotar("erro", f"batimento: {e}")
+        if _parar.wait(config()["batimento_min"] * 60):
+            return
+
+
+def ligar() -> None:
+    """Começo do núcleo: recupera o que estava rodando e liga o trabalhador e o batimento."""
+    _parar.clear()
+    for t in fila.recuperar_apos_reinicio():
+        if _vivo_e_claude(t.get("pid") or 0):
+            _matar(t["pid"])
+        registro.anotar("recuperada", t["titulo"], tarefa=t["id"])
+    for a in fila.aprovacoes_pendentes():
+        if a["tipo"] in ("permissao", "pergunta"):   # a sessão que perguntou morreu junto
+            fila.expirar(a["id"])
+        else:
+            _esperas[a["id"]] = threading.Event()
+    _lembretes_md()
+    threading.Thread(target=_laco_trabalhador, daemon=True, name="trabalhador").start()
+    threading.Thread(target=_laco_batimento, daemon=True, name="batimento").start()
+
+
+def desligar() -> None:
+    _parar.set()

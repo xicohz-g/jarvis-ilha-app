@@ -269,7 +269,9 @@
       if (d.som) tocarPlim();
     }
     if (m === "confirmar") {
-      $("#conf-ic").innerHTML = J.icone(d.icone === "email" ? "email" : "chat");
+      $("#conf-ic").innerHTML = J.icone(d.icone === "email" ? "email" : d.icone === "foguete" ? "foguete" : "chat");
+      $('[data-acao="mandar"]').textContent = d.sim || "Mandar";
+      $('[data-acao="cancelar-envio"]').textContent = d.nao || "Cancelar";
       $("#conf-tit").textContent = d.texto || "";
       $("#conf-sub").textContent = d.sub || "";
       tocarPlim();

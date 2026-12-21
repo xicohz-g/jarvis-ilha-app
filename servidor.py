@@ -188,7 +188,9 @@ _NOMES_IA = {"claude_code": "o Claude Code", "ollama": "o Llama do PC"}
 
 
 def ao_ferramenta(nome: str, args: dict) -> str:
-    """Ferramentas além de consultar/fazer (hoje: pedir_ia)."""
+    """Ferramentas além de consultar/fazer: pedir_ia e as do gerente do Claude."""
+    if nome in ("mandar_tarefa", "ver_trabalhos", "responder_trabalho", "decidir"):
+        return _ferramenta_trabalho(nome, args)
     if nome == "pedir_ia":
         import ias
         ia = args.get("ia") or "claude_code"
@@ -205,6 +207,7 @@ def ao_ferramenta(nome: str, args: dict) -> str:
 
 def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc", microfone=None) -> None:
     """Gemini ao vivo (voz direta); se ele não conectar, cai no cérebro antigo por pedido."""
+    _ORIGEM[0] = origem
     estado = dados.ler()
     ativas = _ativas()
     aj = estado["ajustes"]
@@ -346,7 +349,9 @@ def _mostrar_pendente() -> None:
     if not PENDENTES:
         return
     p = PENDENTES[0]
-    ilha("confirmar", p["titulo"], sub=p["resumo"], pid=p["id"], icone="whatsapp" if p["tipo"] == "whatsapp" else "email")
+    ilha("confirmar", p["titulo"], sub=p["resumo"], pid=p["id"],
+         icone=p.get("icone") or ("whatsapp" if p["tipo"] == "whatsapp" else "email"),
+         sim=p.get("sim", "Mandar"), nao=p.get("nao", "Cancelar"))
     publicar("pendentes", {"lista": PENDENTES})
 
 
@@ -370,6 +375,15 @@ def resolver_pendente(pid: str, mandar: bool) -> dict:
         return {"ok": False, "erro": "já resolvido"}
     PENDENTES.remove(p)
     publicar("pendentes", {"lista": PENDENTES})
+    if p["tipo"] == "nucleo":
+        import nucleo_cliente
+        try:
+            r = nucleo_cliente.post(f"/aprovacao/{pid}", {"sim": bool(mandar)})
+        except Exception as e:
+            r = {"ok": False, "erro": str(e)[:200]}
+        ilha("aviso", "Pode seguir" if mandar else "Não deixei", sub=p["titulo"][:90], icone="ok" if mandar else "x",
+             cor="verde" if mandar else "ambar", dur=2.5)
+        return r
     if not mandar:
         ilha("aviso", "Cancelado", sub="não mandei nada", icone="x", cor="ambar", dur=2.5)
         return {"ok": True}
@@ -384,6 +398,146 @@ def resolver_pendente(pid: str, mandar: bool) -> dict:
     except Exception as e:
         ilha("aviso", "Não consegui mandar", sub=str(e)[:90], icone="alerta", cor="vermelho", dur=5)
         return {"ok": False, "erro": str(e)[:200]}
+
+
+# ---------------- gerente do Claude (o núcleo sempre ligado) ----------------
+_ORIGEM = ["pc"]
+_ESTADOS_TXT = {"nova": "começando", "perguntando": "esperando sua resposta", "aguardando_sim": "esperando seu sim",
+                "na_fila": "na fila", "rodando": "trabalhando", "esperando_resposta": "o Claude perguntou algo",
+                "pronta": "pronto", "falhou": "parou com erro", "cancelada": "cancelado"}
+
+
+def _nucleo_ligar() -> None:
+    import nucleo_cliente
+    if not nucleo_cliente.garantir_ligado():
+        print("[núcleo] não ligou")
+        return
+    nucleo_cliente.ouvir(_evento_nucleo)
+    try:
+        for a in nucleo_cliente.get("/estado")["aprovacoes"]:
+            _evento_nucleo({"tipo": "aprovacao", **a})
+    except Exception as e:
+        print("[núcleo] estado:", e)
+
+
+def _avisar(titulo: str, sub: str = "", icone: str = "foguete", cor: str = "", falar_txt: str = "",
+            celular_txt: str = "") -> None:
+    if ILHA.get("modo") in ("repouso", "espiar", "aviso", "trabalhando"):
+        ilha("aviso", titulo[:80], sub=sub[:120], icone=icone, cor=cor, dur=6, som=True)
+    if falar_txt:
+        threading.Thread(target=_falar_aviso, args=(falar_txt,), daemon=True).start()
+    if CEL and (celular_txt or falar_txt):
+        try:
+            CEL.log("jarvis", celular_txt or falar_txt)
+        except Exception:
+            pass
+
+
+def _evento_nucleo(ev: dict) -> None:
+    tipo = ev.get("tipo")
+    publicar("nucleo", {"evento": tipo, "dados": ev})
+    if tipo == "tarefa":
+        tid = ev.get("id")
+        if ev.get("estado") == "rodando" and ILHA.get("modo") in ("repouso", "espiar", "trabalhando"):
+            ilha("trabalhando", (ev.get("titulo") or "Trabalhando")[:42], pct=ev.get("progresso") or 0, tarefa=tid)
+        elif ILHA.get("modo") == "trabalhando" and ILHA.get("tarefa") == tid and ev.get("estado") != "rodando":
+            ilha("repouso")
+    elif tipo == "aprovacao":
+        if ev.get("tipo") == "pergunta":
+            _avisar("O Claude perguntou", ev.get("titulo", ""), icone="conversar",
+                    falar_txt=ev.get("titulo", "").replace("O Claude pergunta:", "O Claude pergunta:"))
+            return
+        if any(p["id"] == ev["id"] for p in PENDENTES):
+            return
+        sim = "Mandar" if ev.get("tipo") == "comecar" else "Sim"
+        PENDENTES.append({"id": ev["id"], "tipo": "nucleo", "titulo": ev.get("titulo", "")[:200],
+                          "resumo": (ev.get("detalhe") or ev.get("titulo_tarefa") or "")[:300], "dados": {},
+                          "sim": sim, "nao": "Não", "icone": "foguete"})
+        publicar("pendentes", {"lista": PENDENTES})
+        if ILHA.get("modo") in ("repouso", "espiar", "aviso", "trabalhando"):
+            _mostrar_pendente()
+        if CEL:
+            try:
+                CEL.log("jarvis", ev.get("titulo", "") + " Responda sim ou não.")
+            except Exception:
+                pass
+    elif tipo == "aprovacao_resolvida":
+        antes = len(PENDENTES)
+        PENDENTES[:] = [p for p in PENDENTES if p["id"] != ev.get("id")]
+        if len(PENDENTES) != antes:
+            publicar("pendentes", {"lista": PENDENTES})
+            if ILHA.get("modo") == "confirmar" and ILHA.get("pid") == ev.get("id"):
+                _mostrar_pendente() if PENDENTES else ilha("repouso")
+    elif tipo == "pergunta":
+        qs = " ".join(ev.get("perguntas") or [])
+        quem = "O Claude Code perguntou" if ev.get("de") == "claude" else "Antes de mandar, preciso saber"
+        _avisar(quem, qs, icone="conversar", falar_txt=f"{quem} sobre {ev.get('titulo', 'o trabalho')}: {qs}")
+    elif tipo == "entrega":
+        links = ev.get("links") or []
+        sub = links[0] if links else ("prévia pronta" if ev.get("previa") else ev.get("pasta", ""))
+        _avisar("Pronto: " + ev.get("titulo", ""), sub, icone="ok", cor="verde",
+                falar_txt=f"Terminei: {ev.get('titulo', 'o trabalho')}.",
+                celular_txt=f"Pronto: {ev.get('titulo', '')}\n{ev.get('resumo', '')}" + ("\n" + "\n".join(links) if links else ""))
+    elif tipo == "aviso":
+        _avisar(ev.get("titulo") or "Aviso", ev.get("texto", ""), icone="alerta", cor="ambar",
+                falar_txt=ev.get("texto", "") if ev.get("tipo") == "falhou" else "", celular_txt=ev.get("texto", ""))
+    elif tipo == "lembrar":
+        _avisar("Lembrete", ev.get("texto", ""), icone="alerta", cor="ambar", falar_txt="Lembrete: " + ev.get("texto", ""))
+
+
+def _ferramenta_trabalho(nome: str, args: dict) -> str:
+    import nucleo_cliente
+    if not nucleo_cliente.garantir_ligado():
+        return "O núcleo do Jarvis não ligou; não consegui mexer nos trabalhos agora."
+    if nome == "mandar_tarefa":
+        ideia = (args.get("ideia") or "").strip()
+        if not ideia:
+            return "Faltou a ideia."
+        r = nucleo_cliente.post("/portao", {"texto": ideia, "origem": _ORIGEM[0], "pasta": args.get("pasta") or ""})
+        return ("Mandei para a fila. Vou escrever o prompt profissional e, se faltar algo importante, pergunto; "
+                f"depois peço o sim para abrir o Claude Code. (trabalho {r.get('tarefa', {}).get('id', '?')})")
+    est = nucleo_cliente.get("/estado")
+    tarefas, aprov = est.get("tarefas", []), est.get("aprovacoes", [])
+    if nome == "ver_trabalhos":
+        abertas = [t for t in tarefas if t["estado"] not in ("pronta", "falhou", "cancelada")][:6]
+        linhas = [f"{t['titulo']}: {_ESTADOS_TXT.get(t['estado'], t['estado'])}"
+                  + (f" ({t['progresso']}%, {t['passo']})" if t["estado"] == "rodando" else "") for t in abertas]
+        prontas = [t for t in tarefas if t["estado"] in ("pronta", "falhou")][:3]
+        linhas += [f"{t['titulo']}: {_ESTADOS_TXT[t['estado']]}" for t in prontas]
+        if aprov:
+            linhas.append("Esperando seu sim: " + "; ".join(a["titulo"] for a in aprov[:3]))
+        return "\n".join(linhas) or "Nenhum trabalho na fila."
+    if nome == "responder_trabalho":
+        tid = args.get("id") or next((t["id"] for t in tarefas if t["estado"] in ("perguntando", "esperando_resposta")),
+                                     "") or next((a["tarefa"] for a in aprov if a["tipo"] == "pergunta"), "")
+        if not tid:
+            return "Nenhum trabalho está esperando resposta."
+        r = nucleo_cliente.post(f"/tarefa/{tid}/responder", {"texto": args.get("resposta", "")})
+        return "Repassei a resposta." if r.get("ok") else r.get("erro", "não deu")
+    if nome == "decidir":
+        sim = str(args.get("sim", "")).lower() in ("sim", "s", "true", "yes", "1")
+        alvo = args.get("id") or next((a["id"] for a in aprov if a["tipo"] != "pergunta"), "")
+        if not alvo:
+            return "Não tem nada esperando o seu sim."
+        p = next((x for x in PENDENTES if x["id"] == alvo), None)
+        if p:
+            PENDENTES.remove(p)
+            publicar("pendentes", {"lista": PENDENTES})
+        r = nucleo_cliente.post(f"/aprovacao/{alvo}", {"sim": sim})
+        return ("Liberado." if sim else "Não deixei.") if r.get("ok") else r.get("erro", "não deu")
+    return f"ferramenta desconhecida: {nome}"
+
+
+def _abrir_do_nucleo(alvo: str) -> dict:
+    alvo = (alvo or "").strip()
+    if alvo.startswith("/"):
+        alvo = "http://127.0.0.1:8795" + alvo
+    if not alvo:
+        return {"ok": False}
+    if not alvo.startswith("http") and not Path(alvo).exists():
+        return {"ok": False, "erro": "não achei"}
+    os.startfile(alvo)  # noqa: S606 — abre no navegador/Explorer do dono
+    return {"ok": True}
 
 
 # ---------------- rotinas ----------------
@@ -794,6 +948,12 @@ class Tratador(BaseHTTPRequestHandler):
         p = u.path
         if p == "/api/eventos":
             return self._sse()
+        if p.startswith("/api/nucleo/"):
+            import nucleo_cliente
+            try:
+                return self._json(nucleo_cliente.get(p[len("/api/nucleo"):] + (("?" + u.query) if u.query else "")))
+            except Exception as e:
+                return self._json({"erro": str(e)[:200], "desligado": not nucleo_cliente.vivo()}, 502)
         if p == "/api/estado":
             d = dados.ler()
             d["_"] = {"ilha": ILHA, "tem_chave": cerebro.tem_chave(), "versao": VERSAO, "hoje": _hoje(),
@@ -895,6 +1055,11 @@ class Tratador(BaseHTTPRequestHandler):
         return self._json(r if isinstance(r, dict) else {"ok": True})
 
     def _rota(self, p: str, acao: str, c: dict):
+        if p.startswith("/api/nucleo/"):
+            import nucleo_cliente
+            if p == "/api/nucleo/abrir":
+                return _abrir_do_nucleo(c.get("alvo", ""))
+            return nucleo_cliente.post(p[len("/api/nucleo"):], c)
         if p == "/api/ouvir":
             if acao == "comecar":
                 if ILHA.get("modo") == "ouvindo":
@@ -1254,6 +1419,7 @@ def iniciar(porta: int = 8790) -> ThreadingHTTPServer:
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     threading.Thread(target=_relogio, daemon=True).start()
     threading.Thread(target=_aquecer_mapa, daemon=True).start()
+    threading.Thread(target=_nucleo_ligar, daemon=True).start()
     _ligar_celular()
     return srv
 

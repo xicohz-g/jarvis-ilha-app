@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import cerebro
+import ecossistema
 
 SISTEMA = """Você é {assistente}, o assistente pessoal de {nome}, que mora numa ilha no topo da tela do PC dele.
 Fala português do Brasil, {tom}. Tamanho das respostas: {tamanho}. Fale natural, como numa conversa.
@@ -16,9 +17,15 @@ Fala português do Brasil, {tom}. Tamanho das respostas: {tamanho}. Fale natural
 {regras}
 O QUE VOCÊ TEM À DISPOSIÇÃO (você não é só uma IA de conversa: você tem mãos neste PC):
 {recursos}
+{regra_um}
 Use essas coisas por conta própria quando forem o melhor caminho, sem esperar ele mandar: abra programas pelo nome,
-peça ao Claude Code tarefas de programação, de arquivos e pastas ou pesquisas longas (pedir_ia), use os sites onde
-ele já está logado no navegador. Nunca peça nem guarde senha: se algo precisar de login, peça para ele entrar.
+use os sites onde ele já está logado no navegador. Nunca peça nem guarde senha: se algo precisar de login, peça
+para ele entrar.
+VOCÊ É O GERENTE DE IA DELE: projetos e trabalhos de verdade (site, app, programa, vídeo, pesquisa longa, documento,
+organizar arquivos) você NÃO faz: passe a ideia dele, com todo o contexto, para mandar_tarefa. O Jarvis escreve o
+prompt profissional, abre o Claude Code no PC, acompanha e entrega. Diga algo curto como "mandei pro Claude Code,
+te aviso". Se ele responder uma pergunta de um trabalho, use responder_trabalho; se disser sim/não para uma
+aprovação de trabalho ("pode publicar", "não deixa"), use decidir. Para "como estão os trabalhos?", ver_trabalhos.
 Ferramentas:
 - consultar: quando precisar de informação que não tem. Chame ANTES de responder.
 - fazer: para agir (tarefa, lembrete, timer, memória, música, abrir qualquer programa ou site, página, rotina…).
@@ -38,6 +45,7 @@ Se ele contar que tem conta num site ou serviço, guarde com fazer tipo=conta_no
 Mandar mensagem ou e-mail: você só PREPARA (fazer whatsapp_enviar / email_enviar); ele confirma na tela.
 Diga "preparei, é só confirmar".
 Se o que chegou for só ruído ou silêncio, não diga nada."""
+SISTEMA = SISTEMA.replace("{regra_um}", ecossistema.REGRA)
 
 TIPOS = ["tarefa", "concluir_tarefa", "lembrete", "timer", "memoria", "musica", "abrir", "habito", "pagina",
          "meupc", "rotina", "humor_mascote", "whatsapp_enviar", "email_enviar", "anotar", "conta_nova"]
@@ -64,6 +72,31 @@ def ias_disponiveis() -> list[str]:
 _DESC_IA = {"claude_code": "claude_code: programar, mexer em arquivos/pastas, pesquisar, tarefas longas (roda em "
                            "segundo plano e avisa)",
             "ollama": "ollama: IA local sem internet"}
+
+
+TRABALHO = [
+    {"nome": "mandar_tarefa",
+     "descricao": "Manda um trabalho para o Claude Code fazer no PC (site, app, programa, vídeo, pesquisa longa, "
+                  "documento, organizar arquivos). O Jarvis escreve o prompt profissional, pergunta só o essencial, "
+                  "acompanha e entrega o resultado.",
+     "parametros": {"ideia": {"tipo": "texto", "descricao": "a ideia completa como ele falou, com todos os detalhes"},
+                    "pasta": {"tipo": "texto", "descricao": "caminho da pasta, só se ele citou"}},
+     "obrigatorios": ["ideia"]},
+    {"nome": "ver_trabalhos", "descricao": "Diz como estão os trabalhos mandados ao Claude Code (fila, andamento, "
+                                           "perguntas e aprovações esperando).",
+     "parametros": {"filtro": {"tipo": "texto", "descricao": "opcional: abertos, prontos ou tudo"}},
+     "obrigatorios": []},
+    {"nome": "responder_trabalho",
+     "descricao": "Responde a pergunta que um trabalho fez (do Jarvis ou do Claude Code).",
+     "parametros": {"resposta": {"tipo": "texto"},
+                    "id": {"tipo": "texto", "descricao": "id do trabalho; vazio = o que está esperando resposta"}},
+     "obrigatorios": ["resposta"]},
+    {"nome": "decidir",
+     "descricao": "Sim ou não do dono para uma aprovação de trabalho (começar, publicar, apagar, mandar, gastar).",
+     "parametros": {"sim": {"tipo": "texto", "opcoes": ["sim", "nao"]},
+                    "id": {"tipo": "texto", "descricao": "id da aprovação; vazio = a mais antiga esperando"}},
+     "obrigatorios": ["sim"]},
+]
 
 
 def lista(ativas: set[str], ias: list[str] | None = None) -> list[dict]:
@@ -93,6 +126,8 @@ def lista(ativas: set[str], ias: list[str] | None = None) -> list[dict]:
                         "segundos": {"tipo": "inteiro"}, "em_minutos": {"tipo": "numero"}},
          "obrigatorios": ["tipo"]},
     ]
+    fs += TRABALHO
+    ias = [i for i in ias if i != "claude_code"]   # o Claude Code agora é pelo gerente (mandar_tarefa)
     if ias:
         fs.append({"nome": "pedir_ia",
                    "descricao": "Pede algo a outra IA do PC. " + " · ".join(_DESC_IA[i] for i in ias),

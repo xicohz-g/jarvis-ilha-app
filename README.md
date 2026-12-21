@@ -5,6 +5,16 @@ mascotinho que reage) e um **app que sai dela** quando você precisa de mais. Co
 **Gemini** (chave grátis do Google AI Studio).
 
 ## O que ele faz
+- **Gerente de IA:** ele não faz o projeto, manda o Claude Code fazer. Você fala a ideia; ele escreve um prompt
+  profissional, pergunta só o que muda o resultado, pede o seu sim, abre uma sessão do Claude Code (retomável),
+  mostra a porcentagem na ilha, repassa as perguntas e os pedidos de aprovação do Claude e entrega o resultado
+  (prévia, links, pasta e zip). Página **Trabalhos** no app.
+- **Sempre pede o sim** antes de publicar, apagar, mandar mensagem ou comprar — vale também para o Claude Code que
+  ele abre (a regra fica no código do Jarvis, num servidor MCP próprio de aprovação).
+- **Sempre ligado:** um núcleo sem tela abre com o Windows e volta sozinho se cair; PC e celular entram na mesma
+  fila (que não se perde ao reiniciar), tudo fica registrado e há um orçamento mensal para recursos pagos.
+- **Habilidades em arquivos** (`habilidades/*.md`: site, deploy, vídeo, pesquisa, app, documento, automação) e
+  **batimento** a cada 20 min olhando a fila, tarefas paradas e o orçamento.
 - **Sabe o que tem à disposição:** mapeia o seu PC (programas instalados, navegadores, IAs locais como Claude Code
   e Ollama, contas que você cadastra) e usa essas coisas sozinho — abre qualquer programa pelo nome e pode pedir
   tarefas ao Claude Code em segundo plano
@@ -26,6 +36,9 @@ mascotinho que reage) e um **app que sai dela** quando você precisa de mais. Co
 3. Pegue sua chave grátis em https://aistudio.google.com/apikey e salve num arquivo `dados\chave.txt`
    (só a chave, uma por linha — dá para colocar duas). Ou use a variável de ambiente `GEMINI_API_KEY`.
 4. Abra: `.venv\Scripts\pythonw jarvis_ilha.py`
+5. Para ele abrir com o Windows e ficar sempre ligado: `.venv\Scripts\python servico.py instalar`
+   (desfazer: `servico.py remover`). Para o gerente funcionar, o Claude Code precisa estar instalado e logado
+   (`claude` e depois `/login` no terminal).
 
 ## Opcional
 Algumas conexões (WhatsApp, Gmail/Agenda, rosto, celular) usam o motor do Jarvis X quando ele está instalado

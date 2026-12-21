@@ -11,6 +11,7 @@
   const PAGINAS = [
     { id: "inicio", nome: "Início", icone: "casa" },
     { id: "conversa", nome: "Conversa", icone: "chat", desc: "Escreva ou fale. Eu respondo aqui, na ilha e no celular.", fala: "qual a previsão pra amanhã?" },
+    { id: "trabalhos", nome: "Trabalhos", icone: "foguete", desc: "O que eu mando o Claude Code fazer: andamento, perguntas, aprovações e entregas.", fala: "faz um site pra uma pizzaria, escuro e com WhatsApp" },
     { id: "memoria", nome: "Memória", icone: "rede", desc: "O que eu sei sobre você, ligado como um mapa.", fala: "lembra que meu treino é às 18h" },
     { id: "tarefas", nome: "Tarefas", icone: "lista", desc: "Toque no círculo para concluir.", fala: "cria a tarefa comprar óculos de natação" },
     { id: "lembretes", nome: "Lembretes", icone: "sino", desc: "Eu aviso na ilha e falo na hora certa.", fala: "me lembra de beber água em 20 minutos" },
@@ -198,9 +199,10 @@
   // envios esperando confirmação (WhatsApp / e-mail)
   function pendentesHtml() {
     const ps = (S.d._.pendentes || []);
-    return ps.map((p) => `<div class="pendente" data-pid="${p.id}"><span class="tile" style="--c1:${p.tipo === "whatsapp" ? "#4BE38B" : "#66D4FF"};--c2:${p.tipo === "whatsapp" ? "#13A04A" : "#1A8FE0"}">${ic(p.tipo === "whatsapp" ? "chat" : "email")}</span>
+    const cor = (p) => p.tipo === "whatsapp" ? ["#4BE38B", "#13A04A"] : p.tipo === "nucleo" ? ["#B9A6FF", "#6E55E0"] : ["#66D4FF", "#1A8FE0"];
+    return ps.map((p) => `<div class="pendente" data-pid="${p.id}"><span class="tile" style="--c1:${cor(p)[0]};--c2:${cor(p)[1]}">${ic(p.tipo === "whatsapp" ? "chat" : p.tipo === "nucleo" ? "foguete" : "email")}</span>
       <div class="t"><b>${h(p.titulo)}</b><div class="sub">${h(p.resumo)}</div></div>
-      <button class="botao sec" data-pend="0">Cancelar</button><button class="botao verde" data-pend="1">Mandar</button></div>`).join("");
+      <button class="botao sec" data-pend="0">${h(p.nao || "Cancelar")}</button><button class="botao verde" data-pend="1">${h(p.sim || "Mandar")}</button></div>`).join("");
   }
   function ligarPendentes(el) {
     el.addEventListener("click", async (e) => {
@@ -391,6 +393,104 @@
       $("#limpar-conv").onclick = async () => { if (await confirmar("Limpar a conversa?", "Apaga as mensagens desta tela. O que eu guardei na Memória continua.", "Limpar")) J.api.post("/api/conversa", { acao: "limpar" }); };
     },
     atualizar(parte) { if (parte === "conversa") this.bolhas(); },
+  };
+
+  // ---------- Trabalhos (gerente do Claude) ----------
+  const ESTADO_TR = { nova: ["Começando", "#A3A5AD"], perguntando: ["Esperando sua resposta", "#FFC44D"], aguardando_sim: ["Esperando seu sim", "#FFC44D"],
+    na_fila: ["Na fila", "#A3A5AD"], rodando: ["Trabalhando", "#5CE1FF"], esperando_resposta: ["O Claude perguntou", "#FFC44D"],
+    pronta: ["Pronto", "#4BE38B"], falhou: ["Parou com erro", "#FF5D62"], cancelada: ["Cancelado", "#6E7078"] };
+  PG.trabalhos = {
+    sel: null, est: null, det: null, verPrompt: false,
+    acoes: () => `<button class="botao sec" id="tr-bat" title="Olhar a fila agora">${ic("raio")} Batimento</button>`,
+    html() {
+      return `<div class="cartao" style="padding:10px 18px"><form id="tr-nova" class="linha-campo" style="padding:4px 0">
+        <input class="campo" placeholder="Uma ideia para o Claude Code fazer… (Enter)" maxlength="3000"><button class="botao">${ic("foguete")} Mandar</button></form></div>
+        <div data-pendentes style="margin-top:8px">${pendentesHtml()}</div>
+        <div class="tr-grade"><div class="cartao tr-lista" id="tr-lista"><div class="vazio">Carregando…</div></div><div class="cartao tr-det" id="tr-det"></div></div>
+        <div class="tr-rodape" id="tr-rodape"></div>`;
+    },
+    async carregar() {
+      try { this.est = await J.api.get("/api/nucleo/estado"); } catch (_) { this.est = null; }
+      if (this.est && this.est.erro) this.est = null;
+      if (this.sel) { try { this.det = await J.api.get("/api/nucleo/tarefa/" + this.sel); } catch (_) { this.det = null; } }
+      if (S.pagina === "trabalhos") this.preencher();
+    },
+    linha(t) {
+      const [rot, cor] = ESTADO_TR[t.estado] || [t.estado, "#A3A5AD"];
+      const pct = t.estado === "rodando" ? `<div class="tr-barra"><i style="width:${t.progresso || 0}%"></i></div>` : "";
+      return `<button class="tr-item ${this.sel === t.id ? "on" : ""}" data-tr="${t.id}"><span class="tr-ponto" style="--c:${cor}"></span>
+        <span class="t"><b>${h(t.titulo || t.ideia)}</b><small>${h(rot)}${t.estado === "rodando" ? " · " + (t.progresso || 0) + "% · " + h(t.passo || "") : ""}${t.origem === "celular" ? " · do celular" : ""}</small>${pct}</span></button>`;
+    },
+    detalhe(t) {
+      if (!t) return `<div class="vazio">Escolha um trabalho na lista. Os trabalhos novos chegam por voz, por aqui ou pelo celular.</div>`;
+      const [rot, cor] = ESTADO_TR[t.estado] || [t.estado, "#A3A5AD"];
+      const e = t.entrega || {};
+      let html = `<div class="tr-cab"><span class="tr-ponto" style="--c:${cor}"></span><div><h3>${h(t.titulo || "")}</h3><small>${h(rot)} · ${quandoTxt(t.criada)}${t.custo ? ` · US$ ${t.custo.toFixed(2)}` : ""}</small></div></div>`;
+      html += `<p class="tr-ideia">“${h(t.ideia || "")}”</p>`;
+      if (t.estado === "rodando") html += `<div class="tr-barra grande"><i style="width:${t.progresso || 0}%"></i></div><p class="mini-t">${h(t.passo || "")}</p>`;
+      if ((t.todos || []).length) html += `<ul class="tr-todos">${t.todos.map((x) => `<li class="${x.estado}">${h(x.texto)}</li>`).join("")}</ul>`;
+      const perg = t.estado === "perguntando" ? (t.perguntas || []).join(" ") : t.estado === "esperando_resposta" ? t.pergunta_claude : "";
+      if (perg) html += `<form class="tr-resp" data-resp="${t.id}"><b>${t.estado === "perguntando" ? "Antes de mandar:" : "O Claude perguntou:"}</b> ${h(perg)}
+        <div class="linha-campo" style="margin-top:8px"><input class="campo" placeholder="Sua resposta…"><button class="botao">${ic("enviar")} Responder</button></div></form>`;
+      if (t.erro) html += `<div class="aviso-chave">${ic("alerta")} ${h(t.erro)}</div>`;
+      if (t.estado === "pronta") {
+        html += `<div class="tr-entrega">${e.resumo ? `<pre>${h(e.resumo)}</pre>` : ""}<div class="tr-bts">
+          ${e.previa ? `<button class="botao" data-abrir="${h(e.previa)}">${ic("olho")} Ver prévia</button>` : ""}
+          ${(e.links || []).map((l) => `<button class="botao" data-abrir="${h(l)}">${ic("link")} ${h(l.replace(/^https?:\/\//, "").slice(0, 38))}</button>`).join("")}
+          ${e.pasta ? `<button class="botao sec" data-abrir="${h(e.pasta)}">${ic("pasta")} Abrir pasta</button>` : ""}
+          ${e.zip ? `<button class="botao sec" data-abrir="${h(e.zip)}">${ic("baixar")} Zip (${e.arquivos} arquivos)</button>` : ""}</div></div>`;
+      }
+      const bts = [];
+      if (["rodando", "na_fila", "aguardando_sim", "perguntando", "esperando_resposta", "nova"].includes(t.estado)) bts.push(`<button class="botao sec" data-cancelar="${t.id}">${ic("x")} Cancelar</button>`);
+      if (["falhou", "cancelada", "pronta"].includes(t.estado)) bts.push(`<button class="botao sec" data-retomar="${t.id}">${ic("voltar")} ${t.estado === "pronta" ? "Continuar" : "Tentar de novo"}</button>`);
+      if (t.prompt) bts.push(`<button class="botao sec" data-prompt>${ic("arquivo")} ${this.verPrompt ? "Esconder" : "Ver"} o prompt</button>`);
+      html += `<div class="tr-bts">${bts.join("")}</div>`;
+      if (this.verPrompt && t.prompt) html += `<pre class="tr-prompt">${h(t.prompt)}</pre>${(t.suposicoes || []).length ? `<p class="mini-t">Supus: ${h(t.suposicoes.join("; "))}</p>` : ""}`;
+      if ((t.registro || []).length) html += `<details class="tr-reg"><summary>Registro deste trabalho</summary>${t.registro.slice(0, 30).map((l) => `<div><small>${hora(l.ts)}</small> ${h(l.tipo)} — ${h(l.texto || "")}</div>`).join("")}</details>`;
+      return html;
+    },
+    preencher() {
+      const L = $("#tr-lista"), D = $("#tr-det"), R = $("#tr-rodape"); if (!L) return;
+      if (!this.est) { L.innerHTML = `<div class="vazio">O núcleo do Jarvis está desligando ou ligando. Tento de novo em alguns segundos.</div>`; D.innerHTML = ""; return; }
+      const ts = this.est.tarefas || [];
+      L.innerHTML = ts.length ? ts.map((t) => this.linha(t)).join("") : `<div class="vazio">Nenhum trabalho ainda. Diga “Jarvis, faz um site…” ou escreva acima.</div>`;
+      const t = this.det && this.det.id === this.sel ? this.det : ts.find((x) => x.id === this.sel);
+      D.innerHTML = this.detalhe(t);
+      const o = this.est.orcamento || {};
+      R.innerHTML = `<span>${ic("chip")} Orçamento de ${h(o.mes || "")}: <b>US$ ${(o.gasto || 0).toFixed(2)}</b> de US$ ${(o.limite || 0).toFixed(2)} (${o.pct || 0}%)</span>
+        <span>Limite: <input class="campo" id="tr-limite" type="number" min="0" step="1" value="${o.limite || 0}" style="width:80px"> US$</span>
+        <label class="tr-chk"><input type="checkbox" id="tr-confirmar" ${this.est.config && this.est.config.confirmar_inicio ? "checked" : ""}> Pedir meu sim antes de começar</label>
+        <span class="mini-t">Projetos novos em ${h(this.est.pasta_projetos || "")}</span>`;
+    },
+    montar(el) {
+      ligarPendentes(el);
+      this.carregar();
+      this.t = setInterval(() => this.carregar(), 4000);
+      $("#tr-nova").onsubmit = async (e) => {
+        e.preventDefault(); const i = $("input", e.target); const v = i.value.trim(); if (!v) return;
+        i.value = ""; const r = await J.api.post("/api/nucleo/portao", { texto: v, origem: "pc" });
+        if (r.tarefa) { this.sel = r.tarefa.id; this.carregar(); }
+      };
+      $("#tr-bat").onclick = () => J.api.post("/api/nucleo/batimento", {}).then(() => this.carregar());
+      el.addEventListener("click", async (e) => {
+        const it = e.target.closest("[data-tr]"); if (it) { this.sel = it.dataset.tr; this.verPrompt = false; this.det = null; this.preencher(); return this.carregar(); }
+        const ab = e.target.closest("[data-abrir]"); if (ab) return J.api.post("/api/nucleo/abrir", { alvo: ab.dataset.abrir });
+        const c = e.target.closest("[data-cancelar]"); if (c && await confirmar("Cancelar este trabalho?", "Se o Claude estiver trabalhando, eu paro ele agora.", "Cancelar")) { await J.api.post(`/api/nucleo/tarefa/${c.dataset.cancelar}/cancelar`, {}); return this.carregar(); }
+        const rt = e.target.closest("[data-retomar]"); if (rt) { await J.api.post(`/api/nucleo/tarefa/${rt.dataset.retomar}/retomar`, {}); return this.carregar(); }
+        if (e.target.closest("[data-prompt]")) { this.verPrompt = !this.verPrompt; this.preencher(); }
+      });
+      el.addEventListener("submit", async (e) => {
+        const f = e.target.closest("[data-resp]"); if (!f) return; e.preventDefault();
+        const i = $("input", f); if (!i.value.trim()) return;
+        await J.api.post(`/api/nucleo/tarefa/${f.dataset.resp}/responder`, { texto: i.value.trim() }); i.value = ""; this.carregar();
+      });
+      el.addEventListener("change", (e) => {
+        if (e.target.id === "tr-limite") J.api.post("/api/nucleo/orcamento", { limite: Number(e.target.value) || 0 }).then(() => this.carregar());
+        if (e.target.id === "tr-confirmar") J.api.post("/api/nucleo/config", { confirmar_inicio: e.target.checked }).then(() => this.carregar());
+      });
+    },
+    sair() { clearInterval(this.t); },
+    atualizar(parte) { if (parte === "nucleo") this.carregar(); },
   };
 
   // ---------- Tarefas ----------
@@ -962,6 +1062,8 @@
     } else if (ev.tipo === "config") {
       S.d[ev.secao] = ev.valores;
       if (ev.secao === "funcoes") { montarNav(); if (!ativa(S.pagina)) ir("inicio"); }
+    } else if (ev.tipo === "nucleo") {
+      if (S.pagina === "trabalhos" && ev.evento !== "registro") PG.trabalhos.carregar();
     } else if (ev.tipo === "pendentes") {
       S.d._.pendentes = ev.lista; atualizarPendentes();
     } else if (ev.tipo === "pc") {
