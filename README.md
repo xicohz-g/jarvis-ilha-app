@@ -11,6 +11,14 @@ mascotinho que reage) e um **app que sai dela** quando você precisa de mais. Co
   (prévia, links, pasta e zip). Página **Trabalhos** no app.
 - **Sempre pede o sim** antes de publicar, apagar, mandar mensagem ou comprar — vale também para o Claude Code que
   ele abre (a regra fica no código do Jarvis, num servidor MCP próprio de aprovação).
+- **Mãos no PC:** clica, digita e navega pelos programas e sites para fazer o que você pediu, com o botão Parar tudo
+  sempre à mão.
+- **Cofre de senhas:** ficam no Gerenciador de Credenciais do Windows e a IA nunca vê. Cada login tem um nível:
+  perguntar sempre, permitir uma vez ou regra. Pagamento pergunta toda vez, sem exceção.
+- **Usa qualquer IA:** as que têm chave e também as que só existem no navegador, com a sua conta.
+- **App para Android** (pasta `celular/`): conversa por voz ao vivo, manda trabalho por voz, texto, link, foto ou
+  arquivo, acompanha tudo, aprova com a digital, recebe a entrega e controla o PC. Funciona no 4G por um túnel próprio,
+  atende pelos botões de volume e guarda os pedidos quando fica sem internet.
 - **Sempre ligado:** um núcleo sem tela abre com o Windows e volta sozinho se cair; PC e celular entram na mesma
   fila (que não se perde ao reiniciar), tudo fica registrado e há um orçamento mensal para recursos pagos.
 - **Toma a iniciativa:** quando um trabalho precisa de você, ele fala primeiro e já ouve o seu "sim"/"não" ou a resposta.
@@ -42,8 +50,19 @@ mascotinho que reage) e um **app que sai dela** quando você precisa de mais. Co
    (desfazer: `servico.py remover`). Para o gerente funcionar, o Claude Code precisa estar instalado e logado
    (`claude` e depois `/login` no terminal).
 
+## Celular
+1. Gere o APK (veja [celular/LEIA-ME.md](celular/LEIA-ME.md)) e instale no Android 11 ou mais novo.
+2. Baixe o `cloudflared.exe` (site da Cloudflare) e coloque em `dados\bin\`.
+3. No PC: Configurações → Celular e agendas → ligue o acesso → Parear um celular, e leia o QR com o app.
+
+O PC abre um túnel temporário da Cloudflare. O endereço muda, então ele é publicado **cifrado** com a chave do seu celular
+no ntfy.sh. Sem a chave do QR ninguém entra, e você tira o acesso de um celular no PC quando quiser.
+
+## Navegador
+Para usar sites e IAs do navegador ele controla o Edge ou o Chrome instalado, num perfil só dele.
+
 ## Opcional
-Algumas conexões (WhatsApp, Gmail/Agenda, rosto, celular) usam o motor do Jarvis X quando ele está instalado
+Algumas conexões (WhatsApp, Gmail/Agenda, rosto, app antigo do celular) usam o motor do Jarvis X quando ele está instalado
 na pasta vizinha `jarvis-x`. Sem ele, o resto funciona normalmente.
 
 ## Testes

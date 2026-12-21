@@ -131,12 +131,13 @@ def _contexto(estado: dict, ativas: set[str]) -> dict:
         "regras": ("Regras dele: " + conv["regras"].strip()) if (conv.get("regras") or "").strip() else "",
         "consultas": "\n".join(v for k, v in CONSULTAS.items() if k in ativas),
         "acoes_extra": "\n".join(v for k, v in ACOES_EXTRA.items() if k in ativas),
-        "agora": datetime.now().strftime("%A, %d/%m/%Y %H:%M"),
+        "agora": datetime.now().strftime("%A, %d/%m/%Y %H:%M") + " (já é a hora do relógio dele; fale esta, sem converter fuso)",
         "memorias": mems if conv.get("usar_memoria", True) else "(ele pediu para não usar)",
         "tarefas": tar,
         "habitos": ", ".join(f"{h['nome']} (id {h['id']})" for h in estado.get("habitos", [])) or "nenhum",
         "rotinas": ", ".join(r["nome"] for r in estado.get("rotinas", [])) or "nenhuma",
         "recursos": _recursos(),
+        "ias_web": _ias_web(),
     }
 
 
@@ -146,6 +147,14 @@ def _recursos() -> str:
         return recursos.resumo(recursos.mapear())
     except Exception as e:  # nunca derruba a conversa por causa do mapa
         return f"(não consegui montar o mapa agora: {str(e)[:80]})"
+
+
+def _ias_web() -> str:
+    try:
+        import ias_web
+        return ias_web.texto()
+    except Exception:
+        return "nenhuma"
 
 
 def _modelos(estado: dict) -> tuple[str, ...]:

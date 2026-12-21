@@ -1,0 +1,334 @@
+"""Fase 5: portão do celular de verdade (WebSocket numa porta livre), com uma ilha de mentira."""
+import asyncio
+import json
+import secrets
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import aiohttp
+import numpy as np
+import pytest
+
+import celular_portao as cp
+import celular_voz
+import cofre
+import fila
+import gerente
+import servidor
+import tunel
+
+
+@pytest.fixture
+def portao(pasta, monkeypatch):
+    monkeypatch.setattr(cp, "ILHA", "http://127.0.0.1:9")       # ilha fechada, a não ser que o teste abra
+    monkeypatch.setattr(cp, "ABRIR_ILHA", lambda: False)
+    monkeypatch.setattr(tunel, "publicar", lambda k, u: True)
+    p = cp.Portao(0, app_teste=False).iniciar()
+    yield p
+    p.desligar()
+
+
+class Cel:
+    """Celular de mentira: mesma conversa do app."""
+
+    def __init__(self, portao, ap, chave=None, **h):
+        self.p, self.ap, self.chave, self.h, self.eventos, self.i = portao, ap, chave or cp.de_b64(ap["chave"]), h, [], 0
+
+    async def __aenter__(self):
+        self.s = aiohttp.ClientSession()
+        self.ws = await self.s.ws_connect(f"http://127.0.0.1:{self.p.porta}/cel", headers=self.h)
+        n_pc, n = (await self.ws.receive_json())["n"], secrets.token_hex(16)
+        await self.ws.send_json({"t": "entrar", "id": self.ap["id"], "n": n, "nome": "S23", "prova": cp.prova(self.chave, "cel", n_pc, n)})
+        m = await self.ws.receive()
+        self.dentro = m.type == aiohttp.WSMsgType.TEXT
+        if self.dentro:
+            assert json.loads(m.data)["prova"] == cp.prova(self.chave, "pc", n, n_pc)
+        return self
+
+    async def __aexit__(self, *a):
+        await self.ws.close()
+        await self.s.close()
+
+    async def pedir(self, r, **d):
+        self.i += 1
+        await self.ws.send_json({"t": "pedir", "i": self.i, "r": r, "d": d})
+        while True:
+            m = await self.ws.receive_json(timeout=15)
+            if m["t"] == "resp" and m["i"] == self.i:
+                return m
+            self.eventos.append(m)
+
+    async def ate(self, cond, tempo=15):
+        for e in self.eventos:
+            if cond(e):
+                return e
+        fim = time.time() + tempo
+        while time.time() < fim:
+            m = await self.ws.receive(timeout=tempo)
+            e = json.loads(m.data) if m.type == aiohttp.WSMsgType.TEXT else {"bin": m.data}
+            self.eventos.append(e)
+            if cond(e):
+                return e
+        raise AssertionError("não chegou")
+
+
+def rodar(co):
+    return asyncio.run(asyncio.wait_for(co, 50))
+
+
+def test_ulaw_vai_e_volta():
+    x = (np.sin(np.arange(8000) / 7) * 9000).astype("<i2")
+    y = np.frombuffer(cp.de_ulaw(cp.para_ulaw(x.tobytes())), "<i2")
+    assert np.abs(x.astype(int) - y).max() <= 260
+    assert cp.para_ulaw(b"\0\0\0\0") == b"\xff\xff"
+
+
+def test_so_entra_com_a_chave(portao):
+    ap = cp.novo_aparelho()
+
+    async def t():
+        async with Cel(portao, ap) as c:
+            assert c.dentro and (await c.pedir("inicio"))["ok"]
+        for _ in range(6):
+            async with Cel(portao, ap, chave=b"x" * 32) as c:
+                assert not c.dentro
+        with pytest.raises(aiohttp.WSServerHandshakeError) as e:      # errou demais: espera
+            async with Cel(portao, ap):
+                pass
+        assert e.value.status == 429
+        async with Cel(portao, ap, **{"CF-Connecting-IP": "9.9.9.9"}) as c:   # o dono, em outra rede, continua entrando
+            assert c.dentro
+        with pytest.raises(aiohttp.WSServerHandshakeError) as e:
+            async with Cel(portao, ap, Origin="https://golpe.com", **{"CF-Connecting-IP": "9.9.9.8"}):
+                pass
+        assert e.value.status == 403
+    rodar(t())
+
+
+def test_codigo_de_parear_vence_e_nao_repete(portao, monkeypatch):
+    velho = cp.novo_aparelho()
+    novo = cp.novo_aparelho()
+    assert not cp.aparelho(velho["id"]) and cp.aparelho(novo["id"])
+    monkeypatch.setattr(cp, "PAREAR_VALE", -1)
+    assert not cp.aparelho(novo["id"])
+    r = portao.acao({"acao": "parear"})
+    assert r["link"].startswith("jarvisilha://parear?i=") and "<svg" in r["qr"]
+
+
+def test_tarefa_ao_vivo_foto_e_repeticao(portao):
+    ap = cp.novo_aparelho()
+
+    async def t():
+        async with Cel(portao, ap) as c:
+            cam = (await c.pedir("subir", nome="../../foto da loja.jpg"))["d"]["caminho"]
+            base = f"http://127.0.0.1:{portao.porta}"
+            r = await (await c.s.post(base + cam, data=b"\xff\xd8foto")).json()
+            assert r["ok"] and ".." not in r["arquivo"] and "/" not in r["arquivo"]
+            assert (await c.s.post(base + cam, data=b"de novo")).status == 404     # bilhete vale uma vez
+            um = await c.pedir("nova", texto="faz um site dessa loja", quem="claude_code", anexos=[r["arquivo"]], unico="abc")
+            dois = await c.pedir("nova", texto="faz um site dessa loja", quem="claude_code", anexos=[r["arquivo"]], unico="abc")
+            assert um["ok"] and um["d"]["id"] == dois["d"]["id"] and len(fila.listar()) == 1
+            assert fila.pegar(um["d"]["id"])["origem"] == "celular"
+            await c.ate(lambda e: e.get("e") == "tarefa" and e["d"]["id"] == um["d"]["id"])
+            assert not (await c.pedir("nova", texto="x", anexos=["../nucleo.token"]))["ok"]
+            assert (await c.pedir("tarefa", id=um["d"]["id"]))["d"]["anexos"] == [r["arquivo"]]
+            assert (await c.pedir("parar_tudo"))["ok"]
+    rodar(t())
+
+
+def test_senha_so_com_digital(portao):
+    ap = cp.novo_aparelho()
+    l = cofre.guardar("exemplo.com", "eu", "segredo-123")
+    t_ = fila.criar("entra no site", quem="pc")
+    a = gerente._pedir(t_["id"], "senha", "Usar a senha de exemplo.com?")
+    b = gerente._pedir(t_["id"], "pagar", "Pagar R$ 10?")
+
+    async def t():
+        async with Cel(portao, ap) as c:
+            ini = (await c.pedir("inicio"))["d"]
+            assert {x["tipo"] for x in ini["aprovacoes"]} == {"senha", "pagar"}
+            assert "digital" in (await c.pedir("aprovar", id=a["id"], sim=True))["erro"]
+            assert fila.aprovacao(a["id"])["estado"] == "pendente"
+            assert (await c.pedir("aprovar", id=a["id"], sim=True, digital=True, sempre=True))["ok"]
+            assert fila.aprovacao(a["id"])["resposta"] == "sempre"
+            assert (await c.pedir("aprovar", id=b["id"], sim=True, digital=True, sempre=True))["ok"]
+            assert fila.aprovacao(b["id"])["resposta"] != "sempre"          # pagar nunca vira regra
+            assert not (await c.pedir("cofre", acao="nivel", id=l["id"], nivel="regra"))["ok"]
+            v = await c.pedir("cofre")
+            assert "segredo-123" not in json.dumps(v) and v["d"]["logins"][0]["usuario"] == "eu"
+            for x in ("guardar", "apagar"):
+                assert not (await c.pedir("cofre", acao=x, id=l["id"]))["ok"]
+            assert not (await c.pedir("pc_acao", acao="digitar", valor="x"))["ok"]
+    rodar(t())
+
+
+def test_entrega_e_previa_por_bilhete(portao, pasta, tmp_path):
+    site = tmp_path / "site"
+    (site / "assets").mkdir(parents=True)
+    (site / "index.html").write_text("<h1>oi</h1>")
+    (site / "assets" / "a.css").write_text("a{}")
+    (tmp_path / "segredo.txt").write_text("não")
+    (pasta / "entregas").mkdir()
+    t_ = fila.criar("site", quem="claude_code")
+    (pasta / "entregas" / f"{t_['id']}.zip").write_bytes(b"PK")
+    fila.mudar(t_["id"], estado="pronta", titulo="Site", entrega={"zip": "x", "previa": "x", "previa_dir": str(site), "links": []})
+    ap = cp.novo_aparelho()
+
+    async def t():
+        async with Cel(portao, ap) as c:
+            base = f"http://127.0.0.1:{portao.porta}"
+            z = (await c.pedir("arquivo", tarefa=t_["id"], o="zip"))["d"]
+            assert await (await c.s.get(base + z["caminho"])).read() == b"PK"
+            v = (await c.pedir("arquivo", tarefa=t_["id"], o="previa"))["d"]["caminho"]
+            async with aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True)) as nav:
+                assert "oi" in await (await nav.get(base + v)).text()
+                assert (await nav.get(base + "/assets/a.css")).status == 200       # caminho da raiz, pelo cookie
+                assert (await nav.get(base + v + "..%2fsegredo.txt")).status == 404
+            async with aiohttp.ClientSession() as fora:
+                assert (await fora.get(base + "/assets/a.css")).status == 404
+                assert (await fora.get(base + "/v/errado/")).status == 404
+                for r in ("/estado", "/app/index.html", "/cofre", "/api/estado"):
+                    assert (await fora.get(base + r)).status == 404
+            for b in portao.bilhetes.values():
+                b["ate"] = 0
+            assert (await c.s.get(base + z["caminho"])).status == 404
+    rodar(t())
+
+
+def test_tirar_o_celular_derruba(portao):
+    ap = cp.novo_aparelho()
+
+    async def t():
+        async with Cel(portao, ap) as c:
+            assert (await c.pedir("inicio"))["ok"]
+            assert portao.situacao()["aparelhos"][0]["online"]
+            await asyncio.to_thread(portao.acao, {"acao": "tirar", "id": ap["id"]})
+            assert (await c.ws.receive(timeout=5)).type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.CLOSING)
+        async with Cel(portao, ap) as c:
+            assert not c.dentro
+    rodar(t())
+
+
+# ---------------- voz ----------------
+@pytest.fixture
+def ilha_voz(portao, monkeypatch):
+    """A ilha de verdade no HTTP; só o cérebro é de mentira."""
+    import cerebros
+    visto = {}
+
+    def conversar(estado, ativas, texto="", microfone=None, ao_audio=None, ao_texto=None, ao_falar=None, parar=None, tocar=True, **_):
+        visto["tocar"] = tocar
+        if microfone:
+            microfone.acabou.wait(20)
+            if not microfone.wav:
+                import aovivo
+                raise aovivo.SemFala()
+            visto["bytes"] = len(microfone.wav)
+        ao_texto("eu", "oi")
+        ao_falar("Olá")
+        for _i in range(visto.get("pedacos", 3)):
+            if parar.is_set():
+                visto["parou"] = True
+                break
+            ao_audio(b"\x10\x20" * 2400)
+            time.sleep(0.02)
+        return {"ouvi": texto or "oi", "resposta": "Olá!", "humor": "feliz", "modelo": "x", "tocou": True}
+    monkeypatch.setattr(cerebros, "conversar", conversar)
+    monkeypatch.setattr(servidor, "ilha", lambda *a, **k: None)
+    monkeypatch.setattr(servidor, "_guardar_conversa", lambda r, o: visto.update(origem=o))
+    monkeypatch.setattr(servidor, "_ativas", set)
+    monkeypatch.setattr(servidor, "PENDENTES", [])
+    s = ThreadingHTTPServer(("127.0.0.1", 0), servidor.Tratador)
+    s.daemon_threads = True
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    monkeypatch.setattr(cp, "ILHA", f"http://127.0.0.1:{s.server_address[1]}")
+    yield visto
+    s.shutdown()
+
+
+def test_voz_vai_e_volta(portao, ilha_voz):
+    ap = cp.novo_aparelho()
+
+    async def t():
+        async with Cel(portao, ap) as c:
+            await c.ws.send_json({"t": "voz", "a": "comecar", "s": 7})
+            for _ in range(10):
+                await c.ws.send_bytes(b"\x01\x07" + b"\x80" * 1600)
+            await c.ws.send_bytes(b"\x01\x06" + b"\x80" * 1600)          # sobra de outra fala: ignorada
+            await c.ws.send_json({"t": "voz", "a": "fim"})
+            await c.ate(lambda e: e.get("e") == "fim")
+            sons = [e["bin"] for e in c.eventos if "bin" in e]
+            assert len(sons) == 3 and all(s[:2] == b"\x02\x07" and len(s) == 2402 for s in sons)
+            assert any(e.get("e") == "legenda" and e["texto"] == "oi" for e in c.eventos)
+            assert any(e.get("e") == "resposta" for e in c.eventos)
+            assert ilha_voz["bytes"] == 44 + 10 * 3200 and ilha_voz["origem"] == "celular" and ilha_voz["tocar"] is False
+    rodar(t())
+
+
+def test_interromper_e_falar_de_novo(portao, ilha_voz):
+    ilha_voz["pedacos"] = 400
+    ap = cp.novo_aparelho()
+
+    async def t():
+        async with Cel(portao, ap) as c:
+            await c.ws.send_json({"t": "voz", "a": "comecar", "texto": "conta uma história", "s": 1})
+            await c.ate(lambda e: "bin" in e)
+            ilha_voz["pedacos"] = 2
+            await c.ws.send_json({"t": "voz", "a": "comecar", "texto": "para", "s": 2})
+            await c.ate(lambda e: e.get("e") == "fim" and e.get("s") == 2)
+            assert ilha_voz["parou"]
+    rodar(t())
+
+
+def test_voz_com_a_ilha_fechada_avisa(portao):
+    ap = cp.novo_aparelho()
+
+    async def t():
+        async with Cel(portao, ap) as c:
+            await c.ws.send_json({"t": "voz", "a": "comecar", "texto": "oi", "s": 1})
+            await c.ate(lambda e: e.get("e") == "erro")
+            assert (await c.pedir("nova", texto="oi", quem="pc"))["ok"]
+    rodar(t())
+
+
+# ---------------- túnel ----------------
+CHAVE = bytes(range(32))
+VETOR = ("AAAAAAAAAAAAAAAABdogmgte4dGGHiAdsiS0Kz08H5QAXb4UWVlIH7qFT37107E5bn4a-IAntMjx3oNLsq0b8mcUR7BGjObD5gOr5JnhKv0Gu5em")
+CANAL = "jie0214f772ab415d78514d0c1ac4f21eef898e06f"
+
+
+def test_endereco_cifrado():
+    # o mesmo vetor é conferido no app (Kotlin): celular/app/src/test
+    t = tunel.cifrar(CHAVE, "https://um-dois.trycloudflare.com", 1700000000, bytes(12))
+    assert t == VETOR and tunel.canal(CHAVE) == CANAL
+    assert tunel.decifrar(CHAVE, t)["u"] == "https://um-dois.trycloudflare.com"
+    with pytest.raises(Exception):
+        tunel.decifrar(b"y" * 32, t)
+
+
+def test_tunel_religa_e_publica(pasta, monkeypatch):
+    import sys
+    falso = pasta / "falso.py"
+    falso.write_text("import sys,time\nprint('INF |  https://a-b.trycloudflare.com  |',file=sys.stderr)\n"
+                     "print('INF Registered tunnel connection',file=sys.stderr,flush=True)\ntime.sleep(1)\n")
+    real = tunel.subprocess.Popen
+    monkeypatch.setattr(tunel.subprocess, "Popen", lambda c, **k: real([sys.executable, str(falso)], **k))
+    monkeypatch.setattr(tunel, "achar_exe", lambda: falso)
+    saiu = []
+    monkeypatch.setattr(tunel, "publicar", lambda k, u: saiu.append(u) or True)
+    t = tunel.Tunel(1, lambda: [CHAVE])
+    t.ligar()
+    fim = time.time() + 25
+    while len(saiu) < 2 and time.time() < fim:
+        time.sleep(0.2)
+    t.desligar()
+    assert saiu[:2] == ["https://a-b.trycloudflare.com"] * 2 and t.estado == "desligado"
+
+
+def test_comecar_conversa_nao_espera_o_whatsapp(monkeypatch):
+    import conexoes
+    monkeypatch.setattr(conexoes, "whatsapp_estado", lambda: pytest.fail("custa 2 s com o WhatsApp desligado"))
+    servidor._ativas()

@@ -156,7 +156,7 @@ def _ativas() -> set[str]:
             on.discard("email")
         if not conexoes.agenda_estado().get("conectado"):
             on.discard("agenda")
-        if not conexoes.whatsapp_estado().get("instalado"):
+        if not conexoes._wpp_reg():      # só o registro: perguntar ao WhatsApp desligado custava 2 s por conversa
             on.discard("whatsapp")
         else:
             on.add("whatsapp_conversa") if "whatsapp" in on else None
@@ -216,6 +216,26 @@ _NOMES_IA = {"claude_code": "o Claude Code", "ollama": "o Llama do PC"}
 
 def ao_ferramenta(nome: str, args: dict) -> str:
     """Ferramentas além de consultar/fazer: pedir_ia e as do gerente do Claude."""
+    if nome == "pc":
+        import maos
+        if args.get("acao") == "lixeira":
+            alvo = str(maos._um(args.get("alvo") or ""))     # erro sobe: o cérebro explica
+            _pedir_maos({"acao": "lixeira", "alvo": alvo}, f"Mandar para a Lixeira: {Path(alvo).name}?", alvo)
+            return "Preparei; ele precisa confirmar na tela."
+        if args.get("acao") in ("digitar", "atalho"):
+            import superficies
+            if superficies.Tela().foco().get("terminal"):
+                return "A janela da frente é um terminal; ali eu não digito."
+            superficies.texto_ok(str(args.get("texto") or ""))
+        return maos.fazer({k: v for k, v in args.items() if k != "confirmado"})
+    if nome == "ver":
+        import visao
+        ilha("trabalhando", "Olhando " + ("a câmera" if args.get("onde") == "camera" else "a tela"), icone="olho")
+        return visao.olhar(args.get("pergunta") or "", args.get("onde") or "tela")
+    if nome == "aprender_ia":
+        import ias_web
+        f = ias_web.aprender(args.get("nome") or "", args.get("endereco") or "", args.get("bom_para") or "")
+        return f"Aprendi: {f['nome']} ({f['endereco'] or 'programa do PC'}). Já dá para mandar tarefa para ela."
     if nome in ("mandar_tarefa", "ver_trabalhos", "responder_trabalho", "decidir"):
         return _ferramenta_trabalho(nome, args)
     if nome == "pedir_ia":
@@ -274,6 +294,72 @@ def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc", 
         _voltar_repouso()
     else:
         falar(r["resposta"], humor=r["humor"], origem=origem)
+
+
+def conversar_celular(s) -> None:
+    """Uma vez de conversa pelo celular (celular_voz.Sessao): a voz entra e sai por ela, o PC fica quieto."""
+    if not _ocupado.acquire(timeout=10):
+        return s.evento("erro", "Estou no meio de outra conversa no PC. Tenta de novo em instantes.")
+    try:
+        _ORIGEM[0] = "celular"
+        estado = dados.ler()
+        ativas = _ativas()
+
+        def fase(modo, texto="", **extra):
+            s.evento("fase", texto, modo=modo)
+            ilha(modo, texto, **extra)
+
+        def consultar_(c):
+            fase("trabalhando", "Olhando " + _NOMES_FONTE.get(c.get("fonte"), "isso"), icone="lupa")
+            return consultar(c)
+
+        def ferramenta_(nome, args):
+            s.evento("fase", _FASE_FERRAMENTA.get(nome, "Fazendo"), modo="trabalhando")
+            return ao_ferramenta(nome, args)
+
+        def gravar(ao_bloco):
+            wav = s.gravar(ao_bloco)
+            if wav:
+                fase("pensando", "…")
+            return wav
+        mic = None if s.texto else aovivo.Gravacao(gravar)
+        fase("pensando" if s.texto else "ouvindo", s.texto or "Falando pelo celular…")
+        try:
+            r = cerebros.conversar(estado, ativas, texto=s.texto, microfone=mic, tocar=False, ao_consultar=consultar_,
+                                   ao_agir=lambda a: executar(a), ao_ferramenta=ferramenta_, ao_audio=s.audio, parar=s.parar,
+                                   ao_texto=lambda q, t: s.evento("legenda", t, de=q),
+                                   ao_falar=lambda t: fase("falando", t or "…", humor="feliz"))
+        except aovivo.SemFala:
+            return s.evento("vazio", "Não ouvi nada.")
+        except aovivo._JaFalou:
+            return
+        except Exception as e:  # noqa: BLE001 — sem o ao vivo, tenta o cérebro por pedido
+            print("[celular]", e)
+            r = cerebro.pensar(estado, texto=s.texto, audio_wav=mic.wav if mic else None, ativas=ativas)
+            for a in r.get("acoes") or []:
+                executar(a)
+        if not r["ouvi"] and not r["resposta"]:
+            return s.evento("vazio", "Não ouvi nada.")
+        _guardar_conversa(r, "celular")
+        s.evento("resposta", r["resposta"], ouvi=r["ouvi"])
+        if r["resposta"] and not r.get("tocou") and s.quer_voz and not s.parar.is_set():
+            mp3 = voz.preparar_fala(r["resposta"], estado["ajustes"].get("voz", "pt-BR-AntonioNeural"))
+            if mp3:
+                s.mp3(Path(mp3).read_bytes())
+                os.remove(mp3)
+    except Exception as e:  # noqa: BLE001
+        s.evento("erro", str(e)[:200])
+    finally:
+        _ocupado.release()
+        s.acabar()
+        if PENDENTES:
+            _mostrar_pendente()
+        else:
+            ilha("repouso")
+
+
+_FASE_FERRAMENTA = {"ver": "Olhando a tela", "pc": "Mexendo no PC", "mandar_tarefa": "Passando o trabalho",
+                    "ver_trabalhos": "Vendo os trabalhos", "pedir_ia": "Falando com outra IA"}
 
 
 def _guardar_conversa(r: dict, origem: str) -> None:
@@ -379,8 +465,16 @@ def _mostrar_pendente() -> None:
     p = PENDENTES[0]
     ilha("confirmar", p["titulo"], sub=p["resumo"], pid=p["id"],
          icone=p.get("icone") or ("whatsapp" if p["tipo"] == "whatsapp" else "email"),
-         sim=p.get("sim", "Mandar"), nao=p.get("nao", "Cancelar"))
+         sim=p.get("sim", "Mandar"), nao=p.get("nao", "Cancelar"), sempre=bool(p.get("sempre")))
     publicar("pendentes", {"lista": PENDENTES})
+
+
+def _pedir_maos(acao: dict, titulo: str, resumo: str) -> None:
+    PENDENTES.append({"id": dados.novo_id(), "tipo": "maos", "titulo": titulo, "resumo": resumo[:300], "dados": acao,
+                      "icone": "lixo", "sim": "Sim", "nao": "Não"})
+    publicar("pendentes", {"lista": PENDENTES})
+    if ILHA.get("modo") in ("repouso", "aviso", "trabalhando"):
+        _mostrar_pendente()
 
 
 def preparar_envio(tipo: str, dados_envio: dict) -> None:
@@ -396,7 +490,7 @@ def preparar_envio(tipo: str, dados_envio: dict) -> None:
         _mostrar_pendente()
 
 
-def resolver_pendente(pid: str, mandar: bool) -> dict:
+def resolver_pendente(pid: str, mandar: bool, sempre: bool = False) -> dict:
     import conexoes
     p = next((x for x in PENDENTES if x["id"] == pid), None)
     if not p:
@@ -406,7 +500,7 @@ def resolver_pendente(pid: str, mandar: bool) -> dict:
     if p["tipo"] == "nucleo":
         import nucleo_cliente
         try:
-            r = nucleo_cliente.post(f"/aprovacao/{pid}", {"sim": bool(mandar)})
+            r = nucleo_cliente.post(f"/aprovacao/{pid}", {"sim": bool(mandar), "resposta": "sempre" if sempre else ""})
         except Exception as e:
             r = {"ok": False, "erro": str(e)[:200]}
         ilha("aviso", "Pode seguir" if mandar else "Não deixei", sub=p["titulo"][:90], icone="ok" if mandar else "x",
@@ -416,6 +510,15 @@ def resolver_pendente(pid: str, mandar: bool) -> dict:
         ilha("aviso", "Cancelado", sub="não mandei nada", icone="x", cor="ambar", dur=2.5)
         return {"ok": True}
     d = p["dados"]
+    if p["tipo"] == "maos":
+        import maos
+        try:
+            r = maos.fazer({**d, "confirmado": True})
+            ilha("aviso", "Pronto", sub=r[:90], icone="ok", cor="verde", dur=3)
+            return {"ok": True, "resultado": r}
+        except Exception as e:
+            ilha("aviso", "Não consegui", sub=str(e)[:90], icone="alerta", cor="vermelho", dur=5)
+            return {"ok": False, "erro": str(e)[:200]}
     try:
         if p["tipo"] == "whatsapp":
             res = conexoes.whatsapp_acao("mandar_mensagem", contato=d.get("para", ""), texto=d.get("texto", ""))
@@ -480,11 +583,15 @@ def _evento_nucleo(ev: dict) -> None:
         sim = "Mandar" if ev.get("tipo") == "comecar" else "Sim"
         PENDENTES.append({"id": ev["id"], "tipo": "nucleo", "titulo": ev.get("titulo", "")[:200],
                           "resumo": (ev.get("detalhe") or ev.get("titulo_tarefa") or "")[:300], "dados": {},
-                          "sim": sim, "nao": "Não", "icone": "foguete"})
+                          "sim": sim, "nao": "Não", "icone": "cadeado" if ev.get("tipo") in ("senha", "pagar") else "foguete",
+                          "sempre": ev.get("tipo") == "senha", "qual": ev.get("tipo")})
         publicar("pendentes", {"lista": PENDENTES})
         if ILHA.get("modo") in ("repouso", "espiar", "aviso", "trabalhando"):
             _mostrar_pendente()
-        _perguntar_por_voz("aprovacao", ev["id"], ev.get("titulo", "").rstrip("?") + ". Posso?")
+        if ev.get("tipo") in ("senha", "pagar"):     # senha e dinheiro: só apertando, nunca por voz
+            threading.Thread(target=_falar_aviso, args=(ev.get("titulo", "") + " Confirme na tela ou no celular.",), daemon=True).start()
+        else:
+            _perguntar_por_voz("aprovacao", ev["id"], ev.get("titulo", "").rstrip("?") + ". Posso?")
         if CEL:
             try:
                 CEL.log("jarvis", ev.get("titulo", "") + " Responda sim ou não.")
@@ -513,7 +620,7 @@ def _evento_nucleo(ev: dict) -> None:
                 falar_txt=ev.get("texto", "") if ev.get("tipo") == "falhou" else "", celular_txt=ev.get("texto", ""))
     elif tipo == "lembrar":
         _avisar("Lembrete", ev.get("texto", ""), icone="alerta", cor="ambar", falar_txt="Lembrete: " + ev.get("texto", ""))
-        if ev.get("aprovacao"):
+        if ev.get("aprovacao") and not any(p["id"] == ev["aprovacao"] and p.get("qual") in ("senha", "pagar") for p in PENDENTES):
             _perguntar_por_voz("aprovacao", ev["aprovacao"], "Ainda preciso do seu sim: " + ev.get("texto", "").rstrip("?") + ". Posso?")
 
 
@@ -637,7 +744,10 @@ def _ferramenta_trabalho(nome: str, args: dict) -> str:
         ideia = (args.get("ideia") or "").strip()
         if not ideia:
             return "Faltou a ideia."
-        r = nucleo_cliente.post("/portao", {"texto": ideia, "origem": _ORIGEM[0], "pasta": args.get("pasta") or ""})
+        quem = args.get("quem") or "claude_code"
+        r = nucleo_cliente.post("/portao", {"texto": ideia, "origem": _ORIGEM[0], "pasta": args.get("pasta") or "", "quem": quem})
+        if quem != "claude_code":
+            return f"Comecei: {'eu mesmo faço no PC' if quem == 'pc' else 'vou pedir para a ' + quem}. (trabalho {r.get('tarefa', {}).get('id', '?')})"
         return ("Mandei para a fila. Vou escrever o prompt profissional e, se faltar algo importante, pergunto; "
                 f"depois peço o sim para abrir o Claude Code. (trabalho {r.get('tarefa', {}).get('id', '?')})")
     est = nucleo_cliente.get("/estado")
@@ -663,6 +773,9 @@ def _ferramenta_trabalho(nome: str, args: dict) -> str:
         alvo = args.get("id") or next((a["id"] for a in aprov if a["tipo"] != "pergunta"), "")
         if not alvo:
             return "Não tem nada esperando o seu sim."
+        a_ = next((a for a in aprov if a["id"] == alvo), {})
+        if a_.get("tipo") in ("senha", "pagar"):
+            return "Senha e pagamento ele precisa confirmar apertando, na tela ou no celular."
         p = next((x for x in PENDENTES if x["id"] == alvo), None)
         if p:
             PENDENTES.remove(p)
@@ -1088,8 +1201,13 @@ class Tratador(BaseHTTPRequestHandler):
 
     # ---- GET ----
     def do_GET(self):
+        if self._de_fora():
+            return self._json({"erro": "de fora"}, 403)
         u = urlparse(self.path)
         p = u.path
+        if p == "/api/cel_voz/sair":
+            import celular_voz
+            return celular_voz.sair(self, parse_qs(u.query))
         if p == "/api/eventos":
             return self._sse()
         if p.startswith("/api/nucleo/"):
@@ -1188,8 +1306,25 @@ class Tratador(BaseHTTPRequestHandler):
                     _clientes.remove(q)
 
     # ---- POST ----
+    def _de_fora(self) -> bool:
+        """Pedido feito por um site aberto no navegador (ou por outro nome apontando para cá). A ilha tem mãos: recusa."""
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+        origem = self.headers.get("Origin")
+        return host not in ("127.0.0.1", "localhost") or (
+            bool(origem) and urlparse(origem).hostname not in ("127.0.0.1", "localhost"))
+
     def do_POST(self):
+        if self._de_fora():
+            return self._json({"ok": False, "erro": "de fora"}, 403)
         p = urlparse(self.path).path
+        if p.startswith("/api/cel_voz/"):
+            import celular_voz
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 2_000_000:
+                self.close_connection = True
+                return self._json({"ok": False}, 413)
+            return self._json(celular_voz.post(p.rsplit("/", 1)[1], parse_qs(urlparse(self.path).query),
+                                               self.rfile.read(n), conversar_celular))
         c = self._corpo()
         acao = c.get("acao", "")
         try:
@@ -1221,7 +1356,7 @@ class Tratador(BaseHTTPRequestHandler):
                 threading.Thread(target=conversar_texto, args=(t,), daemon=True).start()
             return {"ok": True}
         if p == "/api/pendente":
-            return resolver_pendente(c.get("id", ""), bool(c.get("mandar")))
+            return resolver_pendente(c.get("id", ""), bool(c.get("mandar")), bool(c.get("sempre")))
         if p == "/api/config":
             secao, val = c.get("secao", ""), c.get("valores") or {}
             if secao == "chaves":

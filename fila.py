@@ -16,7 +16,7 @@ from pathlib import Path
 PASTA = Path(__file__).resolve().parent / "dados"
 ABERTOS = ("nova", "perguntando", "aguardando_sim", "na_fila", "rodando", "esperando_resposta")
 FINAIS = ("pronta", "falhou", "cancelada")
-_JSON = ("perguntas", "respostas", "entrega", "habilidades", "todos", "suposicoes")
+_JSON = ("perguntas", "respostas", "entrega", "habilidades", "todos", "suposicoes", "anexos")
 _trava = threading.RLock()
 _con: sqlite3.Connection | None = None
 _con_arq: Path | None = None
@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS tarefas (
   estado TEXT, prompt TEXT, perguntas TEXT, respostas TEXT, habilidades TEXT, sessao TEXT, iniciada INTEGER DEFAULT 0,
   progresso INTEGER DEFAULT 0, passo TEXT, todos TEXT, resultado TEXT, pergunta_claude TEXT, entrega TEXT,
   custo REAL DEFAULT 0, erro TEXT, tentativas INTEGER DEFAULT 0, pid INTEGER DEFAULT 0, proximo TEXT,
-  suposicoes TEXT, por TEXT, lembrado REAL DEFAULT 0
+  suposicoes TEXT, por TEXT, lembrado REAL DEFAULT 0, quem TEXT DEFAULT 'claude_code', anexos TEXT
 );
 CREATE TABLE IF NOT EXISTS aprovacoes (
   id TEXT PRIMARY KEY, tarefa TEXT, tipo TEXT, titulo TEXT, detalhe TEXT, estado TEXT, resposta TEXT,
@@ -48,6 +48,11 @@ def _db() -> sqlite3.Connection:
         _con.row_factory = sqlite3.Row
         _con.execute("PRAGMA journal_mode=WAL")
         _con.executescript(_ESQUEMA)
+        tem = {r[1] for r in _con.execute("PRAGMA table_info(tarefas)")}
+        for col, tipo in (("quem", "TEXT DEFAULT 'claude_code'"), ("anexos", "TEXT")):   # bancos das fases 2 e 3
+            if col not in tem:
+                _con.execute(f"ALTER TABLE tarefas ADD COLUMN {col} {tipo}")
+        _con.commit()
         _con_arq = arquivo()
     return _con
 
@@ -78,13 +83,14 @@ def _valor(k: str, v):
 
 
 # ---------------- tarefas ----------------
-def criar(ideia: str, origem: str = "pc", pasta: str = "") -> dict:
+def criar(ideia: str, origem: str = "pc", pasta: str = "", quem: str = "claude_code",
+          anexos: list[str] | None = None) -> dict:
     agora = time.time()
     tid = uuid.uuid4().hex[:8]
     with _trava:
         _db().execute("INSERT INTO tarefas (id, criada, atualizada, origem, ideia, titulo, pasta, estado, perguntas, "
-                      "respostas, habilidades, todos, entrega) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                      (tid, agora, agora, origem, ideia, ideia[:60], pasta, "nova", "[]", "[]", "[]", "[]", "{}"))
+                      "respostas, habilidades, todos, entrega, quem, anexos) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                      (tid, agora, agora, origem, ideia, ideia[:60], pasta, "nova", "[]", "[]", "[]", "[]", "{}", quem, _valor("anexos", anexos or [])))
         _db().commit()
     return pegar(tid)
 
@@ -115,9 +121,11 @@ def listar(estados: tuple[str, ...] | None = None, limite: int = 50) -> list[dic
     return [_dict(r) for r in rs]
 
 
-def proxima_na_fila() -> dict | None:
+def proxima_na_fila(maos: bool | None = None) -> dict | None:
+    """maos=True: só as que o próprio Jarvis faz (PC e outras IAs); False: só as do Claude Code; None: qualquer uma."""
+    filtro = {None: "", True: " AND quem!='claude_code'", False: " AND quem='claude_code'"}[maos]
     with _trava:
-        return _dict(_db().execute("SELECT * FROM tarefas WHERE estado='na_fila' ORDER BY criada LIMIT 1").fetchone())
+        return _dict(_db().execute(f"SELECT * FROM tarefas WHERE estado='na_fila'{filtro} ORDER BY criada LIMIT 1").fetchone())
 
 
 def rodando() -> list[dict]:

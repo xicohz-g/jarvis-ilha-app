@@ -12,4 +12,13 @@ httpx
 anthropic
 faster-whisper
 mss
+aiohttp
+cryptography
+keyring
+playwright
+pywinauto
+pycaw
+comtypes
+pillow
+pypdf
 pytest

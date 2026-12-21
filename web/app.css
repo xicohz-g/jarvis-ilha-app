@@ -173,7 +173,7 @@ body.max .janela { border-radius: 0; }
 .linha:last-child { border-bottom: 0; }
 .linha .acoes-l { margin-left: auto; display: flex; gap: 2px; opacity: 0; transition: opacity .2s; }
 .linha:hover .acoes-l { opacity: 1; }
-.linha .t { min-width: 0; }
+.linha .t { min-width: 0; flex: 1; }
 .linha .t div:first-child { overflow: hidden; text-overflow: ellipsis; }
 .circ { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--linha-2); background: transparent; flex: none; display: grid; place-items: center; padding: 0; transition: border-color .2s, background .25s; }
 .circ:hover { border-color: var(--acento); }
@@ -541,3 +541,5 @@ body.config .dica { display: none; }
 .tr-rodape { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-top: 10px; font-size: 12.5px; color: var(--texto-2); }
 .tr-rodape .ic { width: 15px; height: 15px; vertical-align: -3px; }
 .tr-chk { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.cf-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; align-items: center; margin-bottom: 8px; }
+.cf-login .t { min-width: 0; }

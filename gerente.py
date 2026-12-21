@@ -104,7 +104,7 @@ def pasta_projetos() -> Path:
 # ---------------- tarefas ----------------
 _RESUMO = ("id", "titulo", "ideia", "estado", "origem", "progresso", "passo", "todos", "perguntas", "pergunta_claude",
            "entrega", "erro", "custo", "criada", "atualizada", "pasta", "sessao", "prompt", "suposicoes",
-           "habilidades", "por", "resultado")
+           "habilidades", "por", "resultado", "quem", "anexos")
 
 
 def resumo(t: dict | None) -> dict:
@@ -117,12 +117,22 @@ def _mudar(tid: str, **campos) -> dict | None:
     return t
 
 
-def receber(ideia: str, origem: str = "pc", pasta: str = "", esperar: bool = False) -> dict:
-    """Portão: toda ideia (PC, celular, app) entra aqui e vira uma tarefa na fila."""
+def receber(ideia: str, origem: str = "pc", pasta: str = "", esperar: bool = False, quem: str = "claude_code",
+            anexos: list[str] | None = None) -> dict:
+    """Portão: toda ideia (PC, celular, app) entra aqui e vira uma tarefa na fila.
+
+    quem: claude_code · pc (mãos no PC) · o nome de uma IA com ficha · auto (o Jarvis escolhe)."""
     ideia = (ideia or "").strip()
     if not ideia:
         raise ValueError("faltou a ideia")
-    t = fila.criar(ideia, origem, pasta)
+    quem = (quem or "claude_code").strip()
+    if quem not in ("claude_code", "pc", "auto"):
+        import ias_web
+        f = ias_web.achar(quem)
+        if not f:
+            raise ValueError(f"não conheço a IA {quem}; me diga o site dela para eu aprender")
+        quem = f["id"]
+    t = fila.criar(ideia, origem, pasta, quem, anexos)
     registro.anotar("tarefa_nova", ideia, tarefa=t["id"], origem=origem)
     emitir("tarefa", resumo(t))
     th = threading.Thread(target=preparar, args=(t["id"],), daemon=True)
@@ -143,6 +153,12 @@ def preparar(tid: str) -> None:
 def _preparar(tid: str) -> None:
     t = fila.pegar(tid)
     if not t:
+        return
+    if t["quem"] == "auto":
+        _mudar(tid, passo="Escolhendo quem faz")
+        t = _mudar(tid, quem=executores.escolher(t["ideia"]))
+    if t["quem"] != "claude_code":
+        _mudar(tid, titulo=executores.titulo(t["ideia"]), estado="na_fila", passo="Na fila")
         return
     _mudar(tid, passo="Escrevendo o prompt")
     try:
@@ -179,6 +195,41 @@ def _pronto_para_mandar(tid: str) -> None:
     _mudar(tid, estado="na_fila", passo="Na fila")
 
 
+def esperar_sim(tid: str, tipo: str, titulo: str, detalhe: str = "", segundos: float = 1800) -> tuple[bool, str]:
+    """Pede o sim e espera aqui (mãos no PC). Sem resposta a tempo = não."""
+    a = _pedir(tid, tipo, titulo, detalhe)
+    antes = (fila.pegar(tid) or {}).get("passo", "")
+    _mudar(tid, passo="Esperando você: " + titulo[:90])
+    ev = _esperas.get(a["id"])
+    if ev:
+        ev.wait(timeout=segundos)
+    a = fila.aprovacao(a["id"])
+    if a["estado"] == "pendente":
+        fila.expirar(a["id"])
+        _esperas.pop(a["id"], None)
+        emitir("aprovacao_resolvida", fila.aprovacao(a["id"]))
+    t = fila.pegar(tid)
+    if t and t["estado"] == "rodando":
+        _mudar(tid, passo=antes or "Trabalhando")
+    return a["estado"] == "sim", a.get("resposta") or ""
+
+
+def esperar_resposta(tid: str, pergunta: str, segundos: float = 1800) -> str:
+    """Pergunta algo ao dono no meio do trabalho e espera a resposta ('' se não vier)."""
+    t = _mudar(tid, estado="esperando_resposta", pergunta_claude=pergunta, passo="Esperando você")
+    ev = _esperas["r:" + tid] = threading.Event()
+    registro.anotar("pergunta", pergunta, tarefa=tid, de="jarvis")
+    emitir("pergunta", {"tarefa": tid, "titulo": t["titulo"], "perguntas": [pergunta], "de": "jarvis"})
+    ev.wait(timeout=segundos)
+    _esperas.pop("r:" + tid, None)
+    t = fila.pegar(tid)
+    if not t or t["estado"] in fila.FINAIS:
+        return ""
+    r = t["proximo"] or ""
+    _mudar(tid, estado="rodando", pergunta_claude="", proximo=None, passo="Continuando")
+    return r
+
+
 def _pedir(tid: str, tipo: str, titulo: str, detalhe: str = "") -> dict:
     a = fila.pedir_aprovacao(tid, tipo, titulo, detalhe)
     _esperas[a["id"]] = threading.Event()
@@ -198,6 +249,14 @@ def responder(tid: str, texto: str) -> dict:
         _mudar(tid, respostas=resp, perguntas=[], estado="nova", passo="Reescrevendo o prompt com a sua resposta")
         registro.anotar("resposta", texto, tarefa=tid)
         threading.Thread(target=preparar, args=(tid,), daemon=True).start()
+        return {"ok": True}
+    if t["estado"] == "esperando_resposta" and t["quem"] != "claude_code":
+        ev = _esperas.get("r:" + tid)
+        if not ev:
+            return {"ok": False, "erro": "Esse trabalho já parou de esperar. Toque em tentar de novo."}
+        fila.mudar(tid, proximo=texto)
+        registro.anotar("resposta", texto, tarefa=tid)
+        ev.set()
         return {"ok": True}
     if t["estado"] == "esperando_resposta":
         _mudar(tid, estado="na_fila", pergunta_claude="", passo="Voltando ao trabalho com a sua resposta",
@@ -287,6 +346,9 @@ def cancelar(tid: str) -> dict:
         proc = _procs.get(tid)
     if proc:
         _matar(proc.pid)
+    ev = _esperas.get("r:" + tid)
+    if ev:
+        ev.set()
     for a in fila.aprovacoes_pendentes(tid):
         fila.expirar(a["id"])
         ev = _esperas.pop(a["id"], None)
@@ -297,11 +359,23 @@ def cancelar(tid: str) -> dict:
     return {"ok": True}
 
 
+def parar_tudo() -> dict:
+    """Botão de emergência (PC e celular): para tudo que está rodando ou na fila."""
+    n = 0
+    for t in fila.listar(("rodando", "na_fila", "esperando_resposta"), limite=200):
+        cancelar(t["id"])
+        n += 1
+    registro.anotar("parou_tudo", f"{n} trabalhos")
+    return {"ok": True, "parados": n}
+
+
 def retomar(tid: str) -> dict:
     t = fila.pegar(tid)
     if not t or t["estado"] not in ("falhou", "cancelada", "pronta"):
         return {"ok": False, "erro": "só dá para retomar tarefa parada"}
-    if not t["prompt"]:
+    if t["quem"] != "claude_code":
+        _mudar(tid, estado="na_fila", erro="", passo="Na fila de novo", progresso=0)
+    elif not t["prompt"]:
         _mudar(tid, estado="nova")
         threading.Thread(target=preparar, args=(tid,), daemon=True).start()
     else:
@@ -346,11 +420,14 @@ def _iniciar(t: dict) -> None:
         return
     pasta = Path(t["pasta"] or pasta_projetos() / tid)
     pasta.mkdir(parents=True, exist_ok=True)
+    aviso_anexos = executores.copiar_anexos(t, pasta)
     nova = not t["iniciada"]
     sessao = t["sessao"] or str(uuid.uuid4())
     texto = t["proximo"] or (t["prompt"] if nova else
                              "Você foi interrompido (o PC ou o Jarvis reiniciou). Continue de onde parou. Se já tinha "
                              "terminado, faça só a resposta final no formato combinado.")
+    if nova:
+        texto += aviso_anexos
     token = uuid.uuid4().hex
     cmd = claude_sessao.comando(exe, sessao, nova, str(_mcp_config(tid, token)), config()["modelo"])
     if exe.endswith(".py"):   # um "claude" escrito em Python (os testes usam um falso)
@@ -502,9 +579,10 @@ def _vivo_e_claude(pid: int) -> bool:
 def passo_trabalhador() -> None:
     with _trava:   # escolher e começar juntos: duas voltas nunca pegam a mesma tarefa
         if config()["max_paralelo"] - len(_procs) > 0:
-            t = fila.proxima_na_fila()
+            t = fila.proxima_na_fila(maos=False)
             if t:
                 _iniciar(t)
+    executores.passo()
 
 
 def _laco_trabalhador() -> None:
@@ -542,7 +620,7 @@ def batimento() -> list[str]:
     cfg, agora, feito = config(), time.time(), []
     for t in fila.rodando():
         with _trava:
-            ativo = t["id"] in _procs
+            ativo = t["id"] in _procs or t["id"] in executores.ativas
         if not ativo:
             _mudar(t["id"], estado="na_fila", passo="Retomando (a sessão tinha parado)")
             feito.append(f"retomar {t['titulo']}")
@@ -591,15 +669,23 @@ def _laco_batimento() -> None:
             return
 
 
+import executores  # noqa: E402 — usa as funções acima
+
+
 def ligar() -> None:
     """Começo do núcleo: recupera o que estava rodando e liga o trabalhador e o batimento."""
     _parar.clear()
     for t in fila.recuperar_apos_reinicio():
         if _vivo_e_claude(t.get("pid") or 0):
             _matar(t["pid"])
+        if t["quem"] != "claude_code":     # refazer do zero podia repetir algo que já foi mandado
+            _mudar(t["id"], estado="falhou", passo="Parou", erro="O PC reiniciou no meio. Confira até onde foi antes de tentar de novo.")
         registro.anotar("recuperada", t["titulo"], tarefa=t["id"])
+    for t in fila.listar(("esperando_resposta",), limite=200):
+        if t["quem"] != "claude_code":
+            _mudar(t["id"], estado="falhou", passo="Parou", erro="O PC reiniciou enquanto eu esperava você.")
     for a in fila.aprovacoes_pendentes():
-        if a["tipo"] in ("permissao", "pergunta"):   # a sessão que perguntou morreu junto
+        if a["tipo"] in ("permissao", "pergunta", "senha", "pagar", "acao"):   # a sessão que perguntou morreu junto
             fila.expirar(a["id"])
         else:
             _esperas[a["id"]] = threading.Event()

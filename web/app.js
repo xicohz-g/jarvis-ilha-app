@@ -11,7 +11,8 @@
   const PAGINAS = [
     { id: "inicio", nome: "Início", icone: "casa" },
     { id: "conversa", nome: "Conversa", icone: "chat", desc: "Escreva ou fale. Eu respondo aqui, na ilha e no celular.", fala: "qual a previsão pra amanhã?" },
-    { id: "trabalhos", nome: "Trabalhos", icone: "foguete", desc: "O que eu mando o Claude Code fazer: andamento, perguntas, aprovações e entregas.", fala: "faz um site pra uma pizzaria, escuro e com WhatsApp" },
+    { id: "trabalhos", nome: "Trabalhos", icone: "foguete", desc: "Tudo que está sendo feito por mim ou por outra IA: andamento, perguntas, aprovações e entregas.", fala: "faz um site pra uma pizzaria, escuro e com WhatsApp" },
+    { id: "cofre", nome: "Cofre", icone: "cadeado", desc: "Suas senhas ficam no Windows. Eu preencho no site, mas nunca vejo nem repito.", fala: "entra no meu Instagram e vê se tem mensagem" },
     { id: "memoria", nome: "Memória", icone: "rede", desc: "O que eu sei sobre você, ligado como um mapa.", fala: "lembra que meu treino é às 18h" },
     { id: "tarefas", nome: "Tarefas", icone: "lista", desc: "Toque no círculo para concluir.", fala: "cria a tarefa comprar óculos de natação" },
     { id: "lembretes", nome: "Lembretes", icone: "sino", desc: "Eu aviso na ilha e falo na hora certa.", fala: "me lembra de beber água em 20 minutos" },
@@ -199,16 +200,16 @@
   // envios esperando confirmação (WhatsApp / e-mail)
   function pendentesHtml() {
     const ps = (S.d._.pendentes || []);
-    const cor = (p) => p.tipo === "whatsapp" ? ["#4BE38B", "#13A04A"] : p.tipo === "nucleo" ? ["#B9A6FF", "#6E55E0"] : ["#66D4FF", "#1A8FE0"];
-    return ps.map((p) => `<div class="pendente" data-pid="${p.id}"><span class="tile" style="--c1:${cor(p)[0]};--c2:${cor(p)[1]}">${ic(p.tipo === "whatsapp" ? "chat" : p.tipo === "nucleo" ? "foguete" : "email")}</span>
+    const cor = (p) => p.tipo === "whatsapp" ? ["#4BE38B", "#13A04A"] : ["senha", "pagar"].includes(p.qual) ? ["#FFD27A", "#E08A1A"] : p.tipo === "nucleo" ? ["#B9A6FF", "#6E55E0"] : p.tipo === "maos" ? ["#FF9A9D", "#D83A40"] : ["#66D4FF", "#1A8FE0"];
+    return ps.map((p) => `<div class="pendente" data-pid="${p.id}"><span class="tile" style="--c1:${cor(p)[0]};--c2:${cor(p)[1]}">${ic(p.icone || (p.tipo === "whatsapp" ? "chat" : p.tipo === "nucleo" ? "foguete" : "email"))}</span>
       <div class="t"><b>${h(p.titulo)}</b><div class="sub">${h(p.resumo)}</div></div>
-      <button class="botao sec" data-pend="0">${h(p.nao || "Cancelar")}</button><button class="botao verde" data-pend="1">${h(p.sim || "Mandar")}</button></div>`).join("");
+      <button class="botao sec" data-pend="0">${h(p.nao || "Cancelar")}</button>${p.sempre ? `<button class="botao sec" data-pend="1" data-sempre title="Nunca mais perguntar para este login">Sempre</button>` : ""}<button class="botao verde" data-pend="1">${h(p.sim || "Mandar")}</button></div>`).join("");
   }
   function ligarPendentes(el) {
     el.addEventListener("click", async (e) => {
       const b = e.target.closest("[data-pend]"); if (!b) return;
       const p = b.closest("[data-pid]"); b.disabled = true;
-      await J.api.post("/api/pendente", { id: p.dataset.pid, mandar: b.dataset.pend === "1" });
+      await J.api.post("/api/pendente", { id: p.dataset.pid, mandar: b.dataset.pend === "1", sempre: "sempre" in b.dataset });
     });
   }
   function atualizarPendentes() { $$("[data-pendentes]").forEach((x) => x.innerHTML = pendentesHtml()); }
@@ -397,14 +398,19 @@
 
   // ---------- Trabalhos (gerente do Claude) ----------
   const ESTADO_TR = { nova: ["Começando", "#A3A5AD"], perguntando: ["Esperando sua resposta", "#FFC44D"], aguardando_sim: ["Esperando seu sim", "#FFC44D"],
-    na_fila: ["Na fila", "#A3A5AD"], rodando: ["Trabalhando", "#5CE1FF"], esperando_resposta: ["O Claude perguntou", "#FFC44D"],
+    na_fila: ["Na fila", "#A3A5AD"], rodando: ["Trabalhando", "#5CE1FF"], esperando_resposta: ["Tem uma pergunta para você", "#FFC44D"],
     pronta: ["Pronto", "#4BE38B"], falhou: ["Parou com erro", "#FF5D62"], cancelada: ["Cancelado", "#6E7078"] };
   PG.trabalhos = {
-    sel: null, est: null, det: null, verPrompt: false,
-    acoes: () => `<button class="botao sec" id="tr-bat" title="Olhar a fila agora">${ic("raio")} Batimento</button>`,
+    sel: null, est: null, det: null, verPrompt: false, ias: null, quem: "auto",
+    nomeQuem(q) { return !q || q === "claude_code" ? "Claude Code" : q === "pc" ? "Eu mesmo, no PC" : q === "auto" ? "Eu escolho quem faz" : ((this.ias || []).find((i) => i.id === q) || {}).nome || q; },
+    opcoesQuem() {
+      const ids = ["auto", "claude_code", "pc", ...(this.ias || []).filter((i) => i.tipo !== "cli").map((i) => i.id)];
+      return ids.map((i) => `<option value="${h(i)}" ${i === this.quem ? "selected" : ""}>${h(this.nomeQuem(i))}</option>`).join("");
+    },
+    acoes: () => `<button class="botao perigo" id="tr-parar" title="Para tudo que está rodando ou na fila">${ic("x")} Parar tudo</button> <button class="botao sec" id="tr-bat" title="Olhar a fila agora"><button class="botao sec" id="tr-bat" title="Olhar a fila agora">${ic("raio")} Olhar a fila</button>`,
     html() {
       return `<div class="cartao" style="padding:10px 18px"><form id="tr-nova" class="linha-campo" style="padding:4px 0">
-        <input class="campo" placeholder="Uma ideia para o Claude Code fazer… (Enter)" maxlength="3000"><button class="botao">${ic("foguete")} Mandar</button></form></div>
+        <input class="campo" placeholder="O que é para fazer? (Enter)" maxlength="3000"><select class="campo" id="tr-quem" aria-label="Quem faz" style="width:auto;flex:none">${this.opcoesQuem()}</select><button class="botao">${ic("foguete")} Mandar</button></form></div>
         <div data-pendentes style="margin-top:8px">${pendentesHtml()}</div>
         <div class="tr-grade"><div class="cartao tr-lista" id="tr-lista"><div class="vazio">Carregando…</div></div><div class="cartao tr-det" id="tr-det"></div></div>
         <div class="tr-rodape" id="tr-rodape"></div>`;
@@ -419,18 +425,18 @@
       const [rot, cor] = ESTADO_TR[t.estado] || [t.estado, "#A3A5AD"];
       const pct = t.estado === "rodando" ? `<div class="tr-barra"><i style="width:${t.progresso || 0}%"></i></div>` : "";
       return `<button class="tr-item ${this.sel === t.id ? "on" : ""}" data-tr="${t.id}"><span class="tr-ponto" style="--c:${cor}"></span>
-        <span class="t"><b>${h(t.titulo || t.ideia)}</b><small>${h(rot)}${t.estado === "rodando" ? " · " + (t.progresso || 0) + "% · " + h(t.passo || "") : ""}${t.origem === "celular" ? " · do celular" : ""}</small>${pct}</span></button>`;
+        <span class="t"><b>${h(t.titulo || t.ideia)}</b><small>${h(rot)}${t.estado === "rodando" ? " · " + (t.progresso || 0) + "% · " + h(t.passo || "") : ""}${t.quem && t.quem !== "claude_code" ? " · " + h(this.nomeQuem(t.quem)) : ""}${t.origem === "celular" ? " · do celular" : ""}</small>${pct}</span></button>`;
     },
     detalhe(t) {
       if (!t) return `<div class="vazio">Escolha um trabalho na lista. Os trabalhos novos chegam por voz, por aqui ou pelo celular.</div>`;
       const [rot, cor] = ESTADO_TR[t.estado] || [t.estado, "#A3A5AD"];
       const e = t.entrega || {};
-      let html = `<div class="tr-cab"><span class="tr-ponto" style="--c:${cor}"></span><div><h3>${h(t.titulo || "")}</h3><small>${h(rot)} · ${quandoTxt(t.criada)}${t.custo ? ` · US$ ${t.custo.toFixed(2)}` : ""}</small></div></div>`;
+      let html = `<div class="tr-cab"><span class="tr-ponto" style="--c:${cor}"></span><div><h3>${h(t.titulo || "")}</h3><small>${h(rot)} · ${h(this.nomeQuem(t.quem))} · ${quandoTxt(t.criada)}${t.custo ? ` · US$ ${t.custo.toFixed(2)}` : ""}</small></div></div>`;
       html += `<p class="tr-ideia">“${h(t.ideia || "")}”</p>`;
       if (t.estado === "rodando") html += `<div class="tr-barra grande"><i style="width:${t.progresso || 0}%"></i></div><p class="mini-t">${h(t.passo || "")}</p>`;
       if ((t.todos || []).length) html += `<ul class="tr-todos">${t.todos.map((x) => `<li class="${x.estado}">${h(x.texto)}</li>`).join("")}</ul>`;
       const perg = t.estado === "perguntando" ? (t.perguntas || []).join(" ") : t.estado === "esperando_resposta" ? t.pergunta_claude : "";
-      if (perg) html += `<form class="tr-resp" data-resp="${t.id}"><b>${t.estado === "perguntando" ? "Antes de mandar:" : "O Claude perguntou:"}</b> ${h(perg)}
+      if (perg) html += `<form class="tr-resp" data-resp="${t.id}"><b>${t.estado === "perguntando" ? "Antes de mandar:" : t.quem && t.quem !== "claude_code" ? "Preciso saber:" : "O Claude perguntou:"}</b> ${h(perg)}
         <div class="linha-campo" style="margin-top:8px"><input class="campo" placeholder="Sua resposta…"><button class="botao">${ic("enviar")} Responder</button></div></form>`;
       if (t.erro) html += `<div class="aviso-chave">${ic("alerta")} ${h(t.erro)}</div>`;
       if (t.estado === "pronta") {
@@ -468,14 +474,17 @@
       this.t = setInterval(() => this.carregar(), 4000);
       $("#tr-nova").onsubmit = async (e) => {
         e.preventDefault(); const i = $("input", e.target); const v = i.value.trim(); if (!v) return;
-        i.value = ""; const r = await J.api.post("/api/nucleo/portao", { texto: v, origem: "pc" });
+        i.value = ""; const r = await J.api.post("/api/nucleo/portao", { texto: v, origem: "pc", quem: this.quem });
         if (r.tarefa) { this.sel = r.tarefa.id; this.carregar(); }
       };
+      const q = $("#tr-quem"); q.onchange = () => { this.quem = q.value; };
+      if (!this.ias) J.api.get("/api/nucleo/ias").then((r) => { this.ias = r.ias || []; const s = $("#tr-quem"); if (s) s.innerHTML = this.opcoesQuem(); this.preencher(); }).catch(() => {});
+      $("#tr-parar").onclick = async () => { if (await confirmar("Parar tudo agora?", "Tudo que está rodando ou na fila é cancelado. Dá para tentar de novo depois.", "Parar tudo")) { await J.api.post("/api/nucleo/parar", {}); this.carregar(); } };
       $("#tr-bat").onclick = () => J.api.post("/api/nucleo/batimento", {}).then(() => this.carregar());
       el.addEventListener("click", async (e) => {
         const it = e.target.closest("[data-tr]"); if (it) { this.sel = it.dataset.tr; this.verPrompt = false; this.det = null; this.preencher(); return this.carregar(); }
         const ab = e.target.closest("[data-abrir]"); if (ab) return J.api.post("/api/nucleo/abrir", { alvo: ab.dataset.abrir });
-        const c = e.target.closest("[data-cancelar]"); if (c && await confirmar("Cancelar este trabalho?", "Se o Claude estiver trabalhando, eu paro ele agora.", "Cancelar")) { await J.api.post(`/api/nucleo/tarefa/${c.dataset.cancelar}/cancelar`, {}); return this.carregar(); }
+        const c = e.target.closest("[data-cancelar]"); if (c && await confirmar("Cancelar este trabalho?", "Se já estiver em andamento, eu paro agora.", "Cancelar")) { await J.api.post(`/api/nucleo/tarefa/${c.dataset.cancelar}/cancelar`, {}); return this.carregar(); }
         const rt = e.target.closest("[data-retomar]"); if (rt) { await J.api.post(`/api/nucleo/tarefa/${rt.dataset.retomar}/retomar`, {}); return this.carregar(); }
         if (e.target.closest("[data-prompt]")) { this.verPrompt = !this.verPrompt; this.preencher(); }
       });
@@ -490,6 +499,69 @@
       });
     },
     sair() { clearInterval(this.t); },
+    atualizar(parte) { if (parte === "nucleo") this.carregar(); },
+  };
+
+  // ---------- Cofre ----------
+  const NIVEIS = { perguntar: ["Perguntar sempre", "Peço o seu sim a cada trabalho."], uma_vez: ["Permitir uma vez", "O próximo trabalho entra direto; depois volto a perguntar."], regra: ["Regra", "Entro sem perguntar."] };
+  PG.cofre = {
+    d: null, ias: [], aba: "logins", msg: "",
+    acoes: () => `<button class="botao sec" id="cf-revogar" title="Todos os logins voltam a perguntar">${ic("cadeado")} Voltar tudo a perguntar</button>`,
+    html() {
+      return `<div class="chips" style="margin-bottom:10px">${[["logins", "Logins"], ["ias", "IAs e contas"], ["usos", "Onde usei"]].map(([i, n]) => `<button class="chip ${this.aba === i ? "on" : ""}" data-cf-aba="${i}">${n}</button>`).join("")}</div>
+        <div data-pendentes>${pendentesHtml()}</div><div id="cf-corpo"></div>`;
+    },
+    login(l) {
+      const pag = l.categoria === "pagamento";
+      return `<div class="linha cf-login" data-login="${l.id}"><span class="tile" style="--c1:${pag ? "#FFD27A" : "#8FE8FF"};--c2:${pag ? "#E08A1A" : "#1A8FE0"}">${ic("cadeado")}</span>
+        <div class="t"><div>${h(l.nome)}</div><div class="mini-t">${h(l.usuario)} · ${h(l.site)}${l.usado ? " · usei " + quandoTxt(l.usado) : ""}</div></div>
+        ${pag ? `<span class="mini-t" style="max-width:190px;text-align:right">Envolve dinheiro: pergunto toda vez, sem exceção.</span>`
+          : `<select class="campo" data-nivel aria-label="Quando posso usar" style="width:auto">${Object.entries(NIVEIS).map(([k, v]) => `<option value="${k}" title="${h(v[1])}" ${l.nivel === k ? "selected" : ""}>${v[0]}</option>`).join("")}</select>`}
+        <button class="icone-bt" data-cf-apagar title="Apagar do cofre">${ic("lixo")}</button></div>`;
+    },
+    corpo() {
+      const d = this.d;
+      if (!d) return `<div class="vazio">O núcleo está ligando. Tento de novo em alguns segundos.</div>`;
+      if (this.aba === "logins") return `<div class="cartao" style="padding:12px 18px"><form id="cf-form" class="cf-form" autocomplete="off">
+          <input class="campo" name="site" placeholder="Site (instagram.com)" required><input class="campo" name="usuario" placeholder="E-mail ou usuário" autocomplete="off" required>
+          <input class="campo" name="senha" type="password" placeholder="Senha" autocomplete="new-password" required>
+          <label class="tr-chk"><input type="checkbox" name="dinheiro"> Envolve dinheiro</label><button class="botao">${ic("mais")} Guardar</button></form>
+          <div class="mini-t" id="cf-msg">${h(this.msg || "A senha vai direto para o Gerenciador de Credenciais do Windows. Não aparece aqui, no celular nem para a IA.")}</div></div>
+        <div class="cartao lista" style="margin-top:10px;padding:4px 18px">${d.logins.length ? d.logins.map((l) => this.login(l)).join("") : `<div class="vazio">Nenhum login guardado. Também dá para só entrar na conta uma vez, em “IAs e contas”: eu continuo logado.</div>`}</div>`;
+      if (this.aba === "usos") return `<div class="cartao lista" style="padding:4px 18px">${d.usos.length ? d.usos.map((u) => `<div class="linha"><div class="t"><div>${h(u.nome)}</div><div class="mini-t">${h(u.usuario)}${u.para ? " · para: " + h(u.para) : ""}</div></div><span class="mini-t">${quandoTxt(u.ts)}</span></div>`).join("") : `<div class="vazio">Ainda não usei nenhuma senha.</div>`}</div>`;
+      return `<div class="cartao" style="padding:12px 18px"><form id="cf-entrar" class="linha-campo"><input class="campo" name="url" placeholder="Site para entrar uma vez (ex.: notion.so)" required><button class="botao">${ic("link")} Abrir para eu entrar</button></form>
+          <div class="mini-t" style="margin-top:6px">Abre um Chrome só do Jarvis. Você entra na conta, fecha a janela e eu fico logado.</div></div>
+        <div class="cartao lista" style="margin-top:10px;padding:4px 18px">${this.ias.map((i) => `<div class="linha"><div class="t"><div>${h(i.nome)}</div><div class="mini-t">${h(i.bom_para)}</div></div>${i.tipo === "web" ? `<button class="botao sec" data-ia="${h(i.id)}">Entrar na conta</button>` : `<span class="mini-t">no PC</span>`}</div>`).join("")}</div>
+        <div class="cartao" style="margin-top:10px;padding:12px 18px"><b>Ensinar outra IA</b><form id="cf-ia" class="cf-form" style="margin-top:8px"><input class="campo" name="nome" placeholder="Nome (Kimi)" required><input class="campo" name="endereco" placeholder="Endereço (kimi.com)" required><input class="campo" name="bom_para" placeholder="Boa para… (textos longos)"><button class="botao">${ic("mais")} Ensinar</button></form></div>
+        <div class="mini-t" style="margin-top:8px">${h(this.msg)}</div>`;
+    },
+    preencher() { const c = $("#cf-corpo"); if (c && !(c.contains(document.activeElement) && /INPUT/.test(document.activeElement.tagName))) c.innerHTML = this.corpo(); },
+    async carregar(forca) {
+      try { const [d, i] = await Promise.all([J.api.get("/api/nucleo/cofre"), J.api.get("/api/nucleo/ias")]); this.d = d.logins ? d : null; this.ias = i.ias || []; } catch (_) { this.d = null; }
+      if (S.pagina !== "cofre") return;
+      if (forca && $("#cf-corpo")) $("#cf-corpo").innerHTML = this.corpo(); else this.preencher();
+    },
+    async mandar(rota, corpo, ok) {
+      const r = await J.api.post("/api/nucleo/" + rota, corpo);
+      this.msg = r.ok ? (r.texto || ok || "") : (r.erro || "Não deu certo."); await this.carregar(true); return r;
+    },
+    montar(el) {
+      this.msg = ""; this.preencher(); this.carregar(); ligarPendentes(el);
+      $("#cf-revogar").onclick = () => this.mandar("cofre", { acao: "revogar" }, "Pronto: volto a perguntar em todos.");
+      el.addEventListener("click", async (e) => {
+        const a = e.target.closest("[data-cf-aba]"); if (a) { this.aba = a.dataset.cfAba; this.msg = ""; $$("[data-cf-aba]", el).forEach((x) => x.classList.toggle("on", x === a)); $("#cf-corpo").innerHTML = this.corpo(); return; }
+        const x = e.target.closest("[data-cf-apagar]"); if (x && await confirmar("Apagar este login?", "A senha sai do Windows. Não dá para desfazer.", "Apagar")) return this.mandar("cofre", { acao: "apagar", id: x.closest("[data-login]").dataset.login }, "Apagado.");
+        const i = e.target.closest("[data-ia]"); if (i) return this.mandar("ias", { acao: "entrar", id: i.dataset.ia });
+      });
+      el.addEventListener("change", (e) => { const s = e.target.closest("[data-nivel]"); if (s) this.mandar("cofre", { acao: "nivel", id: s.closest("[data-login]").dataset.login, nivel: s.value }, NIVEIS[s.value][1]); });
+      el.addEventListener("submit", (e) => {
+        const f = e.target; if (!/^cf-/.test(f.id)) return; e.preventDefault();
+        const v = Object.fromEntries(new FormData(f)); f.reset(); document.activeElement.blur();
+        if (f.id === "cf-form") this.mandar("cofre", { acao: "guardar", site: v.site, usuario: v.usuario, senha: v.senha, categoria: v.dinheiro ? "pagamento" : "comum" }, "Guardado no Windows.");
+        if (f.id === "cf-entrar") this.mandar("ias", { acao: "entrar", url: v.url });
+        if (f.id === "cf-ia") this.mandar("ias", { acao: "aprender", ...v }, "Aprendi. Já dá para mandar trabalho para ela.");
+      });
+    },
     atualizar(parte) { if (parte === "nucleo") this.carregar(); },
   };
 

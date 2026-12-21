@@ -85,7 +85,10 @@ class SemFala(Exception):
 
 def conversar(estado: dict, ativas: set[str], texto: str = "", audio_wav: bytes | None = None,
               ao_consultar=None, ao_agir=None, ao_falar=None, tocar: bool = True,
-              microfone: "Gravacao | None" = None, ao_ferramenta=None) -> dict:
+              microfone: "Gravacao | None" = None, ao_ferramenta=None, ao_audio=None, ao_texto=None,
+              parar=None) -> dict:
+    """ao_audio(pcm 24k) recebe a voz em pedaços (celular); ao_texto(quem, trecho) a legenda ao vivo;
+    parar (Event) corta a resposta no meio (ele interrompeu)."""
     ks = cerebro.chaves()
     if not ks:
         raise RuntimeError("Sem chave do Gemini. Coloque a chave em dados/chave.txt.")
@@ -97,7 +100,8 @@ def conversar(estado: dict, ativas: set[str], texto: str = "", audio_wav: bytes 
                 continue
             try:
                 return asyncio.run(_sessao(chave, modelo, estado, ativas, texto, audio_wav,
-                                           ao_consultar, ao_agir, ao_falar, tocar, microfone, ao_ferramenta))
+                                           ao_consultar, ao_agir, ao_falar, tocar, microfone, ao_ferramenta,
+                                           ao_audio, ao_texto, parar))
             except (_JaFalou, SemFala):
                 raise
             except Exception as e:
@@ -134,7 +138,7 @@ async def _mandar_microfone(s, mic: Gravacao) -> None:
 
 
 async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar, ao_agir, ao_falar, tocar,
-                  microfone=None, ao_ferramenta=None) -> dict:
+                  microfone=None, ao_ferramenta=None, ao_audio=None, ao_texto=None, parar=None) -> dict:
     from google import genai
     from google.genai import types
 
@@ -179,6 +183,9 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
                 terminou = False
                 async for r in s.receive():
                     sc = r.server_content
+                    if parar is not None and parar.is_set():
+                        terminou = True
+                        break
                     if r.tool_call:
                         respostas = []
                         for fc in r.tool_call.function_calls:
@@ -192,8 +199,12 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
                     if sc:
                         if sc.input_transcription and sc.input_transcription.text:
                             ouvi.append(sc.input_transcription.text)
+                            if ao_texto:
+                                ao_texto("eu", sc.input_transcription.text)
                         if sc.output_transcription and sc.output_transcription.text:
                             resposta.append(sc.output_transcription.text)
+                            if ao_texto:
+                                ao_texto("jarvis", sc.output_transcription.text)
                     if r.data or (sc and sc.output_transcription and sc.output_transcription.text):
                         esperando_ferramenta = False
                     if r.data:
@@ -203,6 +214,8 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
                                 ao_falar("".join(resposta))
                             if tocar:
                                 alto = await loop.run_in_executor(None, _Alto)
+                        if ao_audio:
+                            ao_audio(r.data)
                         if alto:
                             await loop.run_in_executor(None, alto.tocar, r.data)
                     if sc and sc.turn_complete and not esperando_ferramenta:
@@ -219,7 +232,7 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
                 await loop.run_in_executor(None, alto.fechar)
     return {
         "ouvi": ("".join(ouvi).strip() or texto or "").strip(),
-        "tocou": bool(alto),
+        "tocou": bool(alto) or bool(ao_audio and falou),
         "resposta": " ".join("".join(resposta).split()),
         "humor": "feliz",
         "modelo": modelo.split("/")[-1],

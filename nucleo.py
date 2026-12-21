@@ -6,6 +6,8 @@ Escuta só em 127.0.0.1:8795. Tudo pede o token de dados/nucleo.token (header X-
     GET  /saude · /estado · /tarefa/<id> · /registro?n= · /orcamento · /eventos (SSE) · /previa/<id>/… · /entregas/<id>.zip
     POST /portao {texto, origem, pasta} · /tarefa/<id>/{responder,cancelar,retomar} · /aprovacao/<id> {sim, resposta}
          /orcamento {limite, aviso_pct, contar_claude_code} · /config {…} · /aprovar (MCP) · /desligar
+         /cofre {acao: guardar|nivel|apagar|revogar} · /ias {acao: aprender|entrar} · /parar (tudo) · /celular {acao}
+    GET  /cofre · /ias · /celular
 """
 from __future__ import annotations
 
@@ -30,13 +32,15 @@ import fila  # noqa: E402
 import gerente  # noqa: E402
 import orcamento  # noqa: E402
 import registro  # noqa: E402
+import cofre  # noqa: E402
 
 PORTA = 8795
-VERSAO = "2.0"
+VERSAO = "5.0"
 PASTA = BASE / "dados"
 _clientes: list[queue.Queue] = []
 _cli_trava = threading.Lock()
 _servidor: ThreadingHTTPServer | None = None
+CELULAR = None      # celular_portao.Portao, ligado no main
 
 
 def token() -> str:
@@ -94,6 +98,8 @@ class Tratador(BaseHTTPRequestHandler):
             return {}
 
     def _autorizado(self, q: dict) -> bool:
+        if self.headers.get("Origin"):      # nenhum site tem o que fazer aqui
+            return False
         t = self.headers.get("X-Jarvis-Token") or (q.get("t") or [""])[0]
         return bool(t) and secrets.compare_digest(t, token())
 
@@ -168,6 +174,13 @@ class Tratador(BaseHTTPRequestHandler):
             return self._json({"linhas": registro.ultimos(int((q.get("n") or ["100"])[0]))})
         if p == "/orcamento":
             return self._json(orcamento.situacao())
+        if p == "/cofre":
+            return self._json({"logins": cofre.listar(), "usos": cofre.usos()})
+        if p == "/celular":
+            return self._json(CELULAR.situacao() if CELULAR else {"erro": "o portão do celular não ligou"})
+        if p == "/ias":
+            import ias_web
+            return self._json({"ias": ias_web.fichas()})
         return self._json({"erro": "rota"}, 404)
 
     def do_POST(self):
@@ -189,7 +202,7 @@ class Tratador(BaseHTTPRequestHandler):
     def _rota(self, p: str, c: dict) -> dict:
         if p == "/portao":
             t = gerente.receber(str(c.get("texto") or c.get("ideia") or ""), origem=str(c.get("origem") or "pc"),
-                                pasta=str(c.get("pasta") or ""))
+                                pasta=str(c.get("pasta") or ""), quem=str(c.get("quem") or "claude_code"))
             return {"ok": True, "tarefa": t}
         if p.startswith("/tarefa/"):
             _, _, tid, acao = (p.split("/") + [""])[:4]
@@ -206,12 +219,44 @@ class Tratador(BaseHTTPRequestHandler):
                                                                      if k in ("limite", "aviso_pct", "contar_claude_code")})}
         if p == "/config":
             return {"ok": True, "config": gerente.salvar_config(**c)}
+        if p == "/parar":
+            return gerente.parar_tudo()
+        if p == "/cofre":
+            return self._cofre(c)
+        if p == "/ias":
+            import ias_web
+            import navegador
+            if c.get("acao") == "aprender":
+                return {"ok": True, "ia": ias_web.aprender(str(c.get("nome") or ""), str(c.get("endereco") or ""),
+                                                           str(c.get("bom_para") or ""))}
+            if c.get("acao") == "entrar":
+                f = ias_web.achar(str(c.get("id") or "")) if c.get("id") else None
+                return {"ok": True, "texto": navegador.nav.entrar((f or {}).get("endereco") or str(c.get("url") or ""))}
+        if p == "/celular":
+            return CELULAR.acao(c) if CELULAR else {"ok": False, "erro": "o portão do celular não ligou"}
         if p == "/batimento":
             return {"ok": True, "feito": gerente.batimento()}
         if p == "/desligar":
             threading.Thread(target=desligar, daemon=True).start()
             return {"ok": True}
         return {"ok": False, "erro": "rota"}
+
+
+    @staticmethod
+    def _cofre(c: dict) -> dict:
+        a, lid = c.get("acao"), str(c.get("id") or "")
+        if a == "guardar":
+            return {"ok": True, "login": cofre.guardar(str(c.get("site") or ""), str(c.get("usuario") or ""),
+                                                       str(c.get("senha") or ""), str(c.get("nome") or ""),
+                                                       str(c.get("categoria") or "comum"), str(c.get("nivel") or "perguntar"))}
+        if a == "nivel":
+            return {"ok": True, "login": cofre.mudar_nivel(lid, str(c.get("nivel") or ""))}
+        if a == "apagar":
+            cofre.apagar(lid)
+            return {"ok": True}
+        if a == "revogar":
+            return {"ok": True, "n": cofre.revogar(lid)}
+        return {"ok": False, "erro": "ação"}
 
 
 def ja_ligado(porta: int = PORTA) -> bool:
@@ -237,9 +282,22 @@ def iniciar(porta: int = PORTA, com_gerente: bool = True) -> ThreadingHTTPServer
     return _servidor
 
 
+def ligar_celular() -> None:
+    global CELULAR
+    try:
+        import celular_portao
+        CELULAR = celular_portao.Portao().iniciar()
+        if celular_portao.ler()["ligado"]:
+            CELULAR.tunel.ligar()
+    except Exception as e:  # noqa: BLE001 — sem celular o resto continua
+        registro.anotar("erro", f"portão do celular: {e}")
+
+
 def desligar() -> None:
     registro.anotar("nucleo_desligado", "pedido de desligar")
     gerente.desligar()
+    if CELULAR:
+        CELULAR.desligar()
     time.sleep(0.3)
     if _servidor:
         _servidor.shutdown()
@@ -260,6 +318,7 @@ def main() -> None:
         print("núcleo já está ligado")
         return
     iniciar()
+    ligar_celular()
     print(time.strftime("%H:%M:%S"), f"núcleo ligado em 127.0.0.1:{PORTA}")
     while True:
         time.sleep(3600)

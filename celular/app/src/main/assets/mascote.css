@@ -1,0 +1,36 @@
+/* Vida do mascote: piscar, falar, respirar. */
+.mascote { display: block; width: 100%; height: 100%; overflow: visible; }
+.mascote .m-rosto { transition: transform .5s cubic-bezier(.3, 1.4, .5, 1); }
+.mascote .olhos-piscam { transform-box: fill-box; transform-origin: center; animation: piscar 4.6s infinite; }
+.mascote .boca-fala { transform-box: fill-box; transform-origin: center; animation: falar .28s infinite alternate ease-in-out; }
+.mascote .antena { animation: antena 3s ease-in-out infinite; }
+.mascote.ex-ouvindo .antena { animation: antena .7s ease-in-out infinite; }
+.mascote.ex-ouvindo .m-corpo { transform-origin: 60px 110px; animation: inclinar 1.6s ease-in-out infinite; }
+.mascote.ex-pensando .m-rosto { transform: translate(4px, -4px); }
+.mascote.ex-pensando .pens circle { animation: bolha 1.2s ease-in-out infinite; }
+.mascote.ex-pensando .pens circle:nth-child(2) { animation-delay: .2s; }
+.mascote.ex-pensando .pens circle:nth-child(3) { animation-delay: .4s; }
+.mascote.ex-rindo .m-corpo, .mascote.ex-conseguiu .m-corpo { transform-origin: 60px 110px; animation: pular .5s ease-in-out infinite alternate; }
+.mascote.ex-bravo .m-corpo { animation: tremer .12s linear infinite; }
+.mascote.ex-triste .lagrimas { animation: lagrima 1.4s ease-in infinite; }
+.mascote.ex-dormindo .m-corpo { transform-origin: 60px 110px; animation: respirar 3.4s ease-in-out infinite; }
+.mascote.ex-dormindo .zz { animation: zz 2.4s ease-in-out infinite; }
+.mascote.ex-carinho .m-rosto path { transform-box: fill-box; transform-origin: center; animation: bater .7s ease-in-out infinite; }
+.mascote .lupa { transform-origin: 96px 94px; animation: lupa 1.8s ease-in-out infinite; }
+
+@keyframes piscar { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.08); } }
+@keyframes falar { from { transform: scaleY(.5) scaleX(1.1); } to { transform: scaleY(1.9) scaleX(.85); } }
+@keyframes antena { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@keyframes inclinar { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes bolha { 0%, 100% { opacity: .25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
+@keyframes pular { from { transform: translateY(0); } to { transform: translateY(-5px); } }
+@keyframes tremer { 0% { transform: translateX(-.6px); } 50% { transform: translateX(.6px); } }
+@keyframes lagrima { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(14px); opacity: 0; } }
+@keyframes respirar { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.025, .975); } }
+@keyframes zz { 0% { transform: translate(0, 4px); opacity: 0; } 40% { opacity: 1; } 100% { transform: translate(4px, -6px); opacity: 0; } }
+@keyframes bater { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.22); } }
+@keyframes lupa { 0%, 100% { transform: translate(0, 0) rotate(0); } 50% { transform: translate(-10px, -4px) rotate(-8deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mascote * { animation: none !important; }
+}

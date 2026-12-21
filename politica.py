@@ -56,6 +56,12 @@ _RISCOS = [  # (motivo, expressão) — testadas em minúsculas
 _MCP_LEITURA = re.compile(r"(^|_)(get|list|search|read|query|fetch|describe|find|count|aggregate|status|whoami)")
 
 
+# nem as portas do Jarvis (núcleo, trava, celular, ilha) nem as senhas do Windows
+_PORTAS = re.compile(r"(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(8790|879[5-9])\b")
+_COFRE = re.compile(r"\bcmdkey\b|\bvaultcmd\b|\bvaultcli\b|credread|credenumerate|jarvisilha/cofre|\bget-storedcredential\b|"
+                    r"passwordvault|import\s+keyring|keyring\.get_|keyring\s+get\b")
+
+
 def _norm(p: str) -> str:
     return os.path.normcase(os.path.normpath(str(p))).replace("\\", "/").rstrip("/")
 
@@ -71,6 +77,8 @@ def _protegido(texto: str) -> bool:
     t = _norm(texto).lower() if texto else ""
     bruto = (texto or "").lower()
     dados = _norm(PASTA_DADOS).lower()
+    if _COFRE.search(bruto) or _PORTAS.search(bruto):
+        return True
     return (dados in t or dados in bruto.replace("\\", "/") or "nucleo.token" in bruto
             or f":{PORTA_NUCLEO}" in bruto or "jarvis-ilha/dados" in bruto.replace("\\", "/"))
 

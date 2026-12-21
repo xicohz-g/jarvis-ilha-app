@@ -150,6 +150,7 @@
     <div class="aviso-ic" id="conf-ic" style="--cor-aviso:#5BE38A"></div>
     <div style="min-width:0;flex:1"><div class="aviso-tit" id="conf-tit"></div><div class="aviso-sub" id="conf-sub"></div></div>
     <button class="bt-txt" data-acao="cancelar-envio">Cancelar</button>
+    <button class="bt-txt" data-acao="sempre" title="Nunca mais perguntar para este login" hidden>Sempre</button>
     <button class="bt-txt verde" data-acao="mandar">Mandar</button>
   </div>
   <div class="camada" data-m="trabalhando">
@@ -269,7 +270,8 @@
       if (d.som) tocarPlim();
     }
     if (m === "confirmar") {
-      $("#conf-ic").innerHTML = J.icone(d.icone === "email" ? "email" : d.icone === "foguete" ? "foguete" : "chat");
+      $("#conf-ic").innerHTML = J.icone(["email", "foguete", "cadeado", "lixo"].includes(d.icone) ? d.icone : "chat");
+      $('[data-acao="sempre"]').hidden = !d.sempre;
       $('[data-acao="mandar"]').textContent = d.sim || "Mandar";
       $('[data-acao="cancelar-envio"]').textContent = d.nao || "Cancelar";
       $("#conf-tit").textContent = d.texto || "";
@@ -361,7 +363,7 @@
       if (a === "calar") return J.api.post("/api/host", { cmd: "calar" });
       if (a === "fechar-aviso") return J.api.post("/api/ilha", { acao: "repouso" });
       if (a === "parar-gravacao") return J.api.post("/api/gravar", { acao: "parar" });
-      if (a === "mandar" || a === "cancelar-envio") return J.api.post("/api/pendente", { id: info.pid, mandar: a === "mandar" });
+      if (a === "mandar" || a === "cancelar-envio" || a === "sempre") return J.api.post("/api/pendente", { id: info.pid, mandar: a !== "cancelar-envio", sempre: a === "sempre" });
       return;
     }
     if (modo === "ouvindo") return J.api.post("/api/ouvir", { acao: "parar" });

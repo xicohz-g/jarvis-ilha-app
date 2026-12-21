@@ -1,0 +1,284 @@
+package app.jarvis.ilha
+
+import android.Manifest
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.VibratorManager
+import android.speech.tts.TextToSpeech
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.Locale
+import java.util.UUID
+
+/** O motor: vive sem a tela. Guarda a ligação, a voz, os gestos, os avisos e a fila de trabalhos. */
+class Servico : Service() {
+    lateinit var aj: Ajustes; private set
+    lateinit var con: Conexao; private set
+    lateinit var voz: Voz; private set
+    private lateinit var avisos: Avisos
+    private lateinit var gestos: Gestos
+    private val main = Handler(Looper.getMainLooper())
+    private var tts: TextToSpeech? = null
+    private var trava: PowerManager.WakeLock? = null
+    private var mandando = false
+    private var rede: Network? = null
+
+    /** A tela, quando está aberta. */
+    var tela: ((JSONObject) -> Unit)? = null
+    var visivel = false
+        set(v) { field = v; ajeitarGestos(); if (v) { frente(true); con.ligar(); con.ja() } }
+    /** Pedidos esperando o sim: id -> pedido. O tipo daqui decide se precisa da digital, não a página. */
+    val pedidos = LinkedHashMap<String, JSONObject>()
+    private val perguntas = HashSet<String>()
+
+    override fun onBind(i: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        aj = Ajustes(this); avisos = Avisos(this)
+        con = Conexao(aj, ::mudouLigacao, ::aviso) { voz.som(it) }
+        voz = Voz(this, aj, con) { m -> tela?.invoke(m); if (m.optString("e") == "estado") mudouVoz() }
+        gestos = Gestos(this, aj, ::gesto)
+        vivo = this
+        frente(false)
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(n: Network) { main.post { if (rede != null && rede != n) con.trocouRede() else con.ja(); rede = n } }
+        })
+        con.ligar(); ajeitarGestos()
+        esperando.forEach { it(this) }; esperando.clear()
+    }
+
+    override fun onStartCommand(i: Intent?, f: Int, id: Int): Int { frente(visivel); if (aj.pareado) con.ligar(); return START_STICKY }
+
+    override fun onDestroy() { vivo = null; voz.parar(); con.desligar(); gestos.soltar(); tts?.shutdown(); super.onDestroy() }
+
+    /** O microfone só pode entrar no serviço com o app na tela; depois disso continua valendo com ela apagada. */
+    private var comMic = false
+    private fun frente(naTela: Boolean) {
+        val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val n = fixa()
+        try {
+            if (Build.VERSION.SDK_INT < 34) { startForeground(1, n, if (mic) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK); comMic = mic; return }
+            var t = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            if (mic && (naTela || comMic)) t = t or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            startForeground(1, n, t)
+            if (mic && naTela) comMic = true
+        } catch (_: Exception) {
+            comMic = false
+            try { startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) } catch (_: Exception) {}
+        }
+    }
+
+    private fun fixa(): android.app.Notification {
+        val t = when (con.estado) {
+            Conexao.Estado.LIGADO -> "Ligado ao PC"
+            Conexao.Estado.RECUSADO -> "O PC não reconhece este celular"
+            Conexao.Estado.DESLIGADO -> if (aj.pareado) "Desligado" else "Falta parear com o PC"
+            else -> "Procurando o PC"
+        }
+        val x = when (voz.estado) {
+            Voz.E.OUVINDO -> "Estou ouvindo"
+            Voz.E.PENSANDO -> "Pensando"
+            Voz.E.FALANDO -> "Falando"
+            else -> if (pedidos.isNotEmpty()) "Tem algo esperando o seu sim" else if (aj.volume && comMic) "Gesto no volume para falar" else "Toque para abrir"
+        }
+        return avisos.fixa(t, x, voz.ativa)
+    }
+
+    private fun mudouVoz() {
+        avisos.fixar(fixa())
+        if (voz.ativa && trava == null) trava = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ilha:voz").also { it.acquire(15 * 60_000L) }
+        if (!voz.ativa) { trava?.let { if (it.isHeld) it.release() }; trava = null }
+    }
+
+    private fun ajeitarGestos() = gestos.ligar(aj.volume && aj.pareado && !visivel)
+
+    // ── ligação ──
+    private fun mudouLigacao(e: Conexao.Estado) {
+        avisos.fixar(fixa())
+        tela?.invoke(estadoLigacao())
+        if (e == Conexao.Estado.LIGADO) { atualizar(); esvaziarFila() } else if (e != Conexao.Estado.PROCURANDO || voz.ativa) voz.caiuALigacao()
+    }
+
+    fun estadoLigacao(): JSONObject = JSONObject().put("t", "ligacao").put("estado", con.estado.name.lowercase()).put("pareado", aj.pareado)
+
+    fun atualizar() = con.pedir("inicio") { r ->
+        val d = r.optJSONObject("d") ?: return@pedir
+        aj.retrato = d.toString()
+        // o que foi resolvido enquanto o celular estava fora sai da barra
+        val agora = LinkedHashMap<String, JSONObject>()
+        for (k in listOf("aprovacoes", "envios")) d.optJSONArray(k)?.let { l -> for (i in 0 until l.length()) l.getJSONObject(i).let { agora[it.getString("id")] = it } }
+        (pedidos.keys - agora.keys).toList().forEach(::resolvido)
+        agora.values.forEach(::pediu)
+        val pg = d.optJSONArray("perguntas") ?: JSONArray()
+        for (i in 0 until pg.length()) pg.getJSONObject(i).let { perguntou(it.optString("tarefa"), "", it.optString("texto")) }
+        tela?.invoke(JSONObject().put("t", "retrato").put("d", d))
+    }
+
+    private fun aviso(m: JSONObject) {
+        if (m.optString("t") == "voz") { main.post { voz.evento(m) }; return }
+        main.post {
+            tela?.invoke(m)
+            val d = m.optJSONObject("d") ?: return@post
+            when (m.optString("e")) {
+                "aprovacao" -> if (d.optString("tipo") == "pergunta") perguntou(d.optString("tarefa"), d.optString("titulo_tarefa"), d.optString("titulo")) else pediu(d)
+                "aprovacao_resolvida" -> { resolvido(d.optString("id")); if (d.optString("tipo") == "pergunta") respondida(d.optString("tarefa")) }
+                "envios" -> {
+                    val l = d.optJSONArray("lista") ?: JSONArray()
+                    val ids = HashSet<String>()
+                    for (i in 0 until l.length()) l.getJSONObject(i).let { ids += it.getString("id"); pediu(it) }
+                    pedidos.values.filter { it.optString("tipo") == "envio" && it.optString("id") !in ids }.map { it.optString("id") }.forEach(::resolvido)
+                }
+                "pergunta" -> perguntou(d.optString("tarefa"), d.optString("titulo"), d.optJSONArray("perguntas")?.join(" ")?.replace("\"", "") ?: "")
+                "entrega" -> pronto(d.optString("tarefa").ifBlank { d.optString("id") }, "Pronto: " + d.optString("titulo"), d.optJSONObject("entrega")?.optString("resumo") ?: d.optString("resumo"))
+                "tarefa" -> {
+                    if (d.optString("estado") !in setOf("perguntando", "esperando_resposta")) respondida(d.optString("id"))
+                    if (d.optString("estado") == "falhou") pronto(d.optString("id"), "Parou: " + d.optString("titulo"), d.optString("erro"))
+                }
+            }
+        }
+    }
+
+    private fun pediu(a: JSONObject) {
+        val id = a.optString("id")
+        val novo = pedidos.put(id, a) == null
+        if (!novo) return
+        if (!visivel) avisos.pedido(a)
+        avisos.fixar(fixa()); falarNoFone(a.optString("titulo"))
+    }
+    private fun resolvido(id: String) { if (pedidos.remove(id) != null) { avisos.tirar(id, 2); avisos.fixar(fixa()) } }
+    private fun perguntou(t: String, titulo: String, texto: String) { if (perguntas.add("$t|$texto") && !visivel) { avisos.pergunta(t, titulo, texto); falarNoFone(texto) } }
+    private fun respondida(t: String) { if (perguntas.removeAll { it.startsWith("$t|") }) avisos.tirar(t, 3) }
+    private fun pronto(t: String, titulo: String, x: String) { if (!visivel) avisos.pronto(t, titulo, x); falarNoFone(titulo) }
+    fun esconderAvisos() { pedidos.keys.forEach { avisos.tirar(it, 2) } }
+
+    private fun falarNoFone(x: String) {
+        if (!aj.avisosFone || visivel || voz.ativa || x.isBlank() || !voz.temFone()) return
+        val t = tts
+        if (t != null) { t.speak(x, TextToSpeech.QUEUE_ADD, null, "a"); return }
+        tts = TextToSpeech(this) { s -> if (s == TextToSpeech.SUCCESS) tts?.apply { language = Locale.forLanguageTag("pt-BR"); speak(x, TextToSpeech.QUEUE_ADD, null, "a") } }
+    }
+
+    // ── ações ──
+    private fun gesto(a: String) {
+        when (a) {
+            "falar" -> { vibrar(30); if (comMic || visivel) voz.tocar() else startActivity(Intent(this, Tela::class.java).setAction("app.jarvis.ilha.FALAR").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            "status" -> { vibrar(30); voz.comecar(texto = "Me conta em poucas palavras como estão os trabalhos e se algo precisa de mim.") }
+            "parar_tudo" -> { vibrar(400); con.pedir("parar_tudo") { falarNoFone("Parei tudo.") } }
+        }
+    }
+
+    /** Botão de notificação. Senha e pagamento não passam por aqui: abrem o app para a digital. */
+    fun botao(a: String, id: String, texto: String) {
+        when (a) {
+            "falar" -> gesto("falar")
+            "calar" -> voz.parar()
+            "sim", "nao" -> quandoLigar { con.pedir("aprovar", JSONObject().put("id", id).put("sim", a == "sim")) { r -> if (r.optBoolean("ok")) resolvido(id) else avisos.pronto(id, "Não consegui responder", r.optString("erro")) } }
+            "responder" -> if (texto.isNotBlank()) quandoLigar { con.pedir("responder", JSONObject().put("id", id).put("texto", texto)) { r -> if (r.optBoolean("ok")) respondida(id) else avisos.pergunta(id, "Não chegou. Responda de novo", r.optString("erro")) } }
+        }
+    }
+
+    private fun quandoLigar(vezes: Int = 40, f: () -> Unit) { con.ligar(); con.ja(); if (con.ligado || vezes == 0) f() else main.postDelayed({ quandoLigar(vezes - 1, f) }, 500) }
+
+    @Suppress("DEPRECATION")
+    fun vibrar(ms: Long) {
+        val v = if (Build.VERSION.SDK_INT >= 31) getSystemService(VibratorManager::class.java).defaultVibrator else getSystemService(android.os.Vibrator::class.java)
+        v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+    }
+
+    fun mudarAjuste(k: String, v: Any) { aj.mudar(k, v); ajeitarGestos(); tela?.invoke(JSONObject().put("t", "ajustes").put("d", aj.tudo())) }
+
+    fun parear(id: String, chave: ByteArray, url: String) {
+        con.desligar(); aj.parear(id, chave, url); con.ligar(); ajeitarGestos()
+        tela?.invoke(JSONObject().put("t", "ajustes").put("d", aj.tudo()))
+    }
+
+    fun esquecer() {
+        fun f() { con.desligar(); aj.esquecer(); aj.retrato = ""; pedidos.keys.toList().forEach(::resolvido); ajeitarGestos(); tela?.invoke(estadoLigacao()); tela?.invoke(JSONObject().put("t", "ajustes").put("d", aj.tudo())) }
+        if (con.ligado) con.pedir("sair") { f() } else f()
+    }
+
+    // ── trabalhos: tudo entra na fila; com ligação sai na hora, sem ligação espera ──
+    fun mandarTrabalho(texto: String, quem: String, anexos: JSONArray) {
+        val l = aj.fila
+        l.put(JSONObject().put("unico", UUID.randomUUID().toString()).put("texto", texto).put("quem", quem.ifBlank { "auto" }).put("anexos", anexos))
+        aj.fila = l; mostrarFila(); esvaziarFila()
+    }
+
+    fun mostrarFila() { tela?.invoke(JSONObject().put("t", "fila").put("itens", aj.fila)) }
+
+    fun mexerFila(unico: String, tirar: Boolean) {
+        val l = JSONArray()
+        aj.fila.let { f -> for (i in 0 until f.length()) f.getJSONObject(i).let { if (it.optString("unico") != unico) l.put(it) else if (tirar) apagarAnexos(it) else l.put(it.apply { remove("erro") }) } }
+        aj.fila = l; mostrarFila(); esvaziarFila()
+    }
+
+    private fun apagarAnexos(it: JSONObject) { it.optJSONArray("anexos")?.let { a -> for (k in 0 until a.length()) File(pasta(this), File(a.getJSONObject(k).optString("arq")).name).delete() } }
+
+    private fun guardar(item: JSONObject) {
+        val l = aj.fila
+        for (i in 0 until l.length()) if (l.getJSONObject(i).optString("unico") == item.optString("unico")) l.put(i, item)
+        aj.fila = l
+    }
+
+    fun esvaziarFila() {
+        if (mandando || !con.ligado) return
+        val l = aj.fila
+        val item = (0 until l.length()).map { l.getJSONObject(it) }.firstOrNull { !it.has("erro") } ?: return
+        mandando = true
+        fun deuErro(r: JSONObject) {
+            mandando = false
+            if (con.ligado) { guardar(item.put("erro", r.optString("erro"))); mostrarFila(); esvaziarFila() }     // senão fica para quando ligar
+        }
+        val an = item.optJSONArray("anexos") ?: JSONArray()
+        fun proximo(i: Int) {
+            if (i >= an.length()) {
+                val nomes = JSONArray(); for (k in 0 until an.length()) nomes.put(an.getJSONObject(k).getString("no_pc"))
+                con.pedir("nova", JSONObject().put("texto", item.optString("texto")).put("quem", item.optString("quem")).put("unico", item.optString("unico")).put("anexos", nomes)) { r ->
+                    if (!r.optBoolean("ok")) return@pedir deuErro(r)
+                    apagarAnexos(item)
+                    val resto = JSONArray(); aj.fila.let { f -> for (k in 0 until f.length()) f.getJSONObject(k).let { if (it.optString("unico") != item.optString("unico")) resto.put(it) } }
+                    aj.fila = resto; mandando = false; mostrarFila()
+                    tela?.invoke(JSONObject().put("t", "mandou").put("d", r.optJSONObject("d")))
+                    esvaziarFila()
+                }
+                return
+            }
+            val a = an.getJSONObject(i)
+            if (a.has("no_pc")) return proximo(i + 1)
+            subir(a) { r -> if (r.optBoolean("ok")) { a.put("no_pc", r.optString("arquivo")); guardar(item); proximo(i + 1) } else deuErro(r) }
+        }
+        proximo(0)
+    }
+
+    /** Sobe um arquivo guardado no app. Devolve {ok, arquivo}. */
+    fun subir(a: JSONObject, volta: (JSONObject) -> Unit) {
+        val f = File(pasta(this), File(a.optString("arq")).name)
+        if (!f.isFile) return volta(JSONObject().put("ok", false).put("erro", "O arquivo não está mais no celular."))
+        con.pedir("subir", JSONObject().put("nome", a.optString("nome"))) { r ->
+            val c = r.optJSONObject("d")?.optString("caminho") ?: return@pedir volta(r)
+            con.subir(c, f.length(), { f.inputStream() }, volta)
+        }
+    }
+
+    companion object {
+        @Volatile var vivo: Servico? = null; private set
+        private val esperando = ArrayList<(Servico) -> Unit>()
+
+        fun pasta(ctx: Context) = File(ctx.filesDir, "anexos").apply { mkdirs() }
+        fun ligar(ctx: Context) { try { ctx.startForegroundService(Intent(ctx, Servico::class.java)) } catch (_: Exception) {} }
+        fun usar(ctx: Context, f: (Servico) -> Unit) { val v = vivo; if (v != null) f(v) else { esperando += f; ligar(ctx) } }
+    }
+}

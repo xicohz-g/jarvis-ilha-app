@@ -348,11 +348,38 @@
 
   // ---------- Celular e agendas ----------
   PG.celular = {
+    par: null,
+    novo() {
+      const n = S.celNovo; if (!n || n.erro && !n.tunel) return `<div class="cartao"><b>Jarvis no celular</b><div class="sub">${h((n && n.erro) || "Olhando…")}</div></div>`;
+      const t = { no_ar: ["online", "No ar: o celular acha o PC de qualquer lugar"], ligando: ["ligando", "Ligando o túnel…"], erro: ["erro", n.erro || "Deu erro no túnel"], desligado: ["desligada", "Desligado"] }[n.tunel] || ["desligada", ""];
+      return `<div class="cartao"><div class="rot-topo"><div><b>Jarvis no celular</b><div class="mini-t">App novo: voz ao vivo, trabalhos, aprovações e o PC na mão, até no 4G.</div></div>${alternar(n.ligado, 'id="cn-on" aria-label="Acesso pelo celular"')}</div>
+        <div style="margin-top:12px"><span class="estado-dot ${t[0]}"><i></i>${h(t[1])}</span></div>
+        ${n.aparelhos.map((a) => `<div class="linha" style="margin-top:8px"><span class="tile" style="--c1:#8FE8FF;--c2:#1A8FE0">${ic("celular")}</span><div class="t"><div>${h(a.nome || "Celular")}</div><div class="mini-t">${a.online ? "conectado agora" : "visto em " + new Date(a.visto * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</div></div><button class="botao sec" data-cn-tirar="${h(a.id)}">Tirar acesso</button></div>`).join("")}
+        ${this.par ? `<div style="display:flex;gap:22px;align-items:center;margin-top:16px;flex-wrap:wrap"><div class="qr">${this.par.qr}</div><div style="max-width:330px"><b>Leia com o app Jarvis Ilha</b><div class="sub" style="margin-top:6px">No celular, abra o app e toque em “Ler o QR do PC”. O código vale 10 minutos e serve para um celular só.</div><button class="botao sec" id="cn-copiar" style="margin-top:10px">${ic("copiar")} Copiar o código</button></div></div>`
+          : n.ligado ? `<button class="botao" id="cn-parear" style="margin-top:14px" ${n.tunel === "no_ar" ? "" : "disabled"}>${ic("mais")} Parear um celular</button>` : ""}</div>`;
+    },
+    async buscar() {
+      const n = await J.api.get("/api/nucleo/celular").catch(() => null); if (!n) return;
+      if (this.par && n.aparelhos && n.aparelhos.length > this.par.antes) this.par = null;     // pareou
+      S.celNovo = n; const el = $("#cn"); if (S.pagina === "celular" && el) el.innerHTML = this.novo();
+    },
+    ligarNovo() {
+      const el = $("#cn");
+      el.onclick = async (e) => {
+        const on = e.target.closest("#cn-on"); if (on) { const v = !on.classList.contains("on"); on.classList.toggle("on", v); if (!v) this.par = null; await J.api.post("/api/nucleo/celular", { acao: v ? "ligar" : "desligar" }); return this.buscar(); }
+        const t = e.target.closest("[data-cn-tirar]"); if (t) { await J.api.post("/api/nucleo/celular", { acao: "tirar", id: t.dataset.cnTirar }); return this.buscar(); }
+        if (e.target.closest("#cn-parear")) { const r = await J.api.post("/api/nucleo/celular", { acao: "parear" }); if (r.ok) this.par = { qr: r.qr, link: r.link, antes: r.aparelhos.length }; return this.buscar(); }
+        const c = e.target.closest("#cn-copiar"); if (c) { navigator.clipboard?.writeText(this.par.link); c.textContent = "Copiado"; }
+      };
+      this.buscar(); clearInterval(this.tt);
+      this.tt = setInterval(() => (S.pagina === "celular" ? this.buscar() : clearInterval(this.tt)), 2500);
+    },
     html() {
       const c = S.cel || {}, cx = S.cx || {};
       const nomes = { online: "Online — o celular acha o PC de qualquer lugar", ligando: "Ligando o acesso…", erro: "Deu erro no acesso", desligada: "Acesso desligado" };
       const ag = cx.agenda || {};
-      return `<div class="cartao"><div class="rot-topo"><div><b>Jarvis no celular</b><div class="mini-t">O mesmo app que você já usa com o Jarvis X. Conversa por voz e texto, até no 4G.</div></div>
+      return `<div id="cn">${this.novo()}</div>
+        <div class="cartao" style="margin-top:14px"><div class="rot-topo"><div><b>App antigo</b><div class="mini-t">O app do Jarvis X. Fica aqui até você se acertar com o novo.</div></div>
           ${alternar(c.acesso, 'id="cel-acesso" aria-label="Acesso pelo celular"')}</div>
         <div style="display:flex;gap:22px;align-items:center;margin-top:16px;flex-wrap:wrap">
           ${c.qr ? `<div class="qr">${c.qr}</div>` : ""}
@@ -367,6 +394,7 @@
               <form id="ag-form" class="linha-campo"><input class="campo" id="ag-url" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"><button class="botao">Conectar</button></form><div class="mini-t" id="ag-msg" style="margin-top:6px"></div>`}</div>`;
     },
     async montar(el, re) {
+      this.ligarNovo();
       $("#cel-acesso").onclick = async (e) => { const on = !e.currentTarget.classList.contains("on"); e.currentTarget.classList.toggle("on", on); await J.api.post("/api/celular", { acao: on ? "ligar" : "desligar" }); };
       $("#cel-link")?.addEventListener("click", (e) => { e.preventDefault(); navigator.clipboard?.writeText(S.cel.link); e.target.textContent = "link copiado"; });
       $("#ag-form")?.addEventListener("submit", async (e) => {

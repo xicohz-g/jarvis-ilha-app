@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="FALAR" android:enabled="true" android:icon="@drawable/ic_olhos" android:shortcutShortLabel="@string/at_falar" android:shortcutLongLabel="@string/at_falar2">
+        <intent android:action="app.jarvis.ilha.FALAR" android:targetPackage="app.jarvis.ilha" android:targetClass="app.jarvis.ilha.Tela" />
+    </shortcut>
+    <shortcut android:shortcutId="NOVO" android:enabled="true" android:icon="@drawable/ic_novo" android:shortcutShortLabel="@string/at_novo" android:shortcutLongLabel="@string/at_novo2">
+        <intent android:action="app.jarvis.ilha.NOVO" android:targetPackage="app.jarvis.ilha" android:targetClass="app.jarvis.ilha.Tela" />
+    </shortcut>
+    <shortcut android:shortcutId="PC" android:enabled="true" android:icon="@drawable/ic_pc" android:shortcutShortLabel="@string/at_pc" android:shortcutLongLabel="@string/at_pc2">
+        <intent android:action="app.jarvis.ilha.PC" android:targetPackage="app.jarvis.ilha" android:targetClass="app.jarvis.ilha.Tela" />
+    </shortcut>
+</shortcuts>
