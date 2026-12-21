@@ -13,6 +13,8 @@ mascotinho que reage) e um **app que sai dela** quando você precisa de mais. Co
   ele abre (a regra fica no código do Jarvis, num servidor MCP próprio de aprovação).
 - **Sempre ligado:** um núcleo sem tela abre com o Windows e volta sozinho se cair; PC e celular entram na mesma
   fila (que não se perde ao reiniciar), tudo fica registrado e há um orçamento mensal para recursos pagos.
+- **Toma a iniciativa:** quando um trabalho precisa de você, ele fala primeiro e já ouve o seu "sim"/"não" ou a resposta.
+  Três jeitos de falar com ele (Configurações → Voz): apertar e falar, segurar para falar, ou voz ativa (conversa contínua).
 - **Habilidades em arquivos** (`habilidades/*.md`: site, deploy, vídeo, pesquisa, app, documento, automação) e
   **batimento** a cada 20 min olhando a fila, tarefas paradas e o orçamento.
 - **Sabe o que tem à disposição:** mapeia o seu PC (programas instalados, navegadores, IAs locais como Claude Code

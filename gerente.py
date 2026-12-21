@@ -280,6 +280,8 @@ def cancelar(tid: str) -> dict:
     t = fila.pegar(tid)
     if not t:
         return {"ok": False, "erro": "não achei"}
+    if t["estado"] == "cancelada":
+        return {"ok": True}
     _mudar(tid, estado="cancelada", passo="Cancelada")
     with _trava:
         proc = _procs.get(tid)

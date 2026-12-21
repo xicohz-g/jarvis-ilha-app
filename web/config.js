@@ -278,7 +278,11 @@
   PG.voz = {
     html() {
       const a = S.d.ajustes;
-      return `<div class="cartao" style="padding:4px 18px">${ajuste("Falar as respostas", "Desligado, ele só escreve na ilha. Pelo celular ele sempre fala.", alternar(a.falar, 'data-aj="falar"'))}
+      const mv = a.modo_voz || "apertar";
+      const modo = (k, n) => `<button class="chip ${mv === k ? "on" : ""}" data-modo-voz="${k}">${n}</button>`;
+      return `<div class="cartao" style="padding:4px 18px">${ajuste("Como eu ouço você", { apertar: "Aperte o atalho (ou a ilha) uma vez e fale; eu paro quando você fica quieto.", segurar: "Segure o atalho enquanto fala; soltou, eu respondo.", conversa: "Aperte uma vez e converse: depois que eu respondo, já ouço de novo. Para quando você fica quieto ou aperta o atalho." }[mv], `<div class="chips">${modo("apertar", "Apertar e falar")}${modo("segurar", "Segurar para falar")}${modo("conversa", "Voz ativa")}</div>`)}
+        ${ajuste("Tomar iniciativa", "Quando um trabalho precisa de você (começar, publicar, uma pergunta do Claude), eu falo primeiro e já ouço a sua resposta.", alternar(a.iniciativa !== false, 'data-aj2="iniciativa"'))}
+        ${ajuste("Falar as respostas", "Desligado, ele só escreve na ilha. Pelo celular ele sempre fala.", alternar(a.falar, 'data-aj="falar"'))}
         ${ajuste("Microfone", "Qual microfone o Jarvis ouve no PC.", `<select class="campo" id="v-mic" style="width:300px"><option value="">Padrão do Windows</option></select>`)}</div>
         <h3 style="font:600 13px var(--titulo);color:var(--texto-2);margin:22px 0 8px">Vozes</h3>
         <div class="cfg-grade">${S.d._.vozes.map((v) => `<div class="conexao ${a.voz === v.id ? "on" : ""}"><div class="topo"><span class="tile" style="--c1:#FF6B8A;--c2:#D7264D">${ic("som")}</span><b>${h(v.nome)}</b><span class="selo">${a.voz === v.id ? "Em uso" : ""}</span></div>
@@ -287,6 +291,8 @@
     async montar() {
       $("#corpo").onclick = (e) => {
         const al = e.target.closest("[data-aj]"); if (al) { const on = !al.classList.contains("on"); al.classList.toggle("on", on); S.d.ajustes.falar = on; J.api.post("/api/ajustes", { falar: on }); }
+        const al2 = e.target.closest("[data-aj2]"); if (al2) { const on = !al2.classList.contains("on"); al2.classList.toggle("on", on); S.d.ajustes.iniciativa = on; J.api.post("/api/ajustes", { iniciativa: on }); }
+        const mv = e.target.closest("[data-modo-voz]"); if (mv) { S.d.ajustes.modo_voz = mv.dataset.modoVoz; J.api.post("/api/ajustes", { modo_voz: mv.dataset.modoVoz }); redesenhar(); }
         const o = e.target.closest("[data-ouvir]"); if (o) J.api.post("/api/voz", { acao: "exemplo", voz: o.dataset.ouvir });
         const u = e.target.closest("[data-usar]"); if (u) { S.d.ajustes.voz = u.dataset.usar; J.api.post("/api/ajustes", { voz: u.dataset.usar }); redesenhar(); }
       };

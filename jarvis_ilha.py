@@ -318,6 +318,7 @@ class Jarvis(QObject):
         if st in (QMediaPlayer.MediaStatus.EndOfMedia, QMediaPlayer.MediaStatus.InvalidMedia):
             atual = self._fala_atual
             self._fala_atual = None
+            servidor.FALA_ACABOU.set()
             if atual:
                 if atual[1]:
                     servidor.fala_acabou()
@@ -347,10 +348,14 @@ class Jarvis(QObject):
         apertado = all(gks(k) & 0x8000 for k in combo)
         if apertado and not self._tecla_antes:
             self._ouvir()
+        elif (not apertado and self._tecla_antes and servidor.ILHA.get("modo") == "ouvindo"
+              and dados.ler()["ajustes"].get("modo_voz") == "segurar"):
+            servidor._parar_ouvir.set()     # soltou a tecla: acabou de falar
         self._tecla_antes = apertado
 
     def _ouvir(self):
         if servidor.ILHA.get("modo") == "ouvindo":
+            servidor._fim_conversa.set()
             servidor._parar_ouvir.set()
         elif servidor.ILHA.get("modo") == "falando":
             self.player.stop()

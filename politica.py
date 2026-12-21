@@ -42,7 +42,7 @@ _RISCOS = [  # (motivo, expressão) — testadas em minúsculas
     ("apagar", r"\bremove-item\b|\bri\s|\bclear-content\b"),
     ("apagar", r"\bgit\s+(clean|reset\s+--hard|branch\s+-d|checkout\s+--\s|restore\s)"),
     ("apagar", r"\bgit\s+push\s+.*(--force|-f)\b"),
-    ("apagar", r"\b(format|diskpart)\b"),
+    ("apagar", r"(^|[\s;&|(])(format(\.com)?\s+[a-z]:|diskpart\b)"),
     ("apagar", r"\bdrop\s+(table|database)\b|\btruncate\s+table\b"),
     ("mandar", r"\b(curl|wget|http|https)\b.*(\s-x\s*(post|put|delete|patch)|\s-d\s|--data|--form|\s-f\s)"),
     ("mandar", r"\binvoke-(webrequest|restmethod)\b.*-method\s+(post|put|delete|patch)"),

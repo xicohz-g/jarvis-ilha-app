@@ -25,7 +25,7 @@ PADRAO = {
     },
     "ajustes": {
         "tema": "escuro", "voz": "pt-BR-AntonioNeural", "falar": True,
-        "atalho": "ctrl+space", "copiados": True, "cidade": "São Paulo", "volume": 100, "microfone": "",
+        "atalho": "ctrl+space", "modo_voz": "apertar", "iniciativa": True, "copiados": True, "cidade": "São Paulo", "volume": 100, "microfone": "",
     },
     "conversar": {"tom": "amigo", "tamanho": "curto", "apelido": "", "regras": "", "usar_memoria": True},
     "cerebro": {"modelo": "auto", "velocidade": "esperto", "principal": "gemini_live"},

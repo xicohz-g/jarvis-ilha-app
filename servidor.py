@@ -78,18 +78,32 @@ def _nivel(n: float) -> None:
         publicar("nivel", {"v": round(n, 3)})
 
 
-def ouvir_e_responder() -> None:
+FALA_ACABOU = threading.Event()     # o host Qt liga quando um áudio termina
+_fim_conversa = threading.Event()   # ele parou a voz ativa na mão
+
+
+def _modo_voz() -> str:
+    return dados.ler()["ajustes"].get("modo_voz", "apertar")
+
+
+def ouvir_e_responder(continuacao: bool = False) -> None:
     if not _ocupado.acquire(blocking=False):
         return
+    modo = _modo_voz()
+    if not continuacao:
+        _fim_conversa.clear()
+    seguir = False
     try:
         _parar_ouvir.clear()
-        ilha("ouvindo", "Fale…")
+        ilha("ouvindo", "Pode falar…" if continuacao else ("Segure e fale…" if modo == "segurar" else "Fale…"))
         erro_mic = []
+        # segurar: só para quando ele solta a tecla; voz ativa na continuação: espera até 7 s ele começar
+        extra = {"silencio_fim": 30.0, "max_seg": 60.0} if modo == "segurar" else {}
 
         def gravar(ao_bloco):
             try:
                 wav = voz.ouvir(_nivel, _parar_ouvir, microfone=dados.ler()["ajustes"].get("microfone", ""),
-                                ao_bloco=ao_bloco)
+                                ao_bloco=ao_bloco, **extra)
             except Exception as e:
                 erro_mic.append(e)
                 return None
@@ -99,13 +113,26 @@ def ouvir_e_responder() -> None:
 
         # o Gemini ao vivo já vai recebendo a fala enquanto ela acontece
         mic = aovivo.Gravacao(gravar)
-        _responder(microfone=mic)
+        r = _responder(microfone=mic)
         if erro_mic:
             ilha("aviso", "Não consegui abrir o microfone", sub=str(erro_mic[0])[:80], icone="mic", cor="vermelho")
             time.sleep(3)
             ilha("repouso")
+        seguir = modo == "conversa" and r != "sem_fala" and not erro_mic and not _fim_conversa.is_set()
     finally:
         _ocupado.release()
+    if seguir:
+        threading.Thread(target=_continuar_conversa, daemon=True).start()
+
+
+def _continuar_conversa() -> None:
+    """Voz ativa: depois que ele responde, ouve de novo sozinho (para quando ele fica quieto)."""
+    if ILHA.get("modo") == "falando":
+        FALA_ACABOU.wait(60)
+    time.sleep(0.5)   # deixa o eco do alto-falante sumir
+    if _fim_conversa.is_set() or ILHA.get("modo") not in ("repouso", "espiar"):
+        return
+    ouvir_e_responder(continuacao=True)
 
 
 def conversar_texto(texto: str, origem: str = "pc") -> None:
@@ -226,7 +253,7 @@ def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc", 
                              ao_falar=lambda t: ilha("falando", t or "…", humor="feliz"))
     except aovivo.SemFala:
         ilha("repouso")
-        return
+        return "sem_fala"
     except Exception as e:
         print(f"[ao vivo] {e}")
         if microfone is not None:
@@ -241,7 +268,7 @@ def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc", 
         return _responder_antigo(texto=texto, audio=audio, origem=origem)
     if not r["ouvi"] and not r["resposta"]:
         ilha("repouso")
-        return
+        return "sem_fala"
     _guardar_conversa(r, origem)
     if r.get("tocou"):
         _voltar_repouso()
@@ -323,6 +350,7 @@ def falar(texto: str, humor: str = "feliz", origem: str = "pc") -> None:
             pass
         _voltar_repouso()
     elif mp3 and HOST and aj.get("falar", True):
+        FALA_ACABOU.clear()
         HOST.falar(str(mp3), texto)   # o host volta a ilha para repouso quando o som acabar
     else:
         time.sleep(min(9, 1.6 + len(texto) * 0.05))
@@ -444,8 +472,8 @@ def _evento_nucleo(ev: dict) -> None:
             ilha("repouso")
     elif tipo == "aprovacao":
         if ev.get("tipo") == "pergunta":
-            _avisar("O Claude perguntou", ev.get("titulo", ""), icone="conversar",
-                    falar_txt=ev.get("titulo", "").replace("O Claude pergunta:", "O Claude pergunta:"))
+            _avisar("O Claude perguntou", ev.get("titulo", ""), icone="conversar")
+            _perguntar_por_voz("resposta", ev.get("tarefa", ""), ev.get("titulo", ""))
             return
         if any(p["id"] == ev["id"] for p in PENDENTES):
             return
@@ -456,6 +484,7 @@ def _evento_nucleo(ev: dict) -> None:
         publicar("pendentes", {"lista": PENDENTES})
         if ILHA.get("modo") in ("repouso", "espiar", "aviso", "trabalhando"):
             _mostrar_pendente()
+        _perguntar_por_voz("aprovacao", ev["id"], ev.get("titulo", "").rstrip("?") + ". Posso?")
         if CEL:
             try:
                 CEL.log("jarvis", ev.get("titulo", "") + " Responda sim ou não.")
@@ -471,7 +500,8 @@ def _evento_nucleo(ev: dict) -> None:
     elif tipo == "pergunta":
         qs = " ".join(ev.get("perguntas") or [])
         quem = "O Claude Code perguntou" if ev.get("de") == "claude" else "Antes de mandar, preciso saber"
-        _avisar(quem, qs, icone="conversar", falar_txt=f"{quem} sobre {ev.get('titulo', 'o trabalho')}: {qs}")
+        _avisar(quem, qs, icone="conversar", celular_txt=f"{quem}: {qs}")
+        _perguntar_por_voz("resposta", ev.get("tarefa", ""), f"{quem} sobre {ev.get('titulo', 'o trabalho')}: {qs}")
     elif tipo == "entrega":
         links = ev.get("links") or []
         sub = links[0] if links else ("prévia pronta" if ev.get("previa") else ev.get("pasta", ""))
@@ -483,6 +513,120 @@ def _evento_nucleo(ev: dict) -> None:
                 falar_txt=ev.get("texto", "") if ev.get("tipo") == "falhou" else "", celular_txt=ev.get("texto", ""))
     elif tipo == "lembrar":
         _avisar("Lembrete", ev.get("texto", ""), icone="alerta", cor="ambar", falar_txt="Lembrete: " + ev.get("texto", ""))
+        if ev.get("aprovacao"):
+            _perguntar_por_voz("aprovacao", ev["aprovacao"], "Ainda preciso do seu sim: " + ev.get("texto", "").rstrip("?") + ". Posso?")
+
+
+# ---------------- iniciativa: falar primeiro e ouvir a resposta ----------------
+_fila_voz: "queue.Queue[tuple[str, str, str]]" = queue.Queue()
+_voz_ligada = [False]
+
+
+def _perguntar_por_voz(tipo: str, alvo: str, texto: str) -> None:
+    """tipo aprovacao (alvo = id da aprovação) ou resposta (alvo = id do trabalho)."""
+    if not alvo or not texto:
+        return
+    if not dados.ler()["ajustes"].get("iniciativa", True):
+        threading.Thread(target=_falar_aviso, args=(texto,), daemon=True).start()
+        return
+    _fila_voz.put((tipo, alvo, texto))
+    if not _voz_ligada[0]:
+        _voz_ligada[0] = True
+        threading.Thread(target=_laco_iniciativa, daemon=True, name="iniciativa").start()
+
+
+def _falar_e_esperar(texto: str) -> None:
+    aj = dados.ler()["ajustes"]
+    if not (aj.get("falar", True) and HOST):
+        return
+    mp3 = voz.preparar_fala(texto, aj.get("voz", "pt-BR-AntonioNeural"))
+    if not mp3:
+        return
+    FALA_ACABOU.clear()
+    HOST.falar(str(mp3), texto, mudar_ilha=False)
+    FALA_ACABOU.wait(min(40, 4 + len(texto) * 0.09))
+    time.sleep(0.35)
+
+
+def _ainda_espera(tipo: str, alvo: str) -> bool:
+    import nucleo_cliente
+    try:
+        if tipo == "aprovacao":
+            return any(a["id"] == alvo for a in nucleo_cliente.get("/estado").get("aprovacoes", []))
+        t = nucleo_cliente.get("/tarefa/" + alvo)
+        return t.get("estado") in ("perguntando", "esperando_resposta") or any(
+            a["tipo"] == "pergunta" for a in t.get("aprovacoes", []))
+    except Exception:
+        return False
+
+
+def _laco_iniciativa() -> None:
+    while True:
+        tipo, alvo, texto = _fila_voz.get()
+        try:
+            _iniciativa(tipo, alvo, texto)
+        except Exception as e:
+            print("[iniciativa]", e)
+
+
+def _ouvir_resposta() -> str:
+    _parar_ouvir.clear()
+    wav = voz.ouvir(_nivel, _parar_ouvir, max_seg=20, silencio_fim=1.3,
+                    microfone=dados.ler()["ajustes"].get("microfone", ""))
+    if not wav:
+        return ""
+    ilha("pensando", "…")
+    import pipeline
+    return (pipeline.transcrever(wav) or "").strip()
+
+
+def _iniciativa(tipo: str, alvo: str, texto: str, ouvir=None) -> str:
+    """Fala o que precisa, ouve e resolve. Devolve 'sim', 'nao', 'respondido' ou '' (ficou na ilha)."""
+    import iniciativa
+    import nucleo_cliente
+    ouvir = ouvir or _ouvir_resposta
+    for _ in range(90):   # espera ele acabar de conversar com o Jarvis (até 3 min)
+        if ILHA.get("modo") not in ("ouvindo", "pensando", "falando") and _ocupado.acquire(blocking=False):
+            break
+        time.sleep(2)
+    else:
+        return ""
+    try:
+        for tentativa in range(2):
+            if not _ainda_espera(tipo, alvo):
+                return ""
+            if tentativa == 0:
+                fala = texto + (" Diga sim ou não." if tipo == "aprovacao" else "")
+            else:
+                fala = "Não entendi. É sim ou não?" if tipo == "aprovacao" else "Não ouvi. Pode repetir a resposta?"
+            ilha("falando", fala[:120], humor="pensando")
+            _falar_e_esperar(fala)
+            ilha("ouvindo", "Sim ou não?" if tipo == "aprovacao" else "Sua resposta…")
+            ouvido = ouvir()
+            if not ouvido:
+                continue
+            if tipo == "aprovacao":
+                sim = iniciativa.entender_sim_nao(ouvido)
+                if sim is None:
+                    continue
+                PENDENTES[:] = [p for p in PENDENTES if p["id"] != alvo]
+                publicar("pendentes", {"lista": PENDENTES})
+                nucleo_cliente.post(f"/aprovacao/{alvo}", {"sim": sim, "resposta": ouvido})
+                ilha("aviso", "Pode seguir" if sim else "Não deixei", sub=f"você disse: {ouvido[:70]}",
+                     icone="ok" if sim else "x", cor="verde" if sim else "ambar", dur=3)
+                _falar_e_esperar("Beleza, liberei." if sim else "Certo, não deixei.")
+                return "sim" if sim else "nao"
+            nucleo_cliente.post(f"/tarefa/{alvo}/responder", {"texto": ouvido})
+            ilha("aviso", "Repassei a resposta", sub=ouvido[:90], icone="ok", cor="verde", dur=3)
+            _falar_e_esperar("Anotado, repassei.")
+            return "respondido"
+        if PENDENTES:   # não entendeu: fica na ilha para ele apertar
+            _mostrar_pendente()
+        else:
+            ilha("repouso")
+        return ""
+    finally:
+        _ocupado.release()
 
 
 def _ferramenta_trabalho(nome: str, args: dict) -> str:
