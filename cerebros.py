@@ -92,7 +92,7 @@ def conversar(estado: dict, ativas: set[str], **kw) -> dict:
                 return aovivo.conversar(estado, ativas, **kw)
             kw2 = {k: v for k, v in kw.items() if k != "tocar"}
             return pipeline.conversar(cid, estado, ativas, chaves=ks, **kw2)
-        except (aovivo.SemFala, aovivo._JaFalou):
+        except (aovivo.SemFala, aovivo._JaFalou, aovivo.Parou, aovivo.SemVoz):
             raise
         except Exception as e:  # noqa: BLE001 — tenta o próximo
             print(f"[cérebro {cid}] {e}")

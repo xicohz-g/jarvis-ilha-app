@@ -484,3 +484,14 @@ body.config .dica { display: none; }
 .foto-grande { max-width: 88%; max-height: 88%; border-radius: 16px; }
 #recado { position: absolute; z-index: 60; left: 50%; bottom: 28px; transform: translate(-50%, 20px); max-width: 70%; padding: 11px 18px; border-radius: 20px; background: #F2F4F7; color: #14161A; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
 #recado.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* ligar e desligar a ilha, sempre à mão */
+.ilha-liga { display: flex; align-items: center; justify-content: space-between; margin: 0 8px 6px; padding: 7px 10px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--texto-2, var(--texto)); font: inherit; font-size: 13px; cursor: pointer; }
+.ilha-liga:hover { background: color-mix(in srgb, var(--texto) 6%, transparent); }
+.ilha-liga:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+.ilha-liga i { width: 30px; height: 18px; border-radius: 9px; background: color-mix(in srgb, var(--texto) 20%, transparent); position: relative; transition: background .18s; }
+.ilha-liga i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .18s; }
+.ilha-liga[aria-checked="true"] i { background: var(--acento); }
+.ilha-liga[aria-checked="true"] i::after { transform: translateX(12px); }
+@media (prefers-reduced-motion: reduce) { .ilha-liga i, .ilha-liga i::after { transition: none; } }

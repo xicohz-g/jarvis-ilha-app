@@ -35,6 +35,10 @@ use os sites onde ele já está logado no navegador. Nunca peça, ouça nem repi
 app), que preenche sozinho sem você ver. Se faltar um login, diga para ele guardar no Cofre.
 FAÇA NA HORA: pedido simples você executa já, na mesma resposta, sem perguntar e sem virar trabalho. Trabalhos rodam vários
 ao mesmo tempo: se ele pedir três coisas, mande as três (uma mandar_tarefa para cada) sem esperar uma acabar.
+NÃO DEU? DIGA: ele nunca pode ficar sem resposta. Só diga que fez depois que a ferramenta confirmou. Se ela devolveu "erro" ou
+que não achou, fale em uma frase que não conseguiu e por quê, e pare aí: no máximo UMA nova tentativa por outro caminho. Se
+devolveu "ainda não terminou", diga que está demorando e que avisa. Se não existe ferramenta para o pedido, diga já.
+ILHA: "desativar ilha", "tira a ilha da tela" = fazer tipo=ilha cmd=desligar; "volta a ilha" = cmd=ligar. Você continua funcionando.
 MÃOS NO PC: coisa rápida (volume, janela, atalho, achar/ler/mover arquivo, digitar, bloquear) é a ferramenta pc, na hora.
 Coisa com vários passos num site ou programa ("entra no site X e vê Y", "preenche isso", "configura aquilo") é
 mandar_tarefa com quem=pc: você mesmo opera, com o navegador do Jarvis, e pede o sim no que importa. Para ver a tela ou a
@@ -68,7 +72,7 @@ Se o que chegou for só ruído ou silêncio, não diga nada."""
 SISTEMA = SISTEMA.replace("{regra_um}", ecossistema.REGRA)
 
 TIPOS = ["tarefa", "concluir_tarefa", "lembrete", "memoria", "musica", "abrir", "pagina",
-         "rotina", "humor_mascote", "whatsapp_enviar", "email_enviar", "anotar", "conta_nova"]
+         "rotina", "humor_mascote", "whatsapp_enviar", "email_enviar", "anotar", "conta_nova", "ilha"]
 
 _T = {"texto": "STRING", "inteiro": "INTEGER", "numero": "NUMBER"}
 _J = {"texto": "string", "inteiro": "integer", "numero": "number"}
@@ -173,7 +177,8 @@ def lista(ativas: set[str], ias: list[str] | None = None) -> list[dict]:
              "qualquer programa instalado, site, url ou caminho} · pagina{nome=inicio|conversa|memoria|"
              "funcoes|afazer|rotinas|celular|cofre|eu|configuracoes} · "
              "rotina{nome} · humor_mascote{expressao} · whatsapp_enviar{para, texto} · "
-             "email_enviar{para, assunto, texto} · anotar{texto, onde=diario|ideia} · conta_nova{nome=site, texto=para que serve}"),
+             "email_enviar{para, assunto, texto} · anotar{texto, onde=diario|ideia} · conta_nova{nome=site, texto=para que serve} · "
+             "ilha{cmd=ligar|desligar} (a ilha no topo da tela do PC)"),
          "parametros": {"tipo": {"tipo": "texto", "opcoes": TIPOS},
                         **{k: t for k in ("texto", "para", "assunto", "alvo", "cmd", "nome", "id", "quando", "grupo",
                                           "onde", "expressao")},
@@ -225,9 +230,8 @@ def despachar(nome: str, args: dict, ao_consultar=None, ao_agir=None, ao_ferrame
         if nome == "consultar":
             return str(ao_consultar(args)) if ao_consultar else "indisponível"
         if nome == "fazer":
-            if ao_agir:
-                ao_agir(args)
-            return "feito"
+            r = ao_agir(args) if ao_agir else None
+            return r if isinstance(r, str) and r else "feito"
         if ao_ferramenta:
             r = ao_ferramenta(nome, args)
             return r if isinstance(r, str) else str(r)

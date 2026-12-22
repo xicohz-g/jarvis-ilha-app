@@ -328,6 +328,7 @@
         <div class="sub" style="margin:12px 0 8px">Veja na ilha de verdade, lá no topo da tela:</div>
         <div class="chips" style="justify-content:center">${[["ouvindo", "Ouvindo"], ["pensando", "Pensando"], ["falando", "Falando"], ["aviso", "Aviso"], ["trabalhando", "Trabalhando"]].map(([k, n]) => `<button class="chip" data-demo="${k}">${n}</button>`).join("")}</div></div>
         <div class="cartao" style="margin-top:14px;padding:4px 18px">
+        ${ajuste("Mostrar a ilha na tela", "Desligada, eu continuo ouvindo pelo atalho e abro pelo ícone perto do relógio. Também vale dizer “desativar ilha”.", alternar(e.ligada !== false, 'data-e="ligada"'))}
         ${ajuste("Mostrar a hora", "", alternar(e.hora !== false, 'data-e="hora"'))}
         ${ajuste("Esconder em tela cheia", "Some quando um jogo ou vídeo está em tela cheia.", alternar(e.esconder_tela_cheia !== false, 'data-e="esconder_tela_cheia"'))}
         ${ajuste("Ao clicar na ilha", "", `<div class="chips"><button class="chip ${e.clique !== "falar" ? "on" : ""}" data-clique="abrir">Abrir o app</button><button class="chip ${e.clique === "falar" ? "on" : ""}" data-clique="falar">Começar a ouvir</button></div>`)}</div>`;

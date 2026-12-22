@@ -44,6 +44,7 @@ class Voz(
 
     private var comecou = 0L                         // quando a fala começou: apertos seguidos não reiniciam
     private var focoEm = 0L
+    private var pensandoDesde = 0L
     private var esperandoLigar = 0L                  // chamou sem ligação: começa sozinho quando ligar
     private var textoEsperando = ""
 
@@ -57,7 +58,7 @@ class Voz(
     fun tocar() = when (estado) {
         E.PARADO -> comecar()
         E.OUVINDO -> if (SystemClock.elapsedRealtime() - comecou > 900) terminarFala() else Unit
-        E.PENSANDO -> parar()
+        E.PENSANDO -> if (SystemClock.elapsedRealtime() - pensandoDesde > 700) comecar() else Unit      // pode falar outra coisa sem esperar
         E.FALANDO -> comecar()
     }
 
@@ -145,7 +146,7 @@ class Voz(
         main.postDelayed({ if (estado == E.PARADO) soltarSom() }, 350)
     }
 
-    private fun mudar(e: E) { estado = e; if (e != E.OUVINDO) nivel = 0f; aoMudar(JSONObject().put("t", "voz").put("e", "estado").put("estado", e.name.lowercase())) }
+    private fun mudar(e: E) { estado = e; if (e != E.OUVINDO) nivel = 0f; if (e == E.PENSANDO) pensandoDesde = SystemClock.elapsedRealtime(); aoMudar(JSONObject().put("t", "voz").put("e", "estado").put("estado", e.name.lowercase())) }
     private fun aviso(e: String, t: String) = aoMudar(JSONObject().put("t", "voz").put("e", e).put("texto", t))
     fun nivelAgora(): Float = if (estado == E.FALANDO) falante?.nivel() ?: 0.4f else nivel
 

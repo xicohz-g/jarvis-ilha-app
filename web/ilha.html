@@ -120,12 +120,14 @@
     <span class="texto" id="pensando-txt"></span>
     <span class="espaco"></span>
     <span class="pontinhos verde"><i></i><i></i><i></i></span>
+    <button class="bt" data-acao="falar" title="Falar outra coisa"></button>
     <button class="bt" data-acao="cancelar" title="Cancelar"></button>
     <button class="bt" data-acao="expandir" title="Abrir a conversa"></button>
   </div>
   <div class="camada" data-m="falando">
     <div class="mini mini-grande" data-mascote="falando"></div>
     <div class="fala-box" id="fala-box"></div>
+    <button class="bt" data-acao="falar" title="Falar agora"></button>
     <button class="bt" data-acao="calar" title="Parar de falar"></button>
   </div>
   <div class="camada" data-m="aviso">
@@ -161,6 +163,7 @@
   // ícones dos botões
   document.querySelectorAll('[data-acao="cancelar"],[data-acao="fechar-aviso"],[data-acao="calar"]').forEach((b) => b.innerHTML = J.icone("x"));
   document.querySelectorAll('[data-acao="expandir"]').forEach((b) => b.innerHTML = J.icone("expandir"));
+  document.querySelectorAll('[data-acao="falar"]').forEach((b) => b.innerHTML = J.icone("mic"));
   $("#bt-mic").innerHTML = J.icone("mic");
 
   let entalho = {};
@@ -172,10 +175,10 @@
       case "repouso": return [146 - (entalho.hora === false ? 42 : 0), 34];
       case "espiar": return [268, 38];
       case "ouvindo": return [430, 40];
-      case "pensando": return [Math.max(300, Math.min(560, 150 + textoLargura(info.texto))), 40];
+      case "pensando": return [Math.max(300, Math.min(560, 184 + textoLargura(info.texto))), 40];
       case "falando": {
-        const w = 580; const linhas = Math.ceil(textoLargura(info.texto) / (w - 90));
-        return [Math.max(340, Math.min(w, 110 + textoLargura(info.texto))), linhas <= 1 ? 42 : linhas === 2 ? 56 : 74];
+        const w = 610; const linhas = Math.ceil(textoLargura(info.texto) / (w - 124));
+        return [Math.max(340, Math.min(w, 144 + textoLargura(info.texto))), linhas <= 1 ? 42 : linhas === 2 ? 56 : 74];
       }
       case "aviso": return [400, 74];
       case "confirmar": return [500, 74];
@@ -315,6 +318,7 @@
       e.stopPropagation();
       if (b.id === "bt-mic") return J.api.post("/api/ouvir", { acao: "comecar" });
       const a = b.dataset.acao;
+      if (a === "falar") return J.api.post("/api/ouvir", { acao: "comecar" });
       if (a === "cancelar") return J.api.post("/api/ouvir", { acao: "cancelar" });
       if (a === "expandir") return J.api.post("/api/host", { cmd: "abrir_app", pagina: "conversa" });
       if (a === "calar") return J.api.post("/api/host", { cmd: "calar" });

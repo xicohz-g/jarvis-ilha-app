@@ -31,6 +31,9 @@ class _Host:
         self.falas.append(texto)
         servidor.FALA_ACABOU.set()
 
+    def comando(self, nome, d):
+        pass
+
 
 @pytest.fixture
 def srv(monkeypatch):
@@ -73,4 +76,4 @@ def test_repassa_resposta_de_pergunta(srv):
 def test_silencio_deixa_na_ilha(srv):
     servidor, host, posts = srv
     assert servidor._iniciativa("aprovacao", "a3", "Posso?", ouvir=lambda: "") == ""
-    assert posts == [] and not servidor._ocupado.locked()
+    assert posts == [] and servidor.vez.atual() is None

@@ -177,7 +177,7 @@ def _modelos(estado: dict) -> tuple[str, ...]:
 
 
 def pensar(estado: dict, texto: str = "", audio_wav: bytes | None = None, ativas: set[str] | None = None,
-           resultados: str = "") -> dict:
+           resultados: str = "", prazo: float = 8) -> dict:
     """Devolve {"ouvi","resposta","humor","consultas","acoes","modelo"} ou levanta RuntimeError."""
     from google import genai
     from google.genai import types
@@ -207,10 +207,12 @@ def pensar(estado: dict, texto: str = "", audio_wav: bytes | None = None, ativas
         response_mime_type="application/json",
         temperature=0.6,
     )
-    ultimo = ""
+    ultimo, comeco = "", time.time()
     for chave in ks:
-        cli = genai.Client(api_key=chave, http_options={"timeout": 25_000})
+        cli = genai.Client(api_key=chave, http_options={"timeout": 10_000})      # 10 s é o mínimo que o Gemini aceita
         for modelo in _modelos(estado):
+            if time.time() - comeco > prazo:         # melhor dizer que não deu do que deixar ele esperando
+                raise RuntimeError("O Gemini não respondeu a tempo. " + ultimo)
             slot = chave[-6:] + modelo
             if _descanso.get(slot, 0) > time.time():
                 continue

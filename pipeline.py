@@ -42,7 +42,7 @@ def transcrever(wav_bytes: bytes) -> str:
 class _Claude:
     def __init__(self, chave: str, modelo: str):
         import anthropic
-        self.cli = anthropic.Anthropic(api_key=chave)
+        self.cli = anthropic.Anthropic(api_key=chave, timeout=30, max_retries=1)
         self.modelo = modelo or MODELOS["claude"]
         self.msgs: list[dict] = []
 
@@ -77,7 +77,7 @@ class _OpenAI:
     def pedir(self, sistema, fs):
         import httpx
         cab = {"Authorization": f"Bearer {self.chave}"} if self.chave else {}
-        r = httpx.post(self.base + "/chat/completions", headers=cab, timeout=90, json={
+        r = httpx.post(self.base + "/chat/completions", headers=cab, timeout=30, json={
             "model": self.modelo, "messages": [{"role": "system", "content": sistema}] + self.msgs,
             "tools": ferramentas.para_openai(fs)})
         if r.status_code >= 400:
@@ -118,9 +118,9 @@ def criar(provedor: str, chaves: dict, modelo: str = ""):
 
 def conversar(provedor: str, estado: dict, ativas: set[str], texto: str = "", audio_wav: bytes | None = None,
               microfone=None, ao_consultar=None, ao_agir=None, ao_falar=None, ao_ferramenta=None,
-              chaves: dict | None = None, ia=None, **_) -> dict:
+              chaves: dict | None = None, ia=None, parar=None, ao_texto=None, **_) -> dict:
+    import aovivo
     if microfone is not None:
-        import aovivo
         microfone.acabou.wait()
         if not microfone.wav:
             raise aovivo.SemFala()
@@ -129,12 +129,16 @@ def conversar(provedor: str, estado: dict, ativas: set[str], texto: str = "", au
         texto = transcrever(audio_wav)
     if not texto.strip():
         return {"ouvi": "", "resposta": "", "humor": "feliz", "modelo": provedor, "tocou": False}
+    if ao_texto and audio_wav:
+        ao_texto("eu", texto)
     ia = ia or criar(provedor, chaves or {}, estado.get("cerebro", {}).get("modelo_" + provedor, ""))
     fs = ferramentas.lista(ativas)
     sistema = ferramentas.SISTEMA.format(**cerebro._contexto(estado, ativas))
     ia.comecar(estado.get("conversa", [])[-10:], texto)
     resposta = ""
     for _volta in range(MAX_VOLTAS):
+        if parar is not None and parar.is_set():
+            raise aovivo.Parou()
         resposta, chamadas = ia.pedir(sistema, fs)
         if not chamadas:
             break

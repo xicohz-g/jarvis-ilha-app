@@ -27,10 +27,11 @@ import cerebro
 import dados
 import funcoes
 import sistema
+import vez
 import voz
 
 WEB = Path(__file__).resolve().parent / "web"
-VERSAO = "2.0"
+VERSAO = "2.1"
 
 HOST = None  # objeto com .falar(caminho_mp3, texto) e .comando(nome, dict)
 
@@ -56,17 +57,37 @@ CEL = None  # celular.Celular (ligado pelo iniciar)
 
 
 def ilha(modo: str, texto: str = "", **extra) -> None:
+    v = vez.minha()
+    if vez.cortada() or (v and v.parar.is_set() and modo != "repouso"):
+        return                      # sobra de uma conversa que ele já interrompeu
+    if v and modo == "falando":
+        v.respondeu = True
     with _ilha_trava:
         ILHA.clear()
         ILHA.update({"modo": modo, "texto": texto, **extra})
         publicar("ilha", dict(ILHA))
     if CEL:
         CEL.estado(modo)
+    if HOST and not ilha_ligada():
+        HOST.comando("sem_ilha", {"modo": modo, "texto": texto, "sub": extra.get("sub", "")})
+
+
+def ilha_ligada() -> bool:
+    return dados.ler()["entalho"].get("ligada", True) is not False
+
+
+def ligar_ilha(ligada: bool) -> str:
+    """Mostra ou tira a ilha da tela. O Jarvis continua o mesmo: voz, atalho, janela e celular."""
+    dados.mudar(lambda d: d["entalho"].__setitem__("ligada", bool(ligada)))
+    publicar("config", {"secao": "entalho", "valores": dados.ler()["entalho"]})
+    if HOST:
+        HOST.comando("ilha", {"ligada": bool(ligada)})
+    return ("A ilha voltou para o topo da tela." if ligada else
+            "Tirei a ilha da tela. Continuo ouvindo pelo atalho, e você me abre no ícone perto do relógio.")
 
 
 # ---------------- conversa ----------------
 _parar_ouvir = threading.Event()
-_ocupado = threading.Lock()
 _ultimo_nivel = [0.0]
 
 
@@ -85,43 +106,174 @@ def _modo_voz() -> str:
     return dados.ler()["ajustes"].get("modo_voz", "apertar")
 
 
-def ouvir_e_responder(continuacao: bool = False) -> None:
-    if not _ocupado.acquire(blocking=False):
+PRAZO_RESPOSTA = 18          # sem nenhuma resposta até aqui: digo que não consegui e libero
+PRAZO_FERRAMENTA = {"ver": 14, "celular": 12}
+PRAZO_PADRAO = 8
+
+
+class _Qualquer:
+    """Vários avisos de parar vistos como um só."""
+
+    def __init__(self, *eventos):
+        self.eventos = eventos
+
+    def is_set(self) -> bool:
+        return any(e.is_set() for e in self.eventos)
+
+
+def _trocou(velha) -> None:
+    """Começou outra vez (ou ele cancelou): cala o que estiver tocando e guarda o que já foi dito."""
+    if HOST:
+        HOST.comando("parar_som", {})
+    FALA_ACABOU.set()
+    if velha and velha.guardar():
+        r = {"ouvi": "".join(velha.eu).strip(), "resposta": " ".join("".join(velha.ele).split()), "humor": "feliz"}
+        if r["ouvi"] or r["resposta"]:
+            _gravar_conversa(r, velha.origem)
+
+
+vez.AO_TROCAR = _trocou
+
+
+def apertou() -> None:
+    """Atalho, microfone do app ou da ilha: ouvindo, acabou de falar; em qualquer outra hora, ouço já."""
+    v = vez.atual()
+    if ILHA.get("modo") == "ouvindo" and v and v.origem != "celular":
+        _fim_conversa.set()
+        _parar_ouvir.set()
+    else:
+        threading.Thread(target=ouvir_e_responder, daemon=True).start()
+
+
+def calar() -> None:
+    """Para tudo o que é conversa: escutar, pensar e falar. Trabalhos seguem."""
+    _fim_conversa.set()
+    _parar_ouvir.set()
+    vez.cortar()
+    FALA_ACABOU.set()
+    if ILHA.get("modo") in ("ouvindo", "pensando", "falando", "trabalhando"):
+        _mostrar_pendente() if PENDENTES else ilha("repouso")
+
+
+def _nao_deu(origem: str = "pc", frase: str = "") -> None:
+    """Nunca some calado: diz que não conseguiu e já está livre para a próxima."""
+    import registro
+    registro.anotar("sem_resposta", "a IA não respondeu", origem=origem)
+    frase = frase or "Não consegui responder agora. Pode falar de novo."
+    _gravar_conversa({"ouvi": "", "resposta": frase, "humor": "triste"}, origem)
+    falar(frase, humor="triste", origem=origem)
+
+
+def _desistir(v) -> None:
+    ouvi = "".join(v.eu).strip()
+    if v.guardar() and ouvi:
+        _gravar_conversa({"ouvi": ouvi, "resposta": "", "humor": "feliz"}, v.origem)
+    with vez.abrir(v.origem):
+        _nao_deu(v.origem)
+    if v.origem == "pc" and _modo_voz() == "conversa" and not _fim_conversa.is_set():
+        _continuar_conversa()
+
+
+# ---------------- ferramentas com prazo ----------------
+_ROTULO = {"abrir": "abrir", "pc": "mexer no PC", "celular": "mexer no celular", "funcao": "cuidar da função",
+           "mandar_tarefa": "passar o trabalho", "consultar": "buscar isso", "ver": "olhar isso", "fazer": "fazer isso"}
+_AINDA = "AINDA NÃO TERMINOU"
+_SO_OLHAR = {"consultar", "ver", "eu", "ver_trabalhos"}
+
+
+def _com_prazo(v, nome: str, args: dict, fn, seg: float = 0):
+    """A ferramenta que demora não segura a conversa: continua por trás e eu aviso quando acabar."""
+    def tarde(motivo, res, erro):
+        if motivo == "cortada" and (nome in _SO_OLHAR or not erro):
+            return                      # ele mudou de assunto: só interrompo se algo que ele pediu falhou
+        _entregar_depois(nome, args, res, erro, "".join(v.eu).strip() if v else "", v.origem if v else "pc")
+    try:
+        return vez.com_prazo(v, seg or PRAZO_FERRAMENTA.get(nome, PRAZO_PADRAO), fn, tarde)
+    except vez.Demorou:
+        return (_AINDA + ". Continuo por trás e aviso quando acabar. Diga a ele em uma frase curta que está "
+                "demorando e que você avisa, sem dizer que deu certo, e siga a conversa.")
+    finally:
+        if v and v.desde:
+            v.desde = time.time()          # o prazo da resposta recomeça depois de cada ferramenta
+
+
+def _frase_do_resultado(nome: str, args: dict, res, erro, pedido: str) -> str:
+    """O que contar a ele quando a IA da voz não contou."""
+    texto = str(res or "")
+    if texto.startswith(_AINDA):
+        return "Está demorando um pouco. Continuo aqui e aviso quando acabar."
+    if getattr(res, "jpg", b""):
+        import visao
+        try:
+            return visao.olhar(args.get("pergunta") or pedido, imagem=res.jpg)
+        except Exception:  # noqa: BLE001
+            return "Olhei, mas não consegui entender a imagem. Tenta de novo?"
+    if erro or texto.startswith("erro:"):
+        que = _ROTULO.get("abrir" if args.get("tipo") == "abrir" else nome, "fazer isso")
+        alvo = str(args.get("alvo") or "") if args.get("tipo") == "abrir" else ""
+        motivo = (str(erro) if erro else texto[5:]).strip().rstrip(".")[:180]
+        return f"Não consegui {que}{' ' + alvo if alvo else ''}: {motivo}."
+    if nome in ("fazer", "mandar_tarefa", "pc", "celular") and len(texto) < 200:
+        return "Feito." if texto in ("", "feito") else texto
+    try:
+        r = cerebro.pensar(dados.ler(), texto=pedido or "O que você achou?", resultados=texto, ativas=set(), prazo=8)
+        return r["resposta"] or texto[:240]
+    except Exception:  # noqa: BLE001
+        return texto[:240]
+
+
+def _entregar_depois(nome: str, args: dict, res, erro, pedido: str, origem: str) -> None:
+    frase = _frase_do_resultado(nome, args, res, erro, pedido)
+    _gravar_conversa({"ouvi": "", "resposta": frase, "humor": "triste" if erro else "feliz"}, origem)
+    for _ in range(120):                # não atropela a conversa de agora
+        if vez.atual() is None and ILHA.get("modo") not in ("falando", "ouvindo"):
+            break
+        time.sleep(0.5)
+    if origem == "celular":
+        publicar("lembrete", {"titulo": "Não consegui" if erro else "Terminei", "texto": frase[:300]})
         return
+    ilha("aviso", "Não consegui" if erro else "Terminei", sub=frase[:120], icone="alerta" if erro else "ok",
+         cor="vermelho" if erro else "verde", dur=6)
+    _falar_aviso(frase)
+
+
+def ouvir_e_responder(continuacao: bool = False) -> None:
+    with vez.abrir("pc") as v:
+        seguir = _ouvir_e_responder(v, continuacao)
+    if seguir:
+        threading.Thread(target=_continuar_conversa, daemon=True).start()
+
+
+def _ouvir_e_responder(v, continuacao: bool) -> bool:
     modo = _modo_voz()
     if not continuacao:
         _fim_conversa.clear()
-    seguir = False
-    try:
-        _parar_ouvir.clear()
-        ilha("ouvindo", "Pode falar…" if continuacao else ("Segure e fale…" if modo == "segurar" else "Fale…"))
-        erro_mic = []
-        # segurar: só para quando ele solta a tecla; voz ativa na continuação: espera até 7 s ele começar
-        extra = {"silencio_fim": 30.0, "max_seg": 60.0} if modo == "segurar" else {}
+    _parar_ouvir.clear()
+    ilha("ouvindo", "Pode falar…" if continuacao else ("Segure e fale…" if modo == "segurar" else "Fale…"))
+    erro_mic = []
+    # segurar: só para quando ele solta a tecla; voz ativa na continuação: espera até 7 s ele começar
+    extra = {"silencio_fim": 30.0, "max_seg": 60.0} if modo == "segurar" else {}
 
-        def gravar(ao_bloco):
-            try:
-                wav = voz.ouvir(_nivel, _parar_ouvir, microfone=dados.ler()["ajustes"].get("microfone", ""),
-                                ao_bloco=ao_bloco, **extra)
-            except Exception as e:
-                erro_mic.append(e)
-                return None
-            if wav:
-                ilha("pensando", "…")
-            return wav
+    def gravar(ao_bloco):
+        try:
+            wav = voz.ouvir(_nivel, _Qualquer(_parar_ouvir, v.parar), microfone=dados.ler()["ajustes"].get("microfone", ""),
+                            ao_bloco=ao_bloco, **extra)
+        except Exception as e:
+            erro_mic.append(e)
+            return None
+        if wav and v.viva:
+            v.pensando()
+            ilha("pensando", "…")
+        return wav
 
-        # o Gemini ao vivo já vai recebendo a fala enquanto ela acontece
-        mic = aovivo.Gravacao(gravar)
-        r = _responder(microfone=mic)
-        if erro_mic:
-            ilha("aviso", "Não consegui abrir o microfone", sub=str(erro_mic[0])[:80], icone="mic", cor="vermelho")
-            time.sleep(3)
-            ilha("repouso")
-        seguir = modo == "conversa" and r != "sem_fala" and not erro_mic and not _fim_conversa.is_set()
-    finally:
-        _ocupado.release()
-    if seguir:
-        threading.Thread(target=_continuar_conversa, daemon=True).start()
+    # o Gemini ao vivo já vai recebendo a fala enquanto ela acontece
+    mic = aovivo.Gravacao(gravar)
+    r = _responder(microfone=mic)
+    if erro_mic:
+        ilha("aviso", "Não consegui abrir o microfone", sub=str(erro_mic[0])[:80], icone="mic", cor="vermelho")
+        time.sleep(3)
+        ilha("repouso")
+    return modo == "conversa" and r not in ("sem_fala", "parou") and v.viva and not erro_mic and not _fim_conversa.is_set()
 
 
 def _continuar_conversa() -> None:
@@ -129,19 +281,22 @@ def _continuar_conversa() -> None:
     if ILHA.get("modo") == "falando":
         FALA_ACABOU.wait(60)
     time.sleep(0.5)   # deixa o eco do alto-falante sumir
-    if _fim_conversa.is_set() or ILHA.get("modo") not in ("repouso", "espiar"):
+    if _fim_conversa.is_set() or vez.atual() or ILHA.get("modo") not in ("repouso", "espiar"):
         return
     ouvir_e_responder(continuacao=True)
 
 
 def conversar_texto(texto: str, origem: str = "pc") -> None:
-    with _ocupado:
+    with vez.abrir(origem) as v:
+        v.pensando()
+        v.legenda("eu", texto)
         ilha("pensando", texto)
         _responder(texto=texto, origem=origem)
 
 
 def conversar_audio(wav: bytes, origem: str = "celular") -> None:
-    with _ocupado:
+    with vez.abrir(origem) as v:
+        v.pensando()
         ilha("pensando", "…")
         _responder(audio=wav, origem=origem)
 
@@ -399,6 +554,12 @@ def _ferramenta_celular(a: dict) -> str:
 def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc", microfone=None) -> None:
     """Gemini ao vivo (voz direta); se ele não conectar, cai no cérebro antigo por pedido."""
     _ORIGEM[0] = origem
+    v = vez.minha()
+    if v is None:
+        with vez.abrir(origem) as v:
+            v.pensando()
+            return _responder(texto, audio, origem, microfone)
+    vez.vigiar(v, PRAZO_RESPOSTA, lambda: _desistir(v))
     feito = _na_hora(texto, origem)
     if feito:
         return falar(feito, origem=origem)
@@ -407,20 +568,40 @@ def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc", 
     aj = estado["ajustes"]
     tocar = origem == "pc" and aj.get("falar", True)
 
+    # estes ganchos rodam noutras threads: a vez vai junto, senão a sobra de uma conversa velha mexeria na nova
     def ao_consultar(c):
-        ilha("trabalhando", "Olhando " + _NOMES_FONTE.get(c.get("fonte"), "isso"), icone="lupa")
-        return consultar(c)
+        def buscar():
+            ilha("trabalhando", "Olhando " + _NOMES_FONTE.get(c.get("fonte"), "isso"), icone="lupa")
+            return consultar(c)
+        return _com_prazo(v, "consultar", c, buscar)
 
-    def ao_agir(a):
-        executar(a)   # erro sobe: ferramentas.despachar devolve "erro: …" para o cérebro explicar
+    def ao_agir(a):          # erro sobe: ferramentas.despachar devolve "erro: …" para o cérebro explicar
+        return _com_prazo(v, "fazer", a, lambda: executar(a))
+
+    def ao_falar(t):
+        v.respondeu = True
+        if v.viva:
+            ilha("falando", t or "…", humor="feliz")
 
     try:
         r = cerebros.conversar(estado, ativas, texto=texto, audio_wav=audio, microfone=microfone,
-                             ao_consultar=ao_consultar, ao_agir=ao_agir, tocar=tocar, ao_ferramenta=ao_ferramenta,
-                             ao_falar=lambda t: ilha("falando", t or "…", humor="feliz"))
+                             ao_consultar=ao_consultar, ao_agir=ao_agir, tocar=tocar, parar=v.parar,
+                             ao_ferramenta=lambda n, a: _com_prazo(v, n, a, lambda: ao_ferramenta(n, a)),
+                             ao_texto=v.legenda, ao_falar=ao_falar)
     except aovivo.SemFala:
-        ilha("repouso")
+        if microfone is not None and microfone.wav:      # gravou, mas era só barulho
+            ilha("aviso", "Não ouvi direito", sub="Fala de novo?", icone="mic", cor="ambar", dur=2.5)
+        else:
+            ilha("repouso")
         return "sem_fala"
+    except aovivo.Parou:
+        ilha("repouso")
+        return "parou"
+    except aovivo.SemVoz as e:          # fez, mas a IA calou: conto eu mesmo
+        n, a, res = e.feitos[-1]
+        frase = _frase_do_resultado(n, a, res, None, e.ouvi or texto)
+        _guardar_conversa({"ouvi": e.ouvi or texto, "resposta": frase, "humor": "feliz"}, origem)
+        return falar(frase, origem=origem)
     except Exception as e:
         print(f"[ao vivo] {e}")
         if microfone is not None:
@@ -428,14 +609,20 @@ def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc", 
             audio = microfone.wav
             if not audio:
                 ilha("repouso")
-                return
+                return "sem_fala"
+        if not v.viva:
+            return "parou"
         if ILHA.get("modo") == "falando":   # caiu no meio da fala: não repete
             _voltar_repouso()
             return
         return _responder_antigo(texto=texto, audio=audio, origem=origem)
-    if not r["ouvi"] and not r["resposta"]:
-        ilha("repouso")
-        return "sem_fala"
+    if not v.viva:
+        return "parou"
+    if not r["resposta"]:
+        if not r["ouvi"]:
+            ilha("repouso")
+            return "sem_fala"
+        r = {**r, "resposta": "Ouvi, mas fiquei sem resposta para isso. Fala de outro jeito?", "humor": "triste", "tocou": False}
     _guardar_conversa(r, origem)
     if r.get("tocou"):
         _voltar_repouso()
@@ -445,18 +632,50 @@ def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc", 
 
 def conversar_celular(s) -> None:
     """Uma vez de conversa pelo celular (celular_voz.Sessao): a voz entra e sai por ela, o PC fica quieto."""
-    fim = time.time() + 6
-    while not _ocupado.acquire(timeout=0.2):
-        if s.parar.is_set():             # ele já apertou de novo: esta vez não vale mais
-            return s.acabar()
-        if time.time() > fim:
-            s.evento("erro", "Estou no meio de outra conversa no PC. Tenta de novo em instantes.")
-            return s.acabar()
+    if s.parar.is_set():                 # ele já apertou de novo: esta vez não vale mais
+        return s.acabar()
+    with vez.abrir("celular", s.parar) as v:
+        _conversar_celular(s, v)
+
+
+def _falar_no_celular(s, frase: str) -> None:
+    if frase and s.quer_voz and not s.parar.is_set():
+        mp3 = voz.preparar_fala(frase, dados.ler()["ajustes"].get("voz", "pt-BR-AntonioNeural"))
+        if mp3:
+            s.mp3(Path(mp3).read_bytes())
+            os.remove(mp3)
+
+
+def _conversar_celular(s, v) -> None:
+    def dizer(frase, ouvi=""):
+        v.respondeu = True
+        s.evento("resposta", frase, ouvi=ouvi)
+        _falar_no_celular(s, frase)
+
+    def desistir():
+        import registro
+        registro.anotar("sem_resposta", "a IA não respondeu", origem="celular")
+        frase = "Não consegui responder agora. Pode falar de novo."
+        ouvi = "".join(v.eu).strip()
+        if v.guardar():
+            _gravar_conversa({"ouvi": ouvi, "resposta": frase, "humor": "triste"}, "celular")
+        s.evento("resposta", frase, ouvi=ouvi)
+        mp3 = voz.preparar_fala(frase, dados.ler()["ajustes"].get("voz", "pt-BR-AntonioNeural")) if s.quer_voz else None
+        if mp3:
+            s.mp3(Path(mp3).read_bytes())
+            os.remove(mp3)
+        s.acabar()
+        if vez.atual() is None:
+            ilha("repouso")
+    vez.vigiar(v, PRAZO_RESPOSTA, desistir)
+    if s.texto:
+        v.pensando()
+        v.legenda("eu", s.texto)
     try:
         _ORIGEM[0] = "celular"
         feito = _na_hora(s.texto, "celular")
         if feito:
-            return s.evento("resposta", feito, ouvi=s.texto)
+            return dizer(feito, s.texto)
         _FOTO_JA[0] = None
         if s.texto and _OLHA.match(s.texto):
             import celular_mao
@@ -465,52 +684,69 @@ def conversar_celular(s) -> None:
         ativas = _ativas()
 
         def fase(modo, texto="", **extra):
+            if modo == "falando":
+                v.respondeu = True
             s.evento("fase", texto, modo=modo)
-            ilha(modo, texto, **extra)
+            if v.viva:
+                ilha(modo, texto, **extra)
 
         def consultar_(c):
             fase("trabalhando", "Olhando " + _NOMES_FONTE.get(c.get("fonte"), "isso"), icone="lupa")
-            return consultar(c)
+            return _com_prazo(v, "consultar", c, lambda: consultar(c))
 
         def ferramenta_(nome, args):
             s.evento("fase", _FASE_VER.get(args.get("onde")) if nome == "ver" and args.get("onde") in _FASE_VER
                      else _FASE_FERRAMENTA.get(nome, "Fazendo"), modo="trabalhando")
-            return ao_ferramenta(nome, args)
+            return _com_prazo(v, nome, args, lambda: ao_ferramenta(nome, args))
 
         def gravar(ao_bloco):
             wav = s.gravar(ao_bloco)
             if wav:
+                v.pensando()
                 fase("pensando", "…")
             return wav
+
+        def legenda(quem, trecho):
+            v.legenda(quem, trecho)
+            s.evento("legenda", trecho, de=quem)
         mic = None if s.texto else aovivo.Gravacao(gravar)
         fase("pensando" if s.texto else "ouvindo", s.texto or "Falando pelo celular…")
         try:
             r = cerebros.conversar(estado, ativas, texto=s.texto, microfone=mic, tocar=False, ao_consultar=consultar_,
-                                   ao_agir=lambda a: executar(a), ao_ferramenta=ferramenta_, ao_audio=s.audio, parar=s.parar,
-                                   ao_texto=lambda q, t: s.evento("legenda", t, de=q),
+                                   ao_agir=lambda a: _com_prazo(v, "fazer", a, lambda: executar(a)), ao_ferramenta=ferramenta_, ao_audio=s.audio, parar=s.parar,
+                                   ao_texto=legenda,
                                    ao_falar=lambda t: fase("falando", t or "…", humor="feliz"))
         except aovivo.SemFala:
             return s.evento("vazio", "Não ouvi nada.")
-        except aovivo._JaFalou:
+        except (aovivo._JaFalou, aovivo.Parou):
+            if v.guardar():
+                _gravar_conversa({"ouvi": "".join(v.eu).strip(), "resposta": " ".join("".join(v.ele).split()), "humor": "feliz"}, "celular")
             return
+        except aovivo.SemVoz as e:       # fez, mas a IA calou: conto eu mesmo
+            n, a, res = e.feitos[-1]
+            r = {"ouvi": e.ouvi or s.texto, "resposta": _frase_do_resultado(n, a, res, None, e.ouvi or s.texto), "humor": "feliz"}
         except Exception as e:  # noqa: BLE001 — sem o ao vivo, tenta o cérebro por pedido
             print("[celular]", e)
-            r = cerebro.pensar(estado, texto=s.texto, audio_wav=mic.wav if mic else None, ativas=ativas)
-            for a in r.get("acoes") or []:
-                executar(a)
+            if mic and not mic.wav:
+                return s.evento("vazio", "Não ouvi nada.")
+            r = _pensar_e_agir(estado, s.texto, mic.wav if mic else None, ativas)
         if not r["ouvi"] and not r["resposta"]:
-            return s.evento("vazio", "Não ouvi nada.")
+            return s.evento("vazio", "Não ouvi direito. Fala de novo?")
+        if not r["resposta"]:
+            r["resposta"] = "Ouvi, mas fiquei sem resposta para isso. Fala de outro jeito?"
+        if not v.viva:
+            return
         _guardar_conversa(r, "celular")
-        s.evento("resposta", r["resposta"], ouvi=r["ouvi"])
-        if r["resposta"] and not r.get("tocou") and s.quer_voz and not s.parar.is_set():
-            mp3 = voz.preparar_fala(r["resposta"], estado["ajustes"].get("voz", "pt-BR-AntonioNeural"))
-            if mp3:
-                s.mp3(Path(mp3).read_bytes())
-                os.remove(mp3)
+        if r.get("tocou"):
+            s.evento("resposta", r["resposta"], ouvi=r["ouvi"])
+        else:
+            dizer(r["resposta"], r["ouvi"])
     except Exception as e:  # noqa: BLE001
-        s.evento("erro", str(e)[:200])
+        print("[celular]", e)
+        if v.viva and not v.respondeu:
+            v.respondeu = True
+            desistir()
     finally:
-        _ocupado.release()
         s.acabar()
         if PENDENTES:
             _mostrar_pendente()
@@ -525,6 +761,12 @@ _FASE_FERRAMENTA = {"ver": "Olhando a tela", "pc": "Mexendo no PC", "celular": "
 
 
 def _guardar_conversa(r: dict, origem: str) -> None:
+    v = vez.minha()
+    if v is None or v.guardar():
+        _gravar_conversa(r, origem)
+
+
+def _gravar_conversa(r: dict, origem: str) -> None:
     def guardar(d):
         if r["ouvi"]:
             d["conversa"].append({"id": dados.novo_id(), "de": "eu", "texto": r["ouvi"], "t": dados.agora(), "origem": origem})
@@ -541,46 +783,59 @@ def _guardar_conversa(r: dict, origem: str) -> None:
             CEL.log("jarvis", r["resposta"])
 
 
-def _responder_antigo(texto: str = "", audio: bytes | None = None, origem: str = "pc") -> None:
-    """Reserva: Gemini por pedido (JSON com resposta + ações) e voz do Edge."""
-    estado = dados.ler()
-    ativas = _ativas()
-    try:
-        r = cerebro.pensar(estado, texto=texto, audio_wav=audio, ativas=ativas)
-        if r["consultas"]:
-            if r["ouvi"]:
-                ilha("pensando", r["ouvi"])
-            nomes = {"whatsapp": "o WhatsApp", "whatsapp_conversa": "a conversa", "email": "os e-mails",
-                     "agenda": "a agenda", "clima": "o tempo", "obsidian": "suas notas", "arquivos": "seus arquivos",
-                     "pc": "o PC"}
-            partes = []
-            for c in r["consultas"]:
-                ilha("trabalhando", "Olhando " + nomes.get(c.get("fonte"), "isso"), icone="lupa")
-                partes.append(f"[{c.get('fonte')}{(' ' + str(c.get('termo'))) if c.get('termo') else ''}]\n{consultar(c)}")
-            ouvi = r["ouvi"]
-            r = cerebro.pensar(estado, texto=ouvi or texto, ativas=ativas, resultados="\n\n".join(partes))
-            r["ouvi"] = ouvi or r["ouvi"]
-    except Exception as e:
-        ilha("aviso", "Fiquei sem cérebro agora", sub=str(e)[:90], icone="alerta", cor="vermelho")
-        publicar("erro", {"texto": str(e)[:200]})
-        time.sleep(4)
-        ilha("repouso")
-        return
-    if not r["ouvi"] and not r["resposta"]:
-        ilha("repouso")
-        return
-    if r["ouvi"]:
-        ilha("pensando", r["ouvi"])
-    _guardar_conversa(r, origem)
+def _pensar_e_agir(estado: dict, texto: str, audio: bytes | None, ativas: set[str]) -> dict:
+    """Uma resposta por pedido, com as buscas e ações. O que falhar entra na resposta: nunca digo que fiz sem ter feito."""
+    r = cerebro.pensar(estado, texto=texto, audio_wav=audio, ativas=ativas)
+    v = vez.minha()
+    if r["ouvi"] and v and audio:
+        v.legenda("eu", r["ouvi"])
+    if r["consultas"]:
+        partes = []
+        for c in r["consultas"]:
+            ilha("trabalhando", "Olhando " + _NOMES_FONTE.get(c.get("fonte"), "isso"), icone="lupa")
+            partes.append(f"[{c.get('fonte')}{(' ' + str(c.get('termo'))) if c.get('termo') else ''}]\n"
+                          + str(_com_prazo(v, "consultar", c, lambda c=c: consultar(c))))
+        ouvi = r["ouvi"]
+        r = cerebro.pensar(estado, texto=ouvi or texto, ativas=ativas, resultados="\n\n".join(partes))
+        r["ouvi"] = ouvi or r["ouvi"]
+    if v and not v.viva:
+        return r                         # ele já falou outra coisa: não ajo por um pedido antigo
+    falhas = []
     for a in r["acoes"]:
         try:
-            executar(a)
-        except Exception:
-            pass
+            _com_prazo(v, "fazer", a, lambda a=a: executar(a))
+        except Exception as e:  # noqa: BLE001
+            falhas.append(_frase_do_resultado("fazer", a, None, e, ""))
+    if falhas:
+        r.update(resposta=" ".join(falhas), humor="triste")
+    return r
+
+
+def _responder_antigo(texto: str = "", audio: bytes | None = None, origem: str = "pc") -> None:
+    """Reserva: Gemini por pedido (JSON com resposta + ações) e voz do Edge."""
+    try:
+        r = _pensar_e_agir(dados.ler(), texto, audio, _ativas())
+    except Exception as e:
+        print("[reserva]", str(e)[:200])
+        publicar("erro", {"texto": str(e)[:200]})
+        v = vez.minha()
+        if v and not v.viva:
+            return "parou"
+        if texto or (v and v.eu):
+            _guardar_conversa({"ouvi": texto or "".join(v.eu).strip(), "resposta": "", "humor": "feliz"}, origem)
+        return _nao_deu(origem)
+    if not r["ouvi"] and not r["resposta"]:
+        ilha("aviso", "Não ouvi direito", sub="Fala de novo?", icone="mic", cor="ambar", dur=2.5)
+        return "sem_fala"
+    if not r["resposta"]:
+        r["resposta"] = "Ouvi, mas fiquei sem resposta para isso. Fala de outro jeito?"
+    _guardar_conversa(r, origem)
     falar(r["resposta"], humor=r["humor"], origem=origem)
 
 
 def falar(texto: str, humor: str = "feliz", origem: str = "pc") -> None:
+    if vez.cortada():
+        return
     if not texto:
         if ILHA.get("modo") not in ("confirmar",):
             ilha("repouso")
@@ -589,6 +844,8 @@ def falar(texto: str, humor: str = "feliz", origem: str = "pc") -> None:
     aj = dados.ler()["ajustes"]
     quer_voz = aj.get("falar", True) or origem == "celular"
     mp3 = voz.preparar_fala(texto, aj.get("voz", "pt-BR-AntonioNeural")) if quer_voz else None
+    if vez.cortada():                    # falou por cima enquanto a voz era gerada
+        return
     if mp3 and CEL and origem == "celular" and CEL.falar(str(mp3)):
         # a voz foi para o celular: o PC fica quieto
         time.sleep(min(20, 1.0 + len(texto) * 0.065))
@@ -844,7 +1101,8 @@ def _laco_iniciativa() -> None:
 
 def _ouvir_resposta() -> str:
     _parar_ouvir.clear()
-    wav = voz.ouvir(_nivel, _parar_ouvir, max_seg=20, silencio_fim=1.3,
+    v = vez.minha()
+    wav = voz.ouvir(_nivel, _Qualquer(_parar_ouvir, *([v.parar] if v else [])), max_seg=20, silencio_fim=1.3,
                     microfone=dados.ler()["ajustes"].get("microfone", ""))
     if not wav:
         return ""
@@ -859,14 +1117,14 @@ def _iniciativa(tipo: str, alvo: str, texto: str, ouvir=None) -> str:
     import nucleo_cliente
     ouvir = ouvir or _ouvir_resposta
     for _ in range(90):   # espera ele acabar de conversar com o Jarvis (até 3 min)
-        if ILHA.get("modo") not in ("ouvindo", "pensando", "falando") and _ocupado.acquire(blocking=False):
+        if ILHA.get("modo") not in ("ouvindo", "pensando", "falando") and vez.atual() is None:
             break
         time.sleep(2)
     else:
         return ""
-    try:
+    with vez.abrir("iniciativa") as v:
         for tentativa in range(2):
-            if not _ainda_espera(tipo, alvo):
+            if not v.viva or not _ainda_espera(tipo, alvo):
                 return ""
             if tentativa == 0:
                 fala = texto + (" Diga sim ou não." if tipo == "aprovacao" else "")
@@ -876,6 +1134,8 @@ def _iniciativa(tipo: str, alvo: str, texto: str, ouvir=None) -> str:
             _falar_e_esperar(fala)
             ilha("ouvindo", "Sim ou não?" if tipo == "aprovacao" else "Sua resposta…")
             ouvido = ouvir()
+            if not v.viva:               # ele preferiu falar outra coisa: o pedido fica na tela
+                return ""
             if not ouvido:
                 continue
             if tipo == "aprovacao":
@@ -898,8 +1158,6 @@ def _iniciativa(tipo: str, alvo: str, texto: str, ouvir=None) -> str:
         else:
             ilha("repouso")
         return ""
-    finally:
-        _ocupado.release()
 
 
 def _ferramenta_trabalho(nome: str, args: dict) -> str:
@@ -1036,20 +1294,29 @@ def executar(a: dict) -> None:
         conexoes.obsidian_anotar(a["texto"], "ideia" if a.get("onde") == "ideia" else "diario")
         return
     if t == "rotina":
+        alvo = (a.get("nome") or "").lower().strip()
+        if not alvo or not any(alvo == x["id"] or alvo in x["nome"].lower() for x in dados.ler()["rotinas"]):
+            raise RuntimeError(f"não existe rotina chamada “{a.get('nome') or ''}”")
         threading.Thread(target=rodar_rotina, args=(a.get("nome", ""),), daemon=True).start()
+        return
+    if t == "ilha":
+        ligar_ilha(a.get("cmd") != "desligar")
         return
     if t == "tarefa" and a.get("texto"):
         nova_tarefa(a["texto"])
     elif t == "concluir_tarefa":
-        alvo = (a.get("texto") or "").lower()
+        alvo, achou = (a.get("texto") or "").lower(), []
 
         def f(d):
             for x in d["tarefas"]:
                 if not x.get("feita") and alvo and alvo in x["texto"].lower():
                     x["feita"] = True
                     x["feita_em"] = dados.agora()
+                    achou.append(x)
                     return
         dados.mudar(f)
+        if not achou:
+            raise RuntimeError(f"não achei a tarefa “{a.get('texto') or ''}”")
         publicar("dados", {"parte": "tarefas"})
     elif t == "lembrete" and a.get("texto"):
         quando = None
@@ -1092,6 +1359,8 @@ def executar(a: dict) -> None:
         publicar("ir", {"pagina": a.get("nome") or "inicio"})
     elif t == "humor_mascote":
         publicar("humor", {"expressao": a.get("expressao") or "feliz"})
+    else:
+        raise RuntimeError(f"faltou informação para fazer “{t or 'isso'}”")
 
 
 def nova_tarefa(texto: str, quando: str = "") -> None:
@@ -1440,14 +1709,11 @@ class Tratador(BaseHTTPRequestHandler):
             return nucleo_cliente.post(p[len("/api/nucleo"):], c)
         if p == "/api/ouvir":
             if acao == "comecar":
-                if ILHA.get("modo") == "ouvindo":
-                    _parar_ouvir.set()
-                else:
-                    threading.Thread(target=ouvir_e_responder, daemon=True).start()
-            elif acao in ("parar", "cancelar"):
+                apertou()
+            elif acao == "parar":
                 _parar_ouvir.set()
-                if acao == "cancelar":
-                    ilha("repouso")
+            elif acao == "cancelar":
+                calar()
             return {"ok": True}
         if p == "/api/falar":
             t = (c.get("texto") or "").strip()
@@ -1466,6 +1732,8 @@ class Tratador(BaseHTTPRequestHandler):
                 import recursos
                 recursos.mapear(forcar=True)
                 return {"ok": True, "recursos": _recursos_resumo()}
+            if secao == "entalho" and "ligada" in val:
+                ligar_ilha(bool(val.pop("ligada")))
             if secao in ("conversar", "cerebro", "entalho", "conexoes_on", "celular", "rosto"):
                 dados.mudar(lambda d: d.setdefault(secao, {}).update(val))
                 publicar("config", {"secao": secao, "valores": dados.ler()[secao]})
@@ -1540,7 +1808,9 @@ class Tratador(BaseHTTPRequestHandler):
             publicar("conversa", {})
             return {"ok": True}
         if p == "/api/host":
-            if HOST:
+            if c.get("cmd") == "calar":
+                calar()
+            elif HOST:
                 HOST.comando(c.get("cmd", ""), c)
             return {"ok": True}
         if p == "/api/ilha":  # a ilha avisa que acabou um aviso
@@ -1648,6 +1918,7 @@ def _aquecer_voz() -> None:
         from google.genai import live, types  # noqa: F401
 
         import ferramentas
+        from faster_whisper import vad  # noqa: F401
         genai.Client(api_key="aquecendo")
         cerebro._contexto(dados.ler(), _ativas())
         ferramentas.lista(set())

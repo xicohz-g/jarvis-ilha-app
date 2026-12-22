@@ -62,7 +62,7 @@ def _web(url: str) -> QWebEngineView:
     return v
 
 
-def icone_mascote(tam: int = 64) -> QIcon:
+def icone_mascote(tam: int = 64, olhos: str = "#5CE1FF") -> QIcon:
     pm = QPixmap(tam, tam)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
@@ -73,7 +73,7 @@ def icone_mascote(tam: int = 64) -> QIcon:
     p.drawRoundedRect(4, 8, 56, 50, 20, 20)
     p.setBrush(QColor("#14161A"))
     p.drawRoundedRect(11, 17, 42, 31, 13, 13)
-    p.setBrush(QColor("#5CE1FF"))
+    p.setBrush(QColor(olhos))
     p.drawEllipse(QPoint(24, 32), 5, 5)
     p.drawEllipse(QPoint(40, 32), 5, 5)
     p.end()
@@ -121,7 +121,8 @@ class Jarvis(QObject):
         self.ilha.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.ilha.setGeometry(tela.x() + (tela.width() - self.ILHA_W) // 2, tela.y(), self.ILHA_W, self.ILHA_H)
         self.mascara(210, 64)
-        self.ilha.show()
+        if servidor.ilha_ligada():
+            self.ilha.show()
         # mantém a ilha por cima de tudo (alguns apps de tela cheia brigam por isso)
         self._topo = QTimer(self, interval=4000, timeout=self._por_cima)
         self._topo.start()
@@ -166,8 +167,6 @@ class Jarvis(QObject):
         self.ponte.fala.connect(self.tocar)
         servidor.HOST = HostServidor(self.ponte)
 
-        # ---- área de transferência ----
-
         # ---- atalho para falar ----
         self._tecla_antes = False
         self._atalho = QTimer(self, interval=35, timeout=self._ver_atalho)
@@ -176,10 +175,16 @@ class Jarvis(QObject):
         # ---- ícone perto do relógio ----
         self.bandeja = QSystemTrayIcon(icone_mascote(), self)
         menu = QMenu()
+        self._ac_ilha = QAction("Mostrar a ilha", menu, checkable=True)
+        self._ac_ilha.triggered.connect(lambda on: servidor.ligar_ilha(on))
+        menu.aboutToShow.connect(lambda: self._ac_ilha.setChecked(servidor.ilha_ligada()))
         for nome, fn in (("Abrir o Jarvis", lambda: self.abrir("inicio")), ("Falar", self._ouvir),
-                         ("Funções", lambda: self.abrir("funcoes")), (None, None), ("Sair", self.sair)):
+                         ("Funções", lambda: self.abrir("funcoes")), (None, None), ("ilha", None), (None, None), ("Sair", self.sair)):
             if nome is None:
                 menu.addSeparator()
+                continue
+            if nome == "ilha":
+                menu.addAction(self._ac_ilha)
                 continue
             a = QAction(nome, menu)
             a.triggered.connect(fn)
@@ -187,7 +192,9 @@ class Jarvis(QObject):
         self.bandeja.setContextMenu(menu)
         self.bandeja.setToolTip("Jarvis")
         self.bandeja.activated.connect(lambda r: self.alternar() if r == QSystemTrayIcon.ActivationReason.Trigger else None)
+        self.bandeja.messageClicked.connect(lambda: self.abrir("conversa"))
         self.bandeja.show()
+        self._olhos = ""
 
         # primeira vez: abre o app saindo da ilha
         QTimer.singleShot(1800, lambda: self.abrir("inicio"))
@@ -269,15 +276,46 @@ class Jarvis(QObject):
                 h.startSystemMove()
         elif nome == "sair":
             self.sair()
-        elif nome == "calar":
+        elif nome == "parar_som":
             self.player.stop()
-            servidor.fala_acabou()
+        elif nome == "ilha":
+            self.ilha.setVisible(bool(d.get("ligada")))
+            if d.get("ligada"):
+                self._por_cima()
+                self._sinal_bandeja("repouso")
+        elif nome == "sem_ilha":
+            self._sinal_bandeja(d.get("modo", ""), d.get("texto", ""), d.get("sub", ""))
         elif nome == "copiar":
             self.app.clipboard().setText(d.get("texto", ""))
 
-    def _ver_tela_cheia(self):
-        """Esconde a ilha quando o app da frente ocupa a tela inteira (jogo, vídeo)."""
+    def _sinal_bandeja(self, modo: str, texto: str = "", sub: str = "") -> None:
+        """Sem a ilha, o ícone perto do relógio mostra o que está acontecendo (e o que precisa do dono vira aviso)."""
+        cor, nome = {"ouvindo": ("#FF5D62", "Ouvindo"), "pensando": ("#FFB547", "Pensando"), "trabalhando": ("#FFB547", "Trabalhando"),
+                     "falando": ("#5BE38A", "Falando")}.get(modo, ("#5CE1FF", ""))
+        if cor != self._olhos:
+            self._olhos = cor
+            self.bandeja.setIcon(icone_mascote(olhos=cor))
+        self.bandeja.setToolTip("Jarvis" + (f": {nome}" if nome else ""))
+        if modo == "ouvindo":           # sem a ilha na tela, o som diz que o microfone abriu
+            threading.Thread(target=self._bip, daemon=True).start()
+        elif modo in ("confirmar", "aviso") and not (self.aberto and self.janela.isActiveWindow()):
+            self.bandeja.showMessage(texto or "Jarvis", sub or " ", icone_mascote(), 6000)
+
+    @staticmethod
+    def _bip():
         try:
+            import winsound
+            winsound.Beep(880, 70)
+        except Exception:
+            pass
+
+    def _ver_tela_cheia(self):
+        """Esconde a ilha quando o app da frente ocupa a tela inteira (jogo, vídeo) ou quando ele a desligou."""
+        try:
+            if not servidor.ilha_ligada():
+                if self.ilha.isVisible():
+                    self.ilha.hide()
+                return
             if not dados.ler()["entalho"].get("esconder_tela_cheia", True):
                 if not self.ilha.isVisible():
                     self.ilha.show()
@@ -345,15 +383,7 @@ class Jarvis(QObject):
         self._tecla_antes = apertado
 
     def _ouvir(self):
-        if servidor.ILHA.get("modo") == "ouvindo":
-            servidor._fim_conversa.set()
-            servidor._parar_ouvir.set()
-        elif servidor.ILHA.get("modo") == "falando":
-            self.player.stop()
-            servidor.fala_acabou()
-            threading.Thread(target=servidor.ouvir_e_responder, daemon=True).start()
-        else:
-            threading.Thread(target=servidor.ouvir_e_responder, daemon=True).start()
+        servidor.apertou()
 
     def sair(self):
         log("sair pedido")
@@ -370,6 +400,15 @@ def uma_vez_so() -> bool:
 
 def main():
     if not uma_vez_so():
+        # já está ligado (talvez sem a ilha na tela): abrir de novo mostra a janela
+        import urllib.request
+        for p in range(8790, 8793):
+            try:
+                urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{p}/api/host", method="POST", data=b'{"cmd":"abrir_app"}',
+                                                              headers={"Content-Type": "application/json"}), timeout=3).read()
+                return
+            except OSError:
+                continue
         return
     import faulthandler
     import traceback

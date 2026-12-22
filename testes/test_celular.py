@@ -448,12 +448,16 @@ def test_microfone_que_nao_mandou_nada_libera_e_conta_por_que(portao, ilha_voz, 
 
 
 def test_ocupado_nao_prende_o_celular(portao, ilha_voz):
+    """O PC estava no meio de outra conversa: o celular passa na frente, sem esperar."""
     ap = cp.novo_aparelho()
 
     async def t():
         async with Cel(portao, ap) as c:
+            t0 = time.time()
             await c.ws.send_json({"t": "voz", "a": "comecar", "texto": "oi", "s": 1})
-            await c.ate(lambda e: e.get("e") == "erro", 20)
+            await c.ate(lambda e: e.get("e") == "resposta", 5)
             await c.ate(lambda e: e.get("e") == "fim", 3)
-    with servidor._ocupado:
+            assert time.time() - t0 < 3
+    with servidor.vez.abrir("pc") as presa:
         rodar(t())
+        assert not presa.viva

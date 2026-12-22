@@ -30,7 +30,7 @@ PADRAO = {
     "conversar": {"tom": "amigo", "tamanho": "curto", "apelido": "", "regras": "", "usar_memoria": True},
     "cerebro": {"modelo": "auto", "velocidade": "esperto", "principal": "gemini_live"},
     "contas": [],
-    "entalho": {"hora": True, "clique": "abrir", "esconder_tela_cheia": True, "tamanho": "normal"},
+    "entalho": {"ligada": True, "hora": True, "clique": "abrir", "esconder_tela_cheia": True, "tamanho": "normal"},
     "conexoes_on": {"whatsapp": True, "email": True, "agenda": True, "clima": True, "obsidian": True,
                     "arquivos": True, "pc": True},
     "celular": {"acesso": False},

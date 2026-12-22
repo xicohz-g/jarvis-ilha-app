@@ -35,6 +35,8 @@ _FIXAS = [
     (r"(mostra|mostre|mostrar) a area de trabalho|minimiza(r)? tudo", {"tipo": "pc", "acao": "mostrar_area"}),
     (r"(pausa|pause|pausar|para|pare|parar)( a)? musica", {"tipo": "musica", "cmd": "pausar"}),
     (r"(toca|toque|tocar|continua|solta|da play)( n?a| uma)? musica", {"tipo": "musica", "cmd": "tocar"}),
+    (r"(desativ|deslig|tir|escond|remov|fech|ocult)(a|e|ar|er|ir)( a)? ilha( da| na)?( minha)?( tela)?|sem ilha", {"tipo": "ilha", "cmd": "desligar"}),
+    (r"(ativ|lig|mostr|volt|reativ|abr|coloc)(a|e|ar|ir)( com)?( a)? ilha( na| da| pra| para)?( a)?( minha)?( tela)?", {"tipo": "ilha", "cmd": "ligar"}),
     (r"(proxima|passa( a)?|pula( a)?)( musica)", {"tipo": "musica", "cmd": "proxima"}),
     (r"(musica anterior|volta(r)? a musica)", {"tipo": "musica", "cmd": "anterior"}),
 ]
@@ -159,6 +161,9 @@ def executar(acoes: list[dict]) -> str:
             elif a["tipo"] == "musica":
                 sistema.tecla_midia(a.get("cmd") or "alternar")
                 feito.append("Pronto.")
+            elif a["tipo"] == "ilha":
+                import servidor
+                feito.append(servidor.ligar_ilha(a["cmd"] != "desligar"))
             elif a["tipo"] == "celular":
                 import celular_mao
                 if a.get("acao") not in celular_mao.SIMPLES:

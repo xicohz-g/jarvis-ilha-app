@@ -21,6 +21,8 @@ CAPACIDADES = """
 Conversa | Conversar por voz | Falo e ouço no PC (atalho) e no celular (volume para baixo duas vezes) | Oi Jarvis | gemini | rota:conversa rota:inicio
 Conversa | Lembrar de você | Guardo o que você conta e uso depois | Lembra que meu treino é às 18h | | tipo:memoria tipo:conta_nova
 Conversa | Saber de mim mesmo | Digo o que faço, o que falta ligar e por que algo falhou | O que você sabe fazer? | | eu rota:eu
+Conversa | Ouvir por cima | Pode falar outra coisa enquanto penso ou falo: largo a anterior e respondo a nova. Se algo não deu, eu digo | Espera, deixa isso | |
+Conversa | Tirar a ilha da tela | A ilha some e eu continuo na voz, na janela e no ícone perto do relógio | Desativar ilha | | tipo:ilha
 Conversa | Mudar de cara | O mascote muda de expressão | Faz cara de bravo | | tipo:humor_mascote
 Funções | Criar uma função nova | Quando você começa algo, monto uma página só daquilo, com metas, gráfico e botões | Comecei triatlo | | funcao rota:funcoes
 Funções | Anotar por voz | Você fala o que fez e eu coloco na função certa | Corri 5 km em 27 minutos | |

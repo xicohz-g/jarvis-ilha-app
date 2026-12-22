@@ -44,14 +44,21 @@ class _Alto:
         self._st.start()
         self.tocado = 0.0
 
-    def tocar(self, pcm: bytes) -> None:
-        self._st.write(pcm)           # bloqueia só o necessário: o resto fica no buffer
+    def tocar(self, pcm: bytes, parar=None) -> None:
+        passo = TAXA_SAIDA // 10 * 2      # 100 ms por vez: ele fala por cima e eu calo na hora
+        for i in range(0, len(pcm), passo):
+            if parar is not None and parar.is_set():
+                return
+            self._st.write(pcm[i:i + passo])
         self.tocado += len(pcm) / 2 / TAXA_SAIDA
 
-    def fechar(self) -> None:
+    def fechar(self, ja: bool = False) -> None:
         try:
-            time.sleep(0.15)
-            self._st.stop()
+            if ja:
+                self._st.abort()
+            else:
+                time.sleep(0.15)
+                self._st.stop()
             self._st.close()
         except Exception:
             pass
@@ -69,6 +76,7 @@ class Gravacao:
         self.blocos: list[bytes] = []
         self.acabou = threading.Event()
         self.wav: bytes | None = None
+        self.fim_em = 0.0
         self._t = threading.Thread(target=self._rodar, args=(gravar,), daemon=True)
         self._t.start()
 
@@ -76,11 +84,100 @@ class Gravacao:
         try:
             self.wav = gravar(self.blocos.append)
         finally:
+            self.fim_em = time.time()
             self.acabou.set()
 
 
 class SemFala(Exception):
     """Abriu o microfone e ninguém falou."""
+
+
+class Parou(Exception):
+    """Ele falou por cima ou cancelou: esta conversa não vale mais."""
+
+
+class SemResposta(RuntimeError):
+    """O Gemini ficou mudo além do prazo."""
+
+
+class SemVoz(RuntimeError):
+    """As ferramentas já rodaram, mas a IA não falou o resultado. Recomeçar repetiria as ações."""
+
+    def __init__(self, ouvi: str, feitos: list):
+        super().__init__("a IA calou depois de agir")
+        self.ouvi, self.feitos = ouvi, feitos          # feitos = [(ferramenta, argumentos, resultado)]
+
+
+# quanto espero o Gemini, em segundos, antes de desistir dele
+LIGAR, PRIMEIRO_SINAL, ENTRE_SINAIS, DEPOIS_DA_FERRAMENTA, MAX_RODADAS = 7, 6, 8, 10, 8
+SEM_VOZ = 1.8                # só barulho na gravação: não vale esperar mais que isto
+
+
+class _Relogio:
+    """O prazo de agora e o que já aconteceu nesta sessão."""
+
+    def __init__(self):
+        self.fim: float | None = None
+        self.barulho = 0.0             # até quando espero, se a gravação não tem voz de gente
+        self.mandou = self.falou = self.esperando = False
+        self.ouvi: list[str] = []
+        self.feitos: list[tuple] = []
+
+    def ate(self, seg: float) -> None:
+        self.fim = time.monotonic() + seg
+
+    def solto(self) -> None:
+        self.fim = None
+
+    def queda(self, motivo: str) -> Exception:
+        """Parou no meio: que tipo de fim é este?"""
+        if self.feitos and (self.esperando or not self.falou):
+            return SemVoz("".join(self.ouvi).strip(), self.feitos)
+        return _JaFalou(motivo) if self.falou else SemResposta(motivo)
+
+
+def _rodar(coro, rel: _Relogio, parar) -> dict:
+    """Roda a sessão noutra thread e volta assim que houver resposta, prazo estourado ou interrupção.
+    O fechamento da ligação (que pode demorar) termina sozinho por trás."""
+    caixa: dict = {}
+    pronto = threading.Event()
+
+    async def vigiar():
+        t = asyncio.ensure_future(coro)
+        while not t.done():
+            await asyncio.wait({t}, timeout=0.05)
+            if t.done():
+                break
+            if parar is not None and parar.is_set():
+                caixa["e"] = Parou()
+            elif rel.barulho and not rel.ouvi and not rel.falou and not rel.feitos and time.monotonic() > rel.barulho:
+                caixa["e"] = SemFala()
+            elif rel.fim is not None and time.monotonic() > rel.fim:
+                caixa["e"] = rel.queda("não respondeu a tempo")
+            else:
+                continue
+            pronto.set()
+            t.cancel()
+            await asyncio.wait({t}, timeout=2)
+            return
+        try:
+            caixa["r"] = t.result()
+        except BaseException as e:  # noqa: BLE001
+            caixa["e"] = e
+        pronto.set()
+
+    def thread():
+        try:
+            asyncio.run(vigiar())
+        except BaseException as e:  # noqa: BLE001
+            caixa.setdefault("e", e)
+        finally:
+            pronto.set()
+    threading.Thread(target=thread, daemon=True, name="ao-vivo").start()
+    pronto.wait()
+    if "e" in caixa:
+        raise caixa["e"]
+    return caixa["r"]
 
 
 def conversar(estado: dict, ativas: set[str], texto: str = "", audio_wav: bytes | None = None,
@@ -92,19 +189,24 @@ def conversar(estado: dict, ativas: set[str], texto: str = "", audio_wav: bytes 
     ks = cerebro.chaves()
     if not ks:
         raise RuntimeError("Sem chave do Gemini. Coloque a chave em dados/chave.txt.")
-    ultimo = ""
+    ultimo, comeco = "", time.time()
     for chave in ks:
         for modelo in MODELOS_LIVE:
+            devendo = comeco if microfone is None else microfone.fim_em
+            if ultimo and devendo and time.time() - devendo > 9:      # ele já esperou demais por este caminho
+                raise SemResposta(ultimo)
             slot = chave[-6:] + modelo
             if _descanso.get(slot, 0) > time.time():
                 continue
             try:
-                return asyncio.run(_sessao(chave, modelo, estado, ativas, texto, audio_wav,
-                                           ao_consultar, ao_agir, ao_falar, tocar, microfone, ao_ferramenta,
-                                           ao_audio, ao_texto, parar))
-            except (_JaFalou, SemFala):
+                rel = _Relogio()
+                return _rodar(_sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar, ao_agir, ao_falar,
+                                      tocar, microfone, ao_ferramenta, ao_audio, ao_texto, parar, rel), rel, parar)
+            except (_JaFalou, SemFala, Parou, SemVoz):
                 raise
             except Exception as e:
+                if isinstance(e, SemResposta) and rel.mandou:
+                    raise
                 ultimo = f"{type(e).__name__}: {str(e)[:180]}"
                 low = ultimo.lower()
                 if "quota" in low or "429" in ultimo or "resource_exhausted" in low:
@@ -138,7 +240,7 @@ async def _mandar_microfone(s, mic: Gravacao) -> None:
 
 
 async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar, ao_agir, ao_falar, tocar,
-                  microfone=None, ao_ferramenta=None, ao_audio=None, ao_texto=None, parar=None) -> dict:
+                  microfone=None, ao_ferramenta=None, ao_audio=None, ao_texto=None, parar=None, rel=None) -> dict:
     from google import genai
     from google.genai import types
 
@@ -153,13 +255,17 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
             "voice_name": estado.get("cerebro", {}).get("voz_live") or VOZ_PADRAO}}},
     }
     cli = genai.Client(api_key=chave)
-    ouvi, resposta = [], []
+    rel = rel or _Relogio()
+    ouvi, resposta = rel.ouvi, []
+    rodadas = 0
+    rel.ate(LIGAR)
     alto = None
     falou = False
     esperando_ferramenta = False   # mandou resultado de ferramenta e a resposta ainda não veio
     loop = asyncio.get_running_loop()
     async with cli.aio.live.connect(model=modelo, config=cfg) as s:
         # conversa recente, para ele lembrar do assunto
+        rel.solto()
         hist = []
         for m in estado.get("conversa", [])[-10:]:
             hist.append({"role": "user" if m["de"] == "eu" else "model", "parts": [{"text": m["texto"]}]})
@@ -167,6 +273,12 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
             if hist:
                 await s.send_client_content(turns=hist, turn_complete=False)
             await _mandar_microfone(s, microfone)
+
+            def conferir():
+                import voz
+                if microfone.wav and not voz.tem_fala(microfone.wav):
+                    rel.barulho = time.monotonic() + SEM_VOZ
+            threading.Thread(target=conferir, daemon=True).start()
         elif audio_wav:
             if hist:
                 await s.send_client_content(turns=hist, turn_complete=False)
@@ -178,15 +290,21 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
         else:
             await s.send_client_content(turns=hist + [{"role": "user", "parts": [{"text": texto}]}],
                                         turn_complete=True)
+        rel.mandou = True
+        rel.ate(PRIMEIRO_SINAL)
         try:
             while True:
                 terminou = False
                 async for r in s.receive():
                     sc = r.server_content
                     if parar is not None and parar.is_set():
-                        terminou = True
-                        break
+                        raise Parou()
+                    rel.ate(ENTRE_SINAIS)
                     if r.tool_call:
+                        rodadas += 1
+                        if rodadas > MAX_RODADAS:
+                            raise RuntimeError("muitas etapas seguidas")
+                        rel.solto()                 # o prazo da ferramenta é de quem a executa
                         respostas = []
                         for fc in r.tool_call.function_calls:
                             args = dict(fc.args or {})
@@ -194,12 +312,14 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
                                 args["_junto"] = True       # quero a imagem, não a descrição
                             res = await loop.run_in_executor(None, ferramentas.despachar, fc.name, args,
                                                              ao_consultar, ao_agir, ao_ferramenta)
+                            rel.feitos.append((fc.name, args, res))
                             jpg = getattr(res, "jpg", b"")
                             respostas.append(types.FunctionResponse(id=fc.id, name=fc.name, **({"parts": [types.FunctionResponsePart(
                                 inline_data=types.FunctionResponseBlob(data=jpg, mime_type="image/jpeg"))]} if jpg else {}),
                                                                     response={"resultado": str(res)[:12000]}))
+                        rel.ate(DEPOIS_DA_FERRAMENTA)
+                        rel.esperando = esperando_ferramenta = True
                         await s.send_tool_response(function_responses=respostas)
-                        esperando_ferramenta = True
                     if sc:
                         if sc.input_transcription and sc.input_transcription.text:
                             ouvi.append(sc.input_transcription.text)
@@ -210,10 +330,11 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
                             if ao_texto:
                                 ao_texto("jarvis", sc.output_transcription.text)
                     if r.data or (sc and sc.output_transcription and sc.output_transcription.text):
-                        esperando_ferramenta = False
+                        rel.esperando = esperando_ferramenta = False
                     if r.data:
+                        rel.solto()                 # tocar leva o tempo da fala
                         if not falou:
-                            falou = True
+                            falou = rel.falou = True
                             if ao_falar:
                                 ao_falar("".join(resposta))
                             if tocar:
@@ -221,19 +342,23 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
                         if ao_audio:
                             ao_audio(r.data)
                         if alto:
-                            await loop.run_in_executor(None, alto.tocar, r.data)
+                            await loop.run_in_executor(None, alto.tocar, r.data, parar)
+                        rel.ate(ENTRE_SINAIS)
                     if sc and sc.turn_complete and not esperando_ferramenta:
                         terminou = True
                         break
                 if terminou:
                     break
-        except Exception as e:
-            if falou:
-                raise _JaFalou(str(e)) from e
+        except Parou:
             raise
+        except Exception as e:
+            q = rel.queda(str(e))
+            if isinstance(q, SemResposta):
+                raise
+            raise q from e
         finally:
             if alto:
-                await loop.run_in_executor(None, alto.fechar)
+                await loop.run_in_executor(None, alto.fechar, parar is not None and parar.is_set())
     return {
         "ouvi": ("".join(ouvi).strip() or texto or "").strip(),
         "tocou": bool(alto) or bool(ao_audio and falou),

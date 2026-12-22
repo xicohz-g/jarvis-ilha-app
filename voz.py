@@ -80,6 +80,24 @@ def ouvir(nivel_cb, parar: threading.Event, max_seg: float = 14.0, silencio_fim:
     return buf.getvalue()
 
 
+def tem_fala(wav_bytes: bytes) -> bool:
+    """Tem voz de gente nesta gravação? Local e rápido (~50 ms). Na dúvida, diz que sim."""
+    try:
+        import numpy as np
+        from faster_whisper.vad import VadOptions, get_speech_timestamps
+        with wave.open(io.BytesIO(wav_bytes)) as w:
+            if w.getframerate() != 16_000:
+                return True
+            som = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32)
+        topo = float(np.abs(som).max()) if len(som) else 0.0
+        if topo < 40:
+            return False
+        som = som / 32768.0 * min(20.0, 16000 / topo)        # microfone baixo não pode parecer silêncio
+        return bool(get_speech_timestamps(som, VadOptions(threshold=0.3, min_speech_duration_ms=120)))
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def preparar_fala(texto: str, voz: str = "pt-BR-AntonioNeural") -> Path | None:
     """Gera o mp3 da fala. None se não der (sem internet)."""
     if not texto.strip():

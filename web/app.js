@@ -141,6 +141,12 @@
     $$(".mic-bt").forEach((b) => b.classList.toggle("ouvindo", m === "ouvindo"));
   }
 
+  function atualizarIlha() { $("#ilha-liga").setAttribute("aria-checked", S.d.entalho.ligada !== false); }
+  $("#ilha-liga").onclick = () => {
+    const on = S.d.entalho.ligada === false;
+    S.d.entalho.ligada = on; atualizarIlha(); J.api.post("/api/config", { secao: "entalho", valores: { ligada: on } });
+  };
+
   // ---------------- navegação ----------------
   let paginaAtual = null;
   function ir(id, extra = {}) {
@@ -812,7 +818,7 @@
     } else if (ev.tipo === "perfil") {
       S.d.perfil = ev; atualizarLado();
     } else if (ev.tipo === "config") {
-      S.d[ev.secao] = ev.valores;
+      S.d[ev.secao] = ev.valores; if (ev.secao === "entalho") atualizarIlha();
     } else if (ev.tipo === "nucleo") {
       if (ev.evento === "registro") return;
       if (S.pagina === "trabalhos") PG.trabalhos.carregar();
@@ -842,7 +848,7 @@
     S.ilha = S.d._.ilha;
     montarNav();
     euMascote = Mascote.montar($("#eu-mascote"), S.d.mascote, "repouso");
-    atualizarLado(); atualizarStatus();
+    atualizarLado(); atualizarStatus(); atualizarIlha();
     ir(new URLSearchParams(location.search).get("p") || "inicio");
     PG.inicio.verTrabalhos(); setInterval(() => PG.inicio.verTrabalhos(), 20000);
     setInterval(() => { if (S.pagina === "inicio") PG.inicio.carregarResumo(); }, 90000);

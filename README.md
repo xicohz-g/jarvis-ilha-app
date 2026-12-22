@@ -8,6 +8,9 @@ mascotinho que reage) e um **app que sai dela** quando você precisa de mais. Co
 - **Funções que nascem na conversa:** conte que começou triatlo, abelhas ou um curso e ele monta uma parte só disso, com
   campos, metas, contas, gráfico, lembretes e botões. São 74 modelos prontos, e a IA desenha os que não existem. Uma função é
   só dados, nunca código.
+- **Nunca te deixa esperando:** fale por cima quando quiser, a fala nova passa na frente. Se a IA ou uma ferramenta demorar ou
+  falhar, ele diz isso e já está livre para a próxima.
+- **Ilha opcional:** "desativar ilha" tira ela da tela; o Jarvis segue no atalho, na janela e no ícone perto do relógio.
 - **Uma ilha viva:** a tela inicial é um lugar com o céu da sua cidade agora. Cada função vira um marco e cada trabalho, um barco.
 - **Sabe de si mesmo:** "o que você sabe fazer?" responde com o que está ligado, o que falta ligar e o que falhou há pouco.
 - **Celular e PC juntos:** "olha isso" abre a câmera do celular e a foto vai só para o PC; no celular você vê a tela e a
