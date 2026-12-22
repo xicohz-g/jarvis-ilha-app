@@ -201,6 +201,10 @@ class Tratador(BaseHTTPRequestHandler):
 
     def _rota(self, p: str, c: dict) -> dict:
         if p == "/portao":
+            feito = gerente.na_hora(str(c.get("texto") or c.get("ideia") or ""), str(c.get("quem") or "claude_code"),
+                                    origem=str(c.get("origem") or "pc"))
+            if feito:
+                return {"ok": True, "feito": feito, "tarefa": {}}
             t = gerente.receber(str(c.get("texto") or c.get("ideia") or ""), origem=str(c.get("origem") or "pc"),
                                 pasta=str(c.get("pasta") or ""), quem=str(c.get("quem") or "claude_code"))
             return {"ok": True, "tarefa": t}

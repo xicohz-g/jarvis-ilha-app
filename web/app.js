@@ -6,7 +6,7 @@
   const noQt = !/QtWebEngine/.test(navigator.userAgent);
   if (noQt) document.body.classList.add("navegador");
 
-  const S = { d: null, pagina: "inicio", ilha: { modo: "repouso" }, musica: {}, pc: { etapa: -1, pct: 0, arquivo: "" }, grav: {}, mics: null, resumo: {}, desbloqueio: 0 };
+  const S = { d: null, pagina: "inicio", ilha: { modo: "repouso" }, trab: [], pc: { etapa: -1, pct: 0, arquivo: "" }, grav: {}, mics: null, resumo: {}, desbloqueio: 0 };
 
   const PAGINAS = [
     { id: "inicio", nome: "Início", icone: "casa" },
@@ -16,9 +16,6 @@
     { id: "memoria", nome: "Memória", icone: "rede", desc: "O que eu sei sobre você, ligado como um mapa.", fala: "lembra que meu treino é às 18h" },
     { id: "tarefas", nome: "Tarefas", icone: "lista", desc: "Toque no círculo para concluir.", fala: "cria a tarefa comprar óculos de natação" },
     { id: "lembretes", nome: "Lembretes", icone: "sino", desc: "Eu aviso na ilha e falo na hora certa.", fala: "me lembra de beber água em 20 minutos" },
-    { id: "habitos", nome: "Hábitos", icone: "gota", desc: "Pequenas vitórias de hoje.", fala: "marquei mais um copo de água" },
-    { id: "timers", nome: "Timers", icone: "relogio", desc: "Conto o tempo e aviso quando acabar.", fala: "põe um timer de 25 minutos" },
-    { id: "musica", nome: "Música", icone: "nota", desc: "Controle o que está tocando no Spotify.", fala: "toca uma música / próxima" },
     { id: "copiados", nome: "Copiados", icone: "prancheta", desc: "Sua gaveta de arquivos e tudo que você copiou.", fala: "abre o que eu copiei" },
     { id: "rotinas", nome: "Rotinas", icone: "raio", desc: "Uma frase ou um horário e eu faço várias coisas de uma vez.", fala: "bom dia (roda a rotina)" },
     { id: "meupc", nome: "Meu PC", icone: "monitor", desc: "Vejo o que pesa no seu PC e limpo o que sobra.", fala: "meu PC tá lento, dá uma olhada" },
@@ -27,7 +24,6 @@
   const P = Object.fromEntries(PAGINAS.map((p) => [p.id, p]));
 
   // ---------------- utilidades ----------------
-  const hojeStr = () => new Date().toLocaleDateString("sv-SE");
   const hora = (ts) => new Date(ts * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   function quandoTxt(ts) {
     const d = new Date(ts * 1000), agora = new Date();
@@ -38,13 +34,8 @@
     if (d.toDateString() === amanha.toDateString()) return "amanhã, " + hora(ts);
     return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }) + ", " + hora(ts);
   }
-  const nivelDe = (xp) => { const n = Math.floor(Math.sqrt(xp / 25)) + 1; const a = 25 * (n - 1) ** 2, b = 25 * n ** 2; return { n, frac: (xp - a) / (b - a) }; };
+  const FIM = ["pronta", "falhou", "cancelada"];
   const abertas = () => S.d.tarefas.filter((t) => !t.feita);
-  function voarXP(el, txt) {
-    const r = el.getBoundingClientRect(); const s = document.createElement("div");
-    s.className = "xp-voa"; s.textContent = txt; s.style.left = r.left + "px"; s.style.top = r.top - 4 + "px";
-    document.body.appendChild(s); setTimeout(() => s.remove(), 1000);
-  }
   function confirmar(titulo, texto, botao, perigo = true) {
     return new Promise((ok) => {
       const f = document.createElement("div"); f.className = "dialogo-fundo";
@@ -137,10 +128,8 @@
   function atualizarLado() {
     const d = S.d;
     $("#eu-nome").textContent = d.perfil.assistente || "Jarvis";
-    const nv = nivelDe(d.perfil.xp || 0);
-    $("#nivel-n").textContent = "Nv " + nv.n; $("#nivel-barra").style.width = Math.round(nv.frac * 100) + "%";
-    const cont = { tarefas: abertas().length, lembretes: d.lembretes.filter((l) => !l.avisado).length, timers: d.timers.length,
-      habitos: d.habitos.filter((x) => (x.feitos[hojeStr()] || 0) >= x.meta).length + "/" + d.habitos.length };
+    const cont = { tarefas: abertas().length, lembretes: d.lembretes.filter((l) => !l.avisado).length,
+      trabalhos: S.trab.filter((t) => !FIM.includes(t.estado)).length };
     $$("[data-cont]").forEach((el) => { const v = cont[el.dataset.cont]; el.hidden = !v || v === 0; el.textContent = v; });
     $("#dica").innerHTML = `Dica: <kbd>${atalhoTxt()}</kbd> para falar com o ${h(d.perfil.assistente || "Jarvis")}`;
   }
@@ -231,18 +220,26 @@
         <div class="cartao conv-mini" data-ir="conversa">
           ${ult.length ? `<div class="bolhas">${ult.map((m) => `<div class="bolha ${m.de === "eu" ? "eu" : ""}">${h(m.texto)}</div>`).join("")}</div>`
             : `<div class="vazio">Pergunte qualquer coisa. Por exemplo: “quem me mandou mensagem hoje?” ou “me lembra de beber água em 20 minutos”.</div>`}</div>
-        <div class="cartao" id="inicio-musica">${PG.musica.player(true)}</div>
+        <div class="cartao" id="inicio-trab">${this.trabalhos()}</div>
       </div>
       <div class="mini-grade" id="mini-cards">${this.cards()}</div>`;
+    },
+    trabalhos() {
+      const vivos = S.trab.filter((t) => !FIM.includes(t.estado)), ts = [...vivos, ...S.trab.filter((t) => FIM.includes(t.estado))].slice(0, Math.max(3, Math.min(5, vivos.length)));
+      return `<h3>${ic("foguete")} ${vivos.length > 1 ? vivos.length + " trabalhos ao mesmo tempo" : vivos.length ? "Trabalhando agora" : "Trabalhos"}</h3>${ts.map((t) => PG.trabalhos.linha(t)).join("") || `<div class="vazio">Peça um site, uma pesquisa, um documento. Dá para pedir vários: faço todos juntos.</div>`}`;
+    },
+    async verTrabalhos() {
+      try { S.trab = (await J.api.get("/api/nucleo/estado")).tarefas || []; } catch (_) { return; }
+      const el = $("#inicio-trab"); if (el) el.innerHTML = this.trabalhos();
+      atualizarLado();
     },
     cards() {
       const d = S.d, r = S.resumo || {};
       const prox = d.lembretes.filter((l) => !l.avisado).sort((a, b) => a.quando - b.quando);
-      const ab = abertas(), feitosH = d.habitos.filter((x) => (x.feitos[hojeStr()] || 0) >= x.meta).length;
+      const ab = abertas();
       const c = (ir_, cor, icone, n, rot, sub) => `<button class="mini-card" ${ir_}><span class="mini-ic" style="--c:${cor}">${ic(icone)}</span><b class="num">${n}</b><span>${rot}</span>${sub ? `<small>${sub}</small>` : ""}</button>`;
       let html = c('data-ir="lembretes"', "#FF5D62", "sino", prox.length, prox.length === 1 ? "lembrete" : "lembretes", prox[0] ? h(prox[0].texto) + " · " + quandoTxt(prox[0].quando) : "");
       html += c('data-ir="tarefas"', "#FFC44D", "lista", ab.length, ab.length === 1 ? "tarefa" : "tarefas", ab[0] ? h(ab[0].texto) : "");
-      html += c('data-ir="habitos"', "#66D4FF", "gota", `${feitosH}/${d.habitos.length}`, "hábitos hoje", "");
       if (r.email) html += c('data-config="conexoes"', "#7AA2FF", "email", r.email.erro ? "!" : r.email.n, "e-mails não lidos", r.email.itens && r.email.itens[0] ? h(r.email.itens[0].de + ": " + r.email.itens[0].assunto) : "");
       if (r.whatsapp && r.whatsapp.instalado) html += c('data-config="conexoes"', "#4BE38B", "chat", r.whatsapp.rodando ? "on" : "off", "WhatsApp", r.whatsapp.esperando ? h(r.whatsapp.esperando.split("\n")[0]) : r.whatsapp.rodando ? "conectado" : "toque para ligar");
       if (r.agenda) html += c('data-config="celular"', "#D58BFF", "calendario", r.agenda.length, "na agenda", r.agenda[0] ? h(r.agenda[0].titulo) + " · " + quandoTxt(r.agenda[0].inicio) : "");
@@ -257,16 +254,17 @@
       if (el && cl && !cl.erro) { el.hidden = false; el.innerHTML = `${ic("sol")}<b class="num">${cl.temp}°</b><span>${h(cl.cidade)} · ${h(cl.ceu)}</span>`; }
     },
     montar(el) {
-      ligarPergunta(el); PG.musica.ligar(el); ligarPendentes(el);
+      ligarPergunta(el); ligarPendentes(el);
       el.addEventListener("click", (e) => {
+        const t = e.target.closest("[data-tr]"); if (t) { PG.trabalhos.sel = t.dataset.tr; return ir("trabalhos"); }
         const b = e.target.closest("[data-ir]"); if (b) return ir(b.dataset.ir);
         const c = e.target.closest("[data-config]"); if (c) abrirConfig(c.dataset.config);
       });
       const m = $("#mini-cards"); if (m && S.resumo) m.innerHTML = this.cards();
-      this.carregarResumo();
+      this.carregarResumo(); this.verTrabalhos();
     },
     atualizar(parte) {
-      if (["tarefas", "habitos", "lembretes", "conversa"].includes(parte)) {
+      if (["tarefas", "lembretes", "conversa"].includes(parte)) {
         if (document.activeElement && document.activeElement.matches(".pergunta input")) { const m = $("#mini-cards"); if (m) m.innerHTML = this.cards(); return; }
         const el = $("#pagina"); el.innerHTML = this.html(); this.montar(el);
       }
@@ -275,7 +273,7 @@
 
   // ---------- Rotinas ----------
   const PASSOS = { resumo_dia: "Resumo do dia (tempo, agenda, tarefas, e-mails)", falar: "Falar um texto", abrir: "Abrir app ou site",
-    musica: "Música", timer: "Timer", clima: "Dizer o tempo", lembrete: "Criar lembrete" };
+    clima: "Dizer o tempo", lembrete: "Criar lembrete" };
   const DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
   PG.rotinas = {
     acoes: () => `<button class="botao" id="rot-nova">${ic("mais")} Nova rotina</button>`,
@@ -289,7 +287,6 @@
       if (p.tipo === "falar") return `Falar “${h(p.texto || "")}”`;
       if (p.tipo === "abrir") return `Abrir ${h(p.alvo || "")}`;
       if (p.tipo === "musica") return p.cmd === "pausar" ? "Pausar a música" : "Tocar música";
-      if (p.tipo === "timer") return `Timer de ${p.minutos || 25} min`;
       if (p.tipo === "lembrete") return `Lembrete: ${h(p.texto || "")}`;
       return PASSOS[p.tipo] || p.tipo;
     },
@@ -319,8 +316,6 @@
       let campo = "";
       if (p.tipo === "falar") campo = `<input class="campo" data-p="${i}" data-k="texto" placeholder="O que eu falo" value="${h(p.texto || "")}">`;
       if (p.tipo === "abrir") campo = `<input class="campo" data-p="${i}" data-k="alvo" placeholder="spotify, youtube, whatsapp ou um site" value="${h(p.alvo || "")}">`;
-      if (p.tipo === "musica") campo = `<select class="campo" data-p="${i}" data-k="cmd"><option value="tocar" ${p.cmd !== "pausar" ? "selected" : ""}>Tocar</option><option value="pausar" ${p.cmd === "pausar" ? "selected" : ""}>Pausar</option></select>`;
-      if (p.tipo === "timer") campo = `<input class="campo" type="number" min="1" data-p="${i}" data-k="minutos" value="${p.minutos || 25}" style="width:100px"><span class="mini-t">minutos</span>`;
       if (p.tipo === "lembrete") campo = `<input class="campo" data-p="${i}" data-k="texto" placeholder="Lembrete" value="${h(p.texto || "")}"><input class="campo" type="number" data-p="${i}" data-k="minutos" value="${p.minutos || 30}" style="width:90px"><span class="mini-t">min</span>`;
       return `<div class="passo-ed"><span class="num mini-t">${i + 1}</span><b>${PASSOS[p.tipo] || p.tipo}</b>${campo}<button class="icone-bt" data-tirar="${i}" title="Tirar">${ic("x")}</button></div>`;
     },
@@ -407,7 +402,7 @@
       const ids = ["auto", "claude_code", "pc", ...(this.ias || []).filter((i) => i.tipo !== "cli").map((i) => i.id)];
       return ids.map((i) => `<option value="${h(i)}" ${i === this.quem ? "selected" : ""}>${h(this.nomeQuem(i))}</option>`).join("");
     },
-    acoes: () => `<button class="botao perigo" id="tr-parar" title="Para tudo que está rodando ou na fila">${ic("x")} Parar tudo</button> <button class="botao sec" id="tr-bat" title="Olhar a fila agora"><button class="botao sec" id="tr-bat" title="Olhar a fila agora">${ic("raio")} Olhar a fila</button>`,
+    acoes: () => `<button class="botao perigo" id="tr-parar" title="Para tudo que está rodando ou na fila">${ic("x")} Parar tudo</button> <button class="botao sec" id="tr-bat" title="Olhar a fila agora">${ic("raio")} Olhar a fila</button>`,
     html() {
       return `<div class="cartao" style="padding:10px 18px"><form id="tr-nova" class="linha-campo" style="padding:4px 0">
         <input class="campo" placeholder="O que é para fazer? (Enter)" maxlength="3000"><select class="campo" id="tr-quem" aria-label="Quem faz" style="width:auto;flex:none">${this.opcoesQuem()}</select><button class="botao">${ic("foguete")} Mandar</button></form></div>
@@ -475,6 +470,7 @@
       $("#tr-nova").onsubmit = async (e) => {
         e.preventDefault(); const i = $("input", e.target); const v = i.value.trim(); if (!v) return;
         i.value = ""; const r = await J.api.post("/api/nucleo/portao", { texto: v, origem: "pc", quem: this.quem });
+        if (r.feito) return J.api.post("/api/ilha", { acao: "aviso", titulo: r.feito });
         if (r.tarefa) { this.sel = r.tarefa.id; this.carregar(); }
       };
       const q = $("#tr-quem"); q.onchange = () => { this.quem = q.value; };
@@ -598,7 +594,6 @@
         if (e.target.closest("[data-alt]")) {
           const b = e.target.closest("[data-alt]"); const vira = !b.classList.contains("on");
           b.classList.toggle("on", vira); l.classList.toggle("feita", vira);
-          if (vira) voarXP(b, "+10 XP");
           setTimeout(() => J.api.post("/api/tarefas", { acao: "alternar", id: l.dataset.id }), vira ? 420 : 0);
         }
         if (e.target.closest("[data-apagar]")) { l.style.opacity = .3; J.api.post("/api/tarefas", { acao: "apagar", id: l.dataset.id }); }
@@ -648,97 +643,6 @@
     },
     sair() { clearInterval(this.t); },
     atualizar(parte) { if (parte === "lembretes") this.preencher(); },
-  };
-
-  // ---------- Hábitos ----------
-  const CORES_H = { gota: "#66D4FF", livro: "#FFC44D", raio: "#B8F060", estrela: "#D58BFF", alvo: "#FF7FA0", nota: "#4BE38B" };
-  PG.habitos = {
-    html() {
-      return `<div class="habitos" id="habitos"></div>
-      <div class="cartao" style="margin-top:14px"><h3>${ic("mais")} Novo hábito</h3><form id="novo-hab" class="linha-campo">
-        <input class="campo" id="hab-nome" placeholder="Nome (ex.: Alongar)" maxlength="40">
-        <input class="campo" id="hab-meta" type="number" min="1" max="50" value="1" style="width:90px" title="Quantas vezes por dia">
-        <input class="campo" id="hab-un" placeholder="vez" style="width:110px" maxlength="16">
-        <select class="campo" id="hab-ic" style="width:130px" title="Ícone do hábito">${Object.keys(CORES_H).map((k) => `<option value="${k}">${({ gota: "Água", livro: "Leitura", raio: "Energia", estrela: "Meta", alvo: "Foco", sol: "Manhã", lua: "Sono", nota: "Música", ok: "Feito" })[k] || k}</option>`).join("")}</select>
-        <button class="botao">Criar</button></form></div>`;
-    },
-    preencher() {
-      const hoje = new Date();
-      $("#habitos").innerHTML = S.d.habitos.map((x) => {
-        const f = x.feitos[hojeStr()] || 0, frac = Math.min(1, f / x.meta), C = 2 * Math.PI * 46, cor = CORES_H[x.icone] || "var(--acento)";
-        const semana = [...Array(7)].map((_, i) => { const d = new Date(hoje); d.setDate(hoje.getDate() - 6 + i); const k = d.toLocaleDateString("sv-SE"); return `<i class="${(x.feitos[k] || 0) >= x.meta ? "on" : ""}" title="${d.toLocaleDateString("pt-BR", { weekday: "short" })}"></i>`; }).join("");
-        return `<div class="cartao habito" data-id="${x.id}" style="--cor:${cor}">
-          <button class="icone-bt" data-apagar title="Apagar hábito" style="position:absolute;right:10px;top:10px">${ic("lixo")}</button>
-          <div class="anel"><svg viewBox="0 0 112 112"><circle class="fundo-a" cx="56" cy="56" r="46"/><circle class="frente" cx="56" cy="56" r="46" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - frac)}"/></svg>
-            <div class="centro"><div><b>${f}</b><div class="mini-t">de ${x.meta}</div></div></div></div>
-          <div style="font:600 15px var(--titulo);display:flex;gap:6px;align-items:center">${ic(x.icone)} ${h(x.nome)}</div>
-          <div class="mini-t">${frac >= 1 ? "Feito hoje!" : `${x.meta - f} ${h(x.unidade)} faltando`}</div>
-          <div class="semana">${semana}</div>
-          <div class="passos"><button class="icone-bt" data-menos title="Tirar um" style="background:var(--cartao-2)">${ic("menos")}</button>
-            <button class="botao" data-mais style="background:${cor};color:#0b0c0f">${ic("mais")} Marcar</button></div></div>`;
-      }).join("");
-    },
-    montar(el) {
-      this.preencher();
-      el.addEventListener("click", (e) => {
-        const c = e.target.closest(".habito"); if (!c) return;
-        if (e.target.closest("[data-mais]")) { voarXP(e.target.closest("[data-mais]"), "+1"); J.api.post("/api/habitos", { acao: "mais", id: c.dataset.id }); }
-        if (e.target.closest("[data-menos]")) J.api.post("/api/habitos", { acao: "menos", id: c.dataset.id });
-        if (e.target.closest("[data-apagar]")) confirmar("Apagar este hábito?", "O histórico dele some junto.", "Apagar").then((ok) => ok && J.api.post("/api/habitos", { acao: "apagar", id: c.dataset.id }));
-      });
-      $("#novo-hab").onsubmit = (e) => {
-        e.preventDefault(); const n = $("#hab-nome").value.trim(); if (!n) return $("#hab-nome").focus();
-        J.api.post("/api/habitos", { acao: "novo", nome: n, meta: $("#hab-meta").value, unidade: $("#hab-un").value.trim() || "vez", icone: $("#hab-ic").value });
-        $("#hab-nome").value = "";
-      };
-    },
-    atualizar(parte) { if (parte === "habitos") this.preencher(); },
-  };
-
-  // ---------- Timers ----------
-  PG.timers = {
-    html() {
-      return `<div class="cartao"><div class="linha-campo" style="flex-wrap:wrap">
-        <div class="chips">${[1, 5, 10, 15, 25, 45].map((m) => `<button class="chip" data-min="${m}">${m} min</button>`).join("")}</div>
-        <span style="flex:1"></span><input class="campo" id="t-nome" placeholder="Nome (opcional)" style="width:170px">
-        <input class="campo" id="t-min" type="number" min="1" max="600" placeholder="min" style="width:80px"><button class="botao" id="t-ir">${ic("play")} Começar</button></div></div>
-        <div class="timers" id="timers" style="margin-top:14px"></div>`;
-    },
-    preencher() {
-      const ts = S.d.timers;
-      $("#timers").innerHTML = ts.length ? ts.map((t) => `<div class="cartao" data-id="${t.id}" style="display:flex;gap:16px;align-items:center">
-        <div class="anel" style="width:84px;height:84px;margin:0"><svg viewBox="0 0 112 112"><circle class="fundo-a" cx="56" cy="56" r="46"/><circle class="frente" data-anel cx="56" cy="56" r="46" stroke-dasharray="${2 * Math.PI * 46}" style="--cor:#FF9A70;transition:none"/></svg></div>
-        <div style="flex:1"><div class="mini-t">${h(t.nome)}</div><div class="timer-n" data-n>--:--</div></div>
-        <div style="display:flex;flex-direction:column;gap:4px"><button class="icone-bt" data-pausa title="${t.pausado == null ? "Pausar" : "Continuar"}">${ic(t.pausado == null ? "pausa" : "play")}</button>
-        <button class="icone-bt" data-apagar title="Cancelar">${ic("x")}</button></div></div>`).join("")
-        : `<div class="vazio">Nenhum timer rodando. Escolha um tempo acima ou diga “Jarvis, timer de 10 minutos”.</div>`;
-      this.tique();
-    },
-    tique() {
-      const C = 2 * Math.PI * 46;
-      for (const t of S.d.timers) {
-        const el = $(`[data-id="${t.id}"]`, $("#timers")); if (!el) continue;
-        const resta = t.pausado != null ? t.pausado : Math.max(0, t.fim - Date.now() / 1000);
-        const s = Math.ceil(resta); const hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60;
-        $("[data-n]", el).textContent = (hh ? hh + ":" + String(mm).padStart(2, "0") : String(mm).padStart(2, "0")) + ":" + String(ss).padStart(2, "0");
-        $("[data-anel]", el).style.strokeDashoffset = C * (1 - resta / t.total);
-      }
-    },
-    montar(el) {
-      this.preencher();
-      const ir_ = (min) => J.api.post("/api/timers", { acao: "novo", segundos: Math.round(min * 60), nome: $("#t-nome").value.trim() || `${min} min` });
-      $$("[data-min]", el).forEach((b) => b.onclick = () => ir_(Number(b.dataset.min)));
-      $("#t-ir").onclick = () => { const m = Number($("#t-min").value); if (m > 0) ir_(m); else $("#t-min").focus(); };
-      el.addEventListener("click", (e) => {
-        const c = e.target.closest("[data-id]"); if (!c) return;
-        const t = S.d.timers.find((x) => x.id === c.dataset.id);
-        if (e.target.closest("[data-pausa]")) J.api.post("/api/timers", { acao: t && t.pausado == null ? "pausar" : "retomar", id: c.dataset.id });
-        if (e.target.closest("[data-apagar]")) J.api.post("/api/timers", { acao: "apagar", id: c.dataset.id });
-      });
-      clearInterval(this.t); this.t = setInterval(() => this.tique(), 250);
-    },
-    sair() { clearInterval(this.t); },
-    atualizar(parte) { if (parte === "timers") this.preencher(); },
   };
 
   // ---------- Memória (mapa) ----------
@@ -924,39 +828,6 @@
     atualizar(parte) { if (parte === "copiados" || parte === "gaveta") this.preencher(); },
   };
 
-  // ---------- Música ----------
-  PG.musica = {
-    player(compacto) {
-      const m = S.musica;
-      if (!m.app) return `${compacto ? `<h3>${ic("nota")} Tocando agora</h3>` : ""}<div class="player"><div class="capa" style="filter:grayscale(1);opacity:.5">${ic("nota")}</div>
-        <div><div class="t">O Spotify está fechado</div><div class="sub">Abra e eu controlo daqui e por voz.</div>
-        <div class="controles"><button class="botao sec" data-abrir="spotify">Abrir Spotify</button></div></div></div>`;
-      return `${compacto ? `<h3>${ic("nota")} Tocando agora</h3>` : ""}<div class="player"><div class="capa">${ic("nota")}</div>
-        <div style="min-width:0"><div class="t">${m.tocando ? h(m.titulo) : "Pausado"}</div><div class="sub">${m.tocando ? h(m.artista) : "Spotify"}</div>
-        <div class="controles"><button class="icone-bt" data-m="anterior" title="Anterior">${ic("ant")}</button>
-          <button class="play" data-m="alternar" title="Tocar ou pausar">${ic(m.tocando ? "pausa" : "play")}</button>
-          <button class="icone-bt" data-m="proxima" title="Próxima">${ic("prox")}</button>
-          ${compacto ? "" : `<span style="width:14px"></span><button class="icone-bt" data-m="mais_baixo" title="Mais baixo">${ic("menos")}</button><button class="icone-bt" data-m="mais_alto" title="Mais alto">${ic("mais")}</button>`}</div></div></div>`;
-    },
-    html() {
-      return `<div class="cartao" id="musica-grande" style="padding:26px">${this.player(false)}</div>
-        <div class="cartao" style="margin-top:14px"><h3>Também abro</h3><div class="chips"><button class="chip" data-abrir="spotify">Spotify</button><button class="chip" data-abrir="youtube">YouTube</button></div>
-        <p class="sub" style="margin:14px 0 0">Por voz: “toca”, “pausa”, “próxima”, “volta a anterior”, “aumenta o volume”.</p></div>`;
-    },
-    ligar(el) {
-      el.addEventListener("click", (e) => {
-        const b = e.target.closest("[data-m]"); if (b) { J.api.post("/api/musica", { acao: b.dataset.m }); setTimeout(atualizarMusica, 700); }
-        const a = e.target.closest("[data-abrir]"); if (a) J.api.post("/api/abrir", { alvo: a.dataset.abrir });
-      });
-    },
-    montar(el) { this.ligar(el); },
-  };
-  async function atualizarMusica() {
-    try { S.musica = await J.api.get("/api/musica"); } catch (_) { return; }
-    const a = $("#inicio-musica"), b = $("#musica-grande");
-    if (a) a.innerHTML = PG.musica.player(true);
-    if (b) b.innerHTML = PG.musica.player(false);
-  }
 
   // ---------- Meu PC ----------
   const ETAPAS = ["Olhando a memória", "Vendo quem usa o processador", "Programas que abrem com o PC", "Procurando arquivos temporários", "Medindo o disco", "Conferindo a lixeira"];
@@ -1020,7 +891,7 @@
         if (e.target.closest("[data-limpar]")) {
           const b = e.target.closest("[data-limpar]"); b.disabled = true; b.textContent = "Limpando…";
           const r = await J.api.post("/api/meupc", { acao: "limpar_temp" });
-          b.textContent = `${J.bytes(r.liberado)} liberados`; voarXP(b, "+15 XP");
+          b.textContent = `${J.bytes(r.liberado)} liberados`;
         }
         if (e.target.closest("[data-lixeira]")) {
           const rel = S.d._.pc;
@@ -1135,7 +1006,9 @@
       S.d[ev.secao] = ev.valores;
       if (ev.secao === "funcoes") { montarNav(); if (!ativa(S.pagina)) ir("inicio"); }
     } else if (ev.tipo === "nucleo") {
-      if (S.pagina === "trabalhos" && ev.evento !== "registro") PG.trabalhos.carregar();
+      if (ev.evento === "registro") return;
+      if (S.pagina === "trabalhos") PG.trabalhos.carregar();
+      clearTimeout(S.espTrab); S.espTrab = setTimeout(() => PG.inicio.verTrabalhos(), 400);
     } else if (ev.tipo === "pendentes") {
       S.d._.pendentes = ev.lista; atualizarPendentes();
     } else if (ev.tipo === "pc") {
@@ -1162,7 +1035,7 @@
     euMascote = Mascote.montar($("#eu-mascote"), S.d.mascote, "repouso");
     atualizarLado(); atualizarStatus();
     ir(new URLSearchParams(location.search).get("p") || "inicio");
-    atualizarMusica(); setInterval(() => { if (S.pagina === "inicio" || S.pagina === "musica") atualizarMusica(); }, 5000);
+    PG.inicio.verTrabalhos(); setInterval(() => PG.inicio.verTrabalhos(), 20000);
     setInterval(() => { if (S.pagina === "inicio") PG.inicio.carregarResumo(); }, 90000);
     if (noQt) abrirJanela();
     window.addEventListener("resize", posicionarMarcador);

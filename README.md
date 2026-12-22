@@ -6,13 +6,14 @@ mascotinho que reage) e um **app que sai dela** quando você precisa de mais. Co
 
 ## O que ele faz
 - **Gerente de IA:** ele não faz o projeto, manda o Claude Code fazer. Você fala a ideia; ele escreve um prompt
-  profissional, pergunta só o que muda o resultado, pede o seu sim, abre uma sessão do Claude Code (retomável),
+  profissional, pergunta só o que muda o resultado, abre uma sessão do Claude Code (retomável),
   mostra a porcentagem na ilha, repassa as perguntas e os pedidos de aprovação do Claude e entrega o resultado
   (prévia, links, pasta e zip). Página **Trabalhos** no app.
 - **Sempre pede o sim** antes de publicar, apagar, mandar mensagem ou comprar — vale também para o Claude Code que
   ele abre (a regra fica no código do Jarvis, num servidor MCP próprio de aprovação).
 - **Mãos no PC:** clica, digita e navega pelos programas e sites para fazer o que você pediu, com o botão Parar tudo
   sempre à mão.
+- **Na hora:** "abre o navegador", "volume em 30", "fecha a calculadora" são feitos em menos de um segundo, sem IA. Trabalhos grandes rodam em paralelo.
 - **Cofre de senhas:** ficam no Gerenciador de Credenciais do Windows e a IA nunca vê. Cada login tem um nível:
   perguntar sempre, permitir uma vez ou regra. Pagamento pergunta toda vez, sem exceção.
 - **Usa qualquer IA:** as que têm chave e também as que só existem no navegador, com a sua conta.

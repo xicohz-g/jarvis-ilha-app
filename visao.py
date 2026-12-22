@@ -6,6 +6,9 @@
 from __future__ import annotations
 
 import io
+import queue
+import re
+import threading
 import time
 
 GEMINI = None   # testes trocam por fn(sistema, pedido, imagens, json_) -> str
@@ -21,34 +24,78 @@ def reduzir(jpg: bytes, largura: int = 1366, qualidade: int = 78) -> bytes:
     return b.getvalue()
 
 
-def gemini(sistema: str, pedido: str, imagens: list[bytes] | None = None, json_: bool = False) -> str:
+_clientes: dict[str, object] = {}
+
+
+def _cliente(chave: str):
+    from google import genai
+    c = _clientes.get(chave)
+    if c is None:       # reaproveita a ligação: abrir uma nova custa mais de meio segundo
+        c = _clientes[chave] = genai.Client(api_key=chave, http_options={"timeout": 30_000})
+    return c
+
+
+def _corrida(tentativas: list, chamar, paciencia: float, limite: float = 40) -> str:
+    """Começa pela primeira; se ela demora mais que `paciencia` ou falha, larga a próxima junto. Vale quem responder antes."""
+    saida: queue.Queue = queue.Queue()
+    fim, i, vivas, ultimo = time.time() + limite, 0, 0, "nenhum modelo livre"
+
+    def largar(t):
+        def rodar():
+            try:
+                saida.put((t, chamar(t), None))
+            except Exception as e:  # noqa: BLE001
+                saida.put((t, None, e))
+        threading.Thread(target=rodar, daemon=True).start()
+    while time.time() < fim:
+        if i < len(tentativas):
+            largar(tentativas[i])
+            i += 1
+            vivas += 1
+        elif not vivas:
+            break
+        try:
+            t, r, e = saida.get(timeout=paciencia if i < len(tentativas) else max(0.1, fim - time.time()))
+        except queue.Empty:
+            continue
+        vivas -= 1
+        if r:
+            for lenta in tentativas[:tentativas.index(t)]:      # quem perdeu está sobrecarregado: descansa um pouco
+                _descansar(lenta, 45)
+            return r
+        ultimo = str(e or "resposta vazia")[:200]
+        _descansar(t, 6 * 3600 if "404" in ultimo else 90 if re.search("429|50[34]", ultimo) else 20)
+    raise RuntimeError("O Gemini não respondeu: " + ultimo)
+
+
+def _descansar(t, segundos: float) -> None:
+    import cerebro
+    slot = t[0][-6:] + t[1]
+    cerebro._descanso[slot] = max(cerebro._descanso.get(slot, 0), time.time() + segundos)
+
+
+def gemini(sistema: str, pedido: str, imagens: list[bytes] | None = None, json_: bool = False, rapido: bool = False,
+           temperatura: float = 0.2, limite: float = 40) -> str:
+    """rapido=True: decisões curtas, começa pelos modelos leves."""
     if GEMINI:
         return GEMINI(sistema, pedido, imagens or [], json_)
     import cerebro
-    from google import genai
     from google.genai import types
     partes = [types.Part.from_bytes(data=i, mime_type="image/jpeg") for i in imagens or []]
     partes.append(types.Part.from_text(text=pedido))
-    cfg = types.GenerateContentConfig(system_instruction=sistema, temperature=0.2,
+    cfg = types.GenerateContentConfig(system_instruction=sistema, temperature=temperatura,
                                       **({"response_mime_type": "application/json"} if json_ else {}))
-    ultimo = "sem chave do Gemini"
-    for rodada in range(2):
-        for chave in cerebro.chaves():
-            cli = genai.Client(api_key=chave, http_options={"timeout": 45_000})
-            for modelo in cerebro.MODELOS_ESPERTO:
-                slot = chave[-6:] + modelo
-                if cerebro._descanso.get(slot, 0) > time.time():
-                    continue
-                try:
-                    r = cli.models.generate_content(model=modelo, contents=[types.Content(role="user", parts=partes)],
-                                                    config=cfg)
-                    if r.text:
-                        return r.text
-                except Exception as e:  # noqa: BLE001 — próximo degrau
-                    ultimo = str(e)[:200]
-                    cerebro._descanso[slot] = time.time() + (60 if "429" in ultimo or "503" in ultimo else 20)
-        time.sleep(4)
-    raise RuntimeError("O Gemini não respondeu: " + ultimo)
+    todas = [(c, m) for m in (cerebro.MODELOS_RAPIDO if rapido else cerebro.MODELOS_ESPERTO) for c in cerebro.chaves()]
+    if not todas:
+        raise RuntimeError("sem chave do Gemini")
+    livres = [t for t in todas if cerebro._descanso.get(t[0][-6:] + t[1], 0) <= time.time()]
+    # todos descansando: tenta o que volta primeiro
+    ordem = livres or sorted(todas, key=lambda t: cerebro._descanso.get(t[0][-6:] + t[1], 0))[:2]
+
+    def chamar(t):
+        return _cliente(t[0]).models.generate_content(model=t[1], contents=[types.Content(role="user", parts=partes)],
+                                                      config=cfg).text
+    return _corrida(ordem, chamar, 2.5 if rapido else 6, limite)
 
 
 def foto_camera(indice: int = 0) -> bytes:

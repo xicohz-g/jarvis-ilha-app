@@ -71,8 +71,8 @@
 
   // busca: filtra a lista e acha ajustes pelo nome
   const PALAVRAS = { conversar: "tom jeito falar apelido regras memoria", personalizar: "mascote cor olhos gorro acessorio nome visor corpo",
-    cerebro: "ia gemini modelo inteligencia rapido", funcoes: "ligar desligar musica copiados gravar tarefas habitos", voz: "voz falar microfone antonio francisca",
-    rotinas: "bom dia horario automatico", entalho: "ilha topo hora musica tela cheia", celular: "celular app qr chave agenda google calendario 4g",
+    cerebro: "ia gemini modelo inteligencia rapido", funcoes: "ligar desligar copiados gravar tarefas", voz: "voz falar microfone antonio francisca",
+    rotinas: "bom dia horario automatico", entalho: "ilha topo hora tela cheia", celular: "celular app qr chave agenda google calendario 4g",
     rosto: "rosto camera trancar seguranca", conexoes: "whatsapp email gmail obsidian clima arquivos spotify", atalhos: "tecla atalho ctrl espaço", mais: "sobre sair dados versao" };
   const sem = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   $("#busca-cfg").addEventListener("input", (e) => {
@@ -121,7 +121,7 @@
         ${card("celular", "Celular", cel.estado === "online" ? `online · ${cel.conectados || 0} conectado(s)` : "acesso desligado", cel.estado === "online")}
         ${card("conexoes", "Conexões", `${nCx} de 4 contas ligadas`)}
         ${card("rosto", "Proteção com rosto", d.rosto.ligado ? "pede seu rosto" : "abre direto", d.rosto.ligado)}
-        ${card("funcoes", "Funções", `${Object.values(d.funcoes).filter(Boolean).length} ligadas`)}
+        ${card("funcoes", "Funções", `${FUNCOES.filter(([k]) => d.funcoes[k] !== false).length} ligadas`)}
         ${card("rotinas", "Rotinas", `${d.rotinas.length} criadas`)}
         ${card("personalizar", "Personalizar", "mascote, cores e nome")}</div>`;
     },
@@ -259,7 +259,6 @@
 
   // ---------- Funções ----------
   const FUNCOES = [["memoria", "Memória", "rede", "O mapa do que ele sabe de você"], ["tarefas", "Tarefas", "lista", "Lista do que fazer"], ["lembretes", "Lembretes", "sino", "Avisos na hora certa"],
-    ["habitos", "Hábitos", "gota", "Água, leitura, treino…"], ["timers", "Timers", "relogio", "Contagem regressiva"], ["musica", "Música", "nota", "Controle do Spotify"],
     ["copiados", "Copiados", "prancheta", "Gaveta e textos copiados"], ["rotinas", "Rotinas", "raio", "Várias coisas de uma vez"], ["meupc", "Meu PC", "monitor", "Verificar e limpar o PC"], ["gravar", "Gravar tela", "video", "Gravar o monitor"]];
   const CONSULTAS = [["whatsapp", "WhatsApp", "chat", "Ler quem mandou mensagem e preparar respostas"], ["email", "E-mail", "email", "Ler os não lidos e preparar e-mails"], ["agenda", "Agenda", "calendario", "Ver seus compromissos"],
     ["clima", "Clima", "sol", "Dizer o tempo da sua cidade"], ["obsidian", "Obsidian", "livro", "Procurar e anotar nas suas notas"], ["arquivos", "Arquivos do PC", "pasta", "Achar arquivos pelo nome"], ["pc", "Estado do PC", "monitor", "Memória, processador e disco"]];
@@ -333,7 +332,6 @@
         <div class="chips" style="justify-content:center">${[["ouvindo", "Ouvindo"], ["pensando", "Pensando"], ["falando", "Falando"], ["aviso", "Aviso"], ["trabalhando", "Trabalhando"]].map(([k, n]) => `<button class="chip" data-demo="${k}">${n}</button>`).join("")}</div></div>
         <div class="cartao" style="margin-top:14px;padding:4px 18px">
         ${ajuste("Mostrar a hora", "", alternar(e.hora !== false, 'data-e="hora"'))}
-        ${ajuste("Mostrar a música", "Equalizador quando o Spotify toca e a música ao passar o mouse.", alternar(e.musica !== false, 'data-e="musica"'))}
         ${ajuste("Esconder em tela cheia", "Some quando um jogo ou vídeo está em tela cheia.", alternar(e.esconder_tela_cheia !== false, 'data-e="esconder_tela_cheia"'))}
         ${ajuste("Ao clicar na ilha", "", `<div class="chips"><button class="chip ${e.clique !== "falar" ? "on" : ""}" data-clique="abrir">Abrir o app</button><button class="chip ${e.clique === "falar" ? "on" : ""}" data-clique="falar">Começar a ouvir</button></div>`)}</div>`;
     },
@@ -455,7 +453,7 @@
         ${card("obsidian", "Obsidian", ["#B48CFF", "#6C3FD9"], "livro", ob.conectado, ob.conectado ? "Conectado" : "Não achei", ob.conectado ? `Seu cofre com ${ob.notas} notas. Ele procura e anota no diário e em Ideias.` : "Não achei seu cofre do Obsidian.", "")}
         ${card("clima", "Clima", ["#FFD15C", "#E09400"], "sol", true, "Ligado", "Tempo agora e previsão do dia, sem cadastro.", `<form id="cl-form" class="linha-campo" style="width:100%"><input class="campo" id="cl-cidade" value="${h(cx.clima.cidade || "São Paulo")}"><button class="botao sec">Salvar</button></form>`)}
         ${card("arquivos", "Arquivos do PC", ["#9BB1D6", "#4F6A9A"], "pasta", true, "Ligado", "Acha arquivos pelo nome na Área de Trabalho, Documentos, Downloads, Imagens e Vídeos.", "")}
-        ${card("spotify", "Spotify", ["#4BE38B", "#13A04A"], "nota", true, "Ligado", "Toca, pausa e pula música, e mostra o que está tocando na ilha.", "")}
+        ${card("spotify", "Spotify", ["#4BE38B", "#13A04A"], "nota", true, "Ligado", "Por voz: “toca”, “pausa”, “próxima”.", "")}
         ${card("celularcx", "Celular", ["#4BE38B", "#0E8F5A"], "celular", (S.cel || {}).estado === "online", (S.cel || {}).estado === "online" ? "Online" : "Desligado", "Converse pelo app do celular, até no 4G.", `<button class="botao sec" data-ir="celular">Abrir</button>`)}
       </div><div class="cartao" id="cx-saida" hidden style="margin-top:14px;white-space:pre-wrap"></div>`;
     },
@@ -489,7 +487,7 @@
       const ops = [["ctrl+space", "Ctrl + Espaço"], ["ctrl+alt+j", "Ctrl + Alt + J"], ["f9", "F9"], ["pagedown", "PageDown"]];
       const linha = (tecla, o) => `<div class="linha"><kbd class="chip" style="display:inline-flex;align-items:center">${tecla}</kbd><div class="t">${o}</div></div>`;
       return `<div class="cartao" style="padding:4px 18px">${ajuste("Falar com o Jarvis", "Aperte uma vez para ele ouvir. Se ele estiver falando, corta e já ouve.", `<select class="campo" id="at-falar" style="width:200px">${ops.map(([k, n]) => `<option value="${k}" ${a.atalho === k ? "selected" : ""}>${n}</option>`).join("")}</select>`)}</div>
-        <div class="ajustes-grade" style="margin-top:14px"><div class="cartao"><h3>No app</h3>${linha("Esc", "Guarda o app na ilha")}${linha("Ctrl K", "Ir para qualquer tela")}${linha("Clique na ilha", "Abre o app")}${linha("Mouse na ilha", "Mostra a música e o microfone")}</div>
+        <div class="ajustes-grade" style="margin-top:14px"><div class="cartao"><h3>No app</h3>${linha("Esc", "Guarda o app na ilha")}${linha("Ctrl K", "Ir para qualquer tela")}${linha("Clique na ilha", "Abre o app")}${linha("Mouse na ilha", "Mostra o microfone")}</div>
         <div class="cartao"><h3>Frases que funcionam</h3>${["quem me mandou mensagem hoje?", "tenho e-mail novo?", "o que tenho na agenda amanhã?", "anota no Obsidian que…", "acha o arquivo do contrato", "manda no WhatsApp pro Pedro que já tô indo", "bom dia (roda a rotina)", "verifica meu PC"].map((f) => `<div class="linha"><span class="mini-t">“${h(S.d.perfil.assistente)}, ${h(f)}”</span></div>`).join("")}</div></div>`;
     },
     montar() { $("#at-falar").onchange = (e) => { S.d.ajustes.atalho = e.target.value; J.api.post("/api/ajustes", { atalho: e.target.value }); lado(); }; },
@@ -498,10 +496,8 @@
   // ---------- Mais ----------
   PG.mais = {
     html() {
-      const xp = S.d.perfil.xp || 0, n = Math.floor(Math.sqrt(xp / 25)) + 1;
       return `<div class="cartao" style="padding:4px 18px">
         ${ajuste(`Jarvis Ilha ${h(S.d._.versao)}`, "Versão de teste do visual novo. Usa a chave, o celular, o WhatsApp e o rosto do Jarvis X.", "")}
-        ${ajuste("Nível", `${xp} XP — ganha concluindo tarefas, hábitos e limpando o PC.`, `<span class="num" style="font-size:20px;color:var(--ambar)">Nv ${n}</span>`)}
         ${ajuste("Tema", "", `<div class="chips"><button class="chip ${S.d.ajustes.tema !== "claro" ? "on" : ""}" data-tema="escuro">${ic("lua")} Escuro</button><button class="chip ${S.d.ajustes.tema === "claro" ? "on" : ""}" data-tema="claro">${ic("sol")} Claro</button></div>`)}
         ${ajuste("Guardar o que eu copiar", "A lista de Copiados. Senhas e chaves são ignoradas.", alternar(S.d.ajustes.copiados, 'data-cop="1"'))}
         ${ajuste("Abrir o app", "", `<button class="botao sec" id="m-app">Abrir</button>`)}

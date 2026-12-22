@@ -408,8 +408,8 @@ def fazer(a: dict) -> str:
             return f"O volume está em {atual}%."
         return f"Volume em {_sis.volume(max(0, min(100, novo)))[0]}%."
     if t == "mudo":
-        _, m = _sis.volume()
-        return "Mudo." if _sis.volume(mudo=not m)[1] else "Som ligado."
+        quer = {"sim": True, "nao": False}.get(str(a.get("valor") or ""))
+        return "Mudo." if _sis.volume(mudo=not _sis.volume()[1] if quer is None else quer)[1] else "Som ligado."
     if t == "brilho":
         v = max(5, min(100, int(float(str(a.get("valor") or 70).replace("%", "")))))
         return f"Brilho em {v}%." if _sis.brilho(v) else "Este monitor não deixa mudar o brilho pelo Windows."

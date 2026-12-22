@@ -18,7 +18,7 @@ ARQ = PASTA / "estado.json"
 _trava = threading.RLock()
 
 PADRAO = {
-    "perfil": {"nome": "Você", "assistente": "Jarvis", "xp": 0},
+    "perfil": {"nome": "Você", "assistente": "Jarvis"},
     "mascote": {
         "corpo": "#F2F4F7", "visor": "#14161A", "olhos": "#5CE1FF",
         "formato": "redondos", "acessorio": "gorro", "expressao": "repouso",
@@ -30,28 +30,22 @@ PADRAO = {
     "conversar": {"tom": "amigo", "tamanho": "curto", "apelido": "", "regras": "", "usar_memoria": True},
     "cerebro": {"modelo": "auto", "velocidade": "esperto", "principal": "gemini_live"},
     "contas": [],
-    "funcoes": {"memoria": True, "tarefas": True, "lembretes": True, "habitos": True, "timers": True,
-                "musica": True, "copiados": True, "rotinas": True, "meupc": True, "gravar": True},
-    "entalho": {"hora": True, "musica": True, "clique": "abrir", "esconder_tela_cheia": True, "tamanho": "normal"},
+    "funcoes": {"memoria": True, "tarefas": True, "lembretes": True,
+                "copiados": True, "rotinas": True, "meupc": True, "gravar": True},
+    "entalho": {"hora": True, "clique": "abrir", "esconder_tela_cheia": True, "tamanho": "normal"},
     "conexoes_on": {"whatsapp": True, "email": True, "agenda": True, "clima": True, "obsidian": True,
                     "arquivos": True, "pc": True},
     "celular": {"acesso": False},
     "rosto": {"ligado": False},
     "rotinas": [
         {"id": "bomdia", "nome": "Bom dia", "ligada": False, "gatilho": {"tipo": "hora", "hora": "07:30", "dias": [0, 1, 2, 3, 4]},
-         "passos": [{"tipo": "resumo_dia"}, {"tipo": "musica", "cmd": "tocar"}], "ultima": ""},
+         "passos": [{"tipo": "resumo_dia"}], "ultima": ""},
         {"id": "foco", "nome": "Modo foco", "ligada": True, "gatilho": {"tipo": "manual"},
-         "passos": [{"tipo": "timer", "minutos": 25}, {"tipo": "falar", "texto": "Foco ligado. Te aviso em 25 minutos."}], "ultima": ""},
+         "passos": [{"tipo": "lembrete", "texto": "Acabou o foco", "minutos": 25}, {"tipo": "falar", "texto": "Foco ligado. Te aviso em 25 minutos."}], "ultima": ""},
     ],
     "conversa": [],
     "tarefas": [],
     "lembretes": [],
-    "habitos": [
-        {"id": "agua", "nome": "Água", "icone": "gota", "meta": 8, "unidade": "copos", "feitos": {}},
-        {"id": "ler", "nome": "Ler", "icone": "livro", "meta": 1, "unidade": "vez", "feitos": {}},
-        {"id": "treino", "nome": "Treino", "icone": "raio", "meta": 1, "unidade": "vez", "feitos": {}},
-    ],
-    "timers": [],
     "memorias": [],
     "copiados": [],
     "gaveta": [],
@@ -74,6 +68,10 @@ def _carregar() -> dict:
                         d[k] = v
             except Exception:
                 pass
+        for r in d["rotinas"]:       # os timers saíram do app: o passo vira um lembrete com o mesmo tempo
+            for p in r.get("passos", []):
+                if p.get("tipo") == "timer":
+                    p.update(tipo="lembrete", texto="Acabou: " + r.get("nome", "tempo"))
         _cache = d
     return _cache
 
@@ -105,7 +103,3 @@ def novo_id() -> str:
 
 def agora() -> float:
     return time.time()
-
-
-def ganhar_xp(d: dict, pontos: int) -> None:
-    d["perfil"]["xp"] = max(0, int(d["perfil"].get("xp", 0)) + pontos)

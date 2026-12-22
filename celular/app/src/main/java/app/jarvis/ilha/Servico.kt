@@ -38,7 +38,7 @@ class Servico : Service() {
     /** A tela, quando está aberta. */
     var tela: ((JSONObject) -> Unit)? = null
     var visivel = false
-        set(v) { field = v; ajeitarGestos(); if (v) { frente(true); con.ligar(); con.ja() } }
+        set(v) { field = v; ajeitarGestos(); if (v) { avisos.tirar("falar", 5); avisos.tirar("conversa", 6); frente(true); con.ligar(); con.ja() } }
     /** Pedidos esperando o sim: id -> pedido. O tipo daqui decide se precisa da digital, não a página. */
     val pedidos = LinkedHashMap<String, JSONObject>()
     private val perguntas = HashSet<String>()
@@ -49,7 +49,7 @@ class Servico : Service() {
         super.onCreate()
         aj = Ajustes(this); avisos = Avisos(this)
         con = Conexao(aj, ::mudouLigacao, ::aviso) { voz.som(it) }
-        voz = Voz(this, aj, con) { m -> tela?.invoke(m); if (m.optString("e") == "estado") mudouVoz() }
+        voz = Voz(this, aj, con) { m -> tela?.invoke(m); if (m.optString("e") == "estado") mudouVoz() else if (!visivel) vozSemTela(m) }
         gestos = Gestos(this, aj, ::gesto)
         vivo = this
         frente(false)
@@ -95,6 +95,17 @@ class Servico : Service() {
             else -> if (pedidos.isNotEmpty()) "Tem algo esperando o seu sim" else if (aj.volume && comMic) "Gesto no volume para falar" else "Toque para abrir"
         }
         return avisos.fixa(t, x, voz.ativa)
+    }
+
+    /** Tela apagada ou em outro app: o que aconteceu com a fala aparece na barra. Antes, um erro ali sumia calado. */
+    private fun vozSemTela(m: JSONObject) {
+        val x = m.optString("texto")
+        when (m.optString("e")) {
+            "resposta" -> avisos.conversa(m.optString("ouvi").ifBlank { "Jarvis" }, x.ifBlank { "Feito." })
+            "vazio" -> avisos.conversa("Não ouvi nada", "Aperte volume − − e fale depois do bipe.")
+            "erro" -> { vibrar(250); avisos.conversa("Não deu para falar", x) }
+            "mudo" -> { vibrar(250); comMic = false; avisos.tocarParaFalar(x) }
+        }
     }
 
     private fun mudouVoz() {
@@ -174,7 +185,10 @@ class Servico : Service() {
     // ── ações ──
     private fun gesto(a: String) {
         when (a) {
-            "falar" -> { vibrar(30); if (comMic || visivel) voz.tocar() else startActivity(Intent(this, Tela::class.java).setAction("app.jarvis.ilha.FALAR").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            "falar" -> { vibrar(30); if (comMic || visivel) voz.tocar() else {
+                avisos.tocarParaFalar("O celular reiniciou o app. Toque uma vez aqui e o volume volta a funcionar.")
+                try { startActivity(Intent(this, Tela::class.java).setAction("app.jarvis.ilha.FALAR").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+            } }
             "status" -> { vibrar(30); voz.comecar(texto = "Me conta em poucas palavras como estão os trabalhos e se algo precisa de mim.") }
             "parar_tudo" -> { vibrar(400); con.pedir("parar_tudo") { falarNoFone("Parei tudo.") } }
         }

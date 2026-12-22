@@ -99,21 +99,8 @@ Entrega: o trabalho pronto na pasta, funcionando."""
 
 def _gemini(sistema: str, pedido: str) -> str:
     """Chamada simples ao Gemini com resposta em JSON (mesma chave do cérebro)."""
-    import cerebro
-    from google import genai
-    from google.genai import types
-    ultimo = "sem chave do Gemini"
-    for chave in cerebro.chaves():
-        cli = genai.Client(api_key=chave, http_options={"timeout": 40_000})
-        for modelo in cerebro.MODELOS_ESPERTO:
-            try:
-                r = cli.models.generate_content(model=modelo, contents=pedido, config=types.GenerateContentConfig(
-                    system_instruction=sistema, response_mime_type="application/json", temperature=0.4))
-                if r.text:
-                    return r.text
-            except Exception as e:  # noqa: BLE001 — próximo modelo/chave
-                ultimo = str(e)[:200]
-    raise RuntimeError(ultimo)
+    import visao
+    return visao.gemini(sistema, pedido, None, True, temperatura=0.4)
 
 
 def _ler_json(bruto: str) -> dict:

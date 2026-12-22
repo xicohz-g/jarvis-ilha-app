@@ -54,6 +54,16 @@ class Avisos(private val ctx: Context) {
         nm.notify(tarefa, 4, base("pronto", titulo, texto).setContentIntent(abrir("trabalho", tarefa)).build())
     }
 
+    /** O Android só deixa abrir o microfone com o app na tela: um toque aqui abre já ouvindo. */
+    fun tocarParaFalar(x: String) {
+        val p = PendingIntent.getActivity(ctx, 77, Intent(ctx, Tela::class.java).setAction("app.jarvis.ilha.FALAR").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        nm.notify("falar", 5, base("sim", "Toque para falar", x).setContentIntent(p).setTimeoutAfter(20_000).build())
+    }
+
+    /** Com o app fechado, mostra o que ele ouviu e respondeu. */
+    fun conversa(titulo: String, x: String) = nm.notify("conversa", 6, base("pronto", titulo, x).setContentIntent(abrir()).setOnlyAlertOnce(true).setTimeoutAfter(60_000).build())
+
     fun tirar(id: String, qual: Int) = nm.cancel(id, qual)
     fun fixar(n: Notification) = nm.notify(1, n)
 

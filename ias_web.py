@@ -115,51 +115,50 @@ def perguntar(ia: str, pedido: str, nav: navegador.Navegador | None = None, pass
     nav = nav or navegador.nav
     avisar = passo or (lambda t, p: None)
     parar = parar or (lambda: False)
-    with nav.uso:
-        avisar(f"Abrindo {f['nome']}", 8)
-        nav.fazer(lambda n: n.ir(f["endereco"]), 70)
+    avisar(f"Abrindo {f['nome']}", 8)
+    nav.fazer(lambda n: n.ir(f["endereco"]), 70)
 
-        def mandar(n):
-            p = n.pagina()
-            cx = None
-            for _ in range(30):
-                cx = _caixa(p, f)
-                if cx:
-                    break
-                p.wait_for_timeout(500)
-            if not cx:
-                return None
-            p.wait_for_timeout(800)
-            antes = p.evaluate(_JS_TEXTO)
-            cx.click()
-            p.keyboard.insert_text(pedido)
-            p.wait_for_timeout(500)
-            p.keyboard.press("Enter")
-            p.wait_for_timeout(1500)
-            try:      # tem site em que Enter só pula linha: aí aperta o botão de enviar
-                ainda = (cx.input_value() if cx.evaluate("e => 'value' in e") else cx.inner_text()).strip()
-            except Exception:
-                ainda = ""
-            if ainda and pedido.strip()[:40] in ainda:
-                b = p.locator("button[type=submit]:visible, button[aria-label*='nviar' i]:visible, button[aria-label*='send' i]:visible, "
-                              "button[data-testid*='send' i]:visible")
-                if b.count():
-                    b.last.click()
-            return antes
-        antes = nav.fazer(mandar, 60)
-        if antes is None:
-            raise PrecisaEntrar(f"{f['nome']} não mostrou a caixa de texto. Talvez precise entrar na conta.")
-        avisar(f"Esperando {f['nome']} responder", 35)
-        fim, ultimo, mudou = time.time() + espera, "", time.time()
-        while time.time() < fim:
-            if parar():
-                raise InterruptedError("parado")
-            time.sleep(0.8)
-            novo = _texto_novo(antes, nav.fazer(lambda n: n.pagina().evaluate(_JS_TEXTO), 30), pedido)
-            if novo != ultimo:
-                ultimo, mudou = novo, time.time()
-            elif ultimo and time.time() - mudou > quieto and len(ultimo) > 1:
+    def mandar(n):
+        p = n.pagina()
+        cx = None
+        for _ in range(30):
+            cx = _caixa(p, f)
+            if cx:
                 break
-        if not ultimo:
-            raise PrecisaEntrar(f"{f['nome']} não respondeu. Talvez precise entrar na conta ou tenha uma verificação na tela.")
-        return ultimo
+            p.wait_for_timeout(500)
+        if not cx:
+            return None
+        p.wait_for_timeout(800)
+        antes = p.evaluate(_JS_TEXTO)
+        cx.click()
+        p.keyboard.insert_text(pedido)
+        p.wait_for_timeout(500)
+        p.keyboard.press("Enter")
+        p.wait_for_timeout(1500)
+        try:      # tem site em que Enter só pula linha: aí aperta o botão de enviar
+            ainda = (cx.input_value() if cx.evaluate("e => 'value' in e") else cx.inner_text()).strip()
+        except Exception:
+            ainda = ""
+        if ainda and pedido.strip()[:40] in ainda:
+            b = p.locator("button[type=submit]:visible, button[aria-label*='nviar' i]:visible, button[aria-label*='send' i]:visible, "
+                          "button[data-testid*='send' i]:visible")
+            if b.count():
+                b.last.click()
+        return antes
+    antes = nav.fazer(mandar, 60)
+    if antes is None:
+        raise PrecisaEntrar(f"{f['nome']} não mostrou a caixa de texto. Talvez precise entrar na conta.")
+    avisar(f"Esperando {f['nome']} responder", 35)
+    fim, ultimo, mudou = time.time() + espera, "", time.time()
+    while time.time() < fim:
+        if parar():
+            raise InterruptedError("parado")
+        time.sleep(0.8)
+        novo = _texto_novo(antes, nav.fazer(lambda n: n.pagina().evaluate(_JS_TEXTO), 30), pedido)
+        if novo != ultimo:
+            ultimo, mudou = novo, time.time()
+        elif ultimo and time.time() - mudou > quieto and len(ultimo) > 1:
+            break
+    if not ultimo:
+        raise PrecisaEntrar(f"{f['nome']} não respondeu. Talvez precise entrar na conta ou tenha uma verificação na tela.")
+    return ultimo

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import ctypes
 import re
+import threading
 import time
 
 import cofre
@@ -140,16 +141,32 @@ class Web:
             "() => { window.__jv_senhas = [...(window.__jv_senhas || []), ...document.querySelectorAll('input[type=password]')]; }"))
 
 
+MESA = threading.Lock()      # só existe um mouse: quem usa a tela espera a vez; site e IA não esperam
+
+
 class Tela:
     nome = "tela"
 
     def __init__(self):
+        self._minha = False
         try:
             ctypes.windll.shcore.SetProcessDpiAwareness(2)
         except Exception:
             pass
         self._area = (0, 0, 1920, 1080)
         self._ult = None
+
+    def pegar(self, parar=lambda: False) -> None:
+        """Espera a vez de usar o mouse. Quem termina chama soltar()."""
+        while not self._minha:
+            self._minha = MESA.acquire(timeout=0.5)
+            if not self._minha and parar():
+                raise InterruptedError("Parei, como você pediu.")
+
+    def soltar(self) -> None:
+        if self._minha:
+            self._minha = False
+            MESA.release()
 
     def foto(self) -> bytes:
         import visao

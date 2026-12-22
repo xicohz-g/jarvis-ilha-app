@@ -42,7 +42,7 @@ def _esperar(cond, tempo=20):
 def ligado(pasta, monkeypatch):
     porta = _porta_livre()
     monkeypatch.setattr(nucleo, "PORTA", porta)
-    gerente.salvar_config(claude=FALSO)
+    gerente.salvar_config(claude=FALSO, confirmar_inicio=True)
     eventos = []
     gerente.ouvintes.append(lambda tipo, d: eventos.append((tipo, d)))
     srv = nucleo.iniciar(porta)
@@ -204,6 +204,7 @@ def test_nao_logado_vira_erro_amigavel(ligado):
 
 
 def test_perguntas_do_jarvis_antes_de_mandar(pasta, monkeypatch):
+    gerente.salvar_config(confirmar_inicio=True)
     monkeypatch.setattr(gerente, "REDATOR_LLM", lambda s, p: json.dumps(
         {"titulo": "Loja", "pasta": "", "perguntas": ["Vende o quê?"], "prompt": "Objetivo: loja"}
         if "RESPOSTAS DO DONO" not in p else {"titulo": "Loja", "perguntas": [], "prompt": "Objetivo: loja de roupa"}))

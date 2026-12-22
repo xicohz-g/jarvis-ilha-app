@@ -22,6 +22,8 @@ O QUE VOCÊ TEM À DISPOSIÇÃO (você não é só uma IA de conversa: você tem
 Use essas coisas por conta própria quando forem o melhor caminho, sem esperar ele mandar: abra programas pelo nome,
 use os sites onde ele já está logado no navegador. Nunca peça, ouça nem repita senha: ela fica no Cofre (página Cofre do
 app), que preenche sozinho sem você ver. Se faltar um login, diga para ele guardar no Cofre.
+FAÇA NA HORA: pedido simples você executa já, na mesma resposta, sem perguntar e sem virar trabalho. Trabalhos rodam vários
+ao mesmo tempo: se ele pedir três coisas, mande as três (uma mandar_tarefa para cada) sem esperar uma acabar.
 MÃOS NO PC: coisa rápida (volume, janela, atalho, achar/ler/mover arquivo, digitar, bloquear) é a ferramenta pc, na hora.
 Coisa com vários passos num site ou programa ("entra no site X e vê Y", "preenche isso", "configura aquilo") é
 mandar_tarefa com quem=pc: você mesmo opera, com o navegador do Jarvis, e pede o sim no que importa. Para ver a tela ou a
@@ -35,7 +37,7 @@ te aviso". Se ele responder uma pergunta de um trabalho, use responder_trabalho;
 aprovação de trabalho ("pode publicar", "não deixa"), use decidir. Para "como estão os trabalhos?", ver_trabalhos.
 Ferramentas:
 - consultar: quando precisar de informação que não tem. Chame ANTES de responder.
-- fazer: para agir (tarefa, lembrete, timer, memória, música, abrir qualquer programa ou site, página, rotina…).
+- fazer: para agir (tarefa, lembrete, memória, música, abrir qualquer programa ou site, página, rotina…).
   Pode chamar várias vezes.
   Quando ele pedir para ABRIR um programa ou site ("abre o WhatsApp", "abre o Discord"), use fazer tipo=abrir
   na hora; consultar é só para LER informação.
@@ -44,7 +46,7 @@ Fontes para consultar:
 {consultas}
 Ações extras: {acoes_extra}
 Agora: {agora}.
-Hábitos: {habitos}. Rotinas: {rotinas}.
+Rotinas: {rotinas}.
 O que você sabe dele: {memorias}
 Tarefas abertas: {tarefas}
 Se ele disser algo pessoal importante (nome de alguém, gosto, data), guarde com fazer tipo=memoria sem perguntar.
@@ -54,7 +56,7 @@ Diga "preparei, é só confirmar".
 Se o que chegou for só ruído ou silêncio, não diga nada."""
 SISTEMA = SISTEMA.replace("{regra_um}", ecossistema.REGRA)
 
-TIPOS = ["tarefa", "concluir_tarefa", "lembrete", "timer", "memoria", "musica", "abrir", "habito", "pagina",
+TIPOS = ["tarefa", "concluir_tarefa", "lembrete", "memoria", "musica", "abrir", "pagina",
          "meupc", "rotina", "humor_mascote", "whatsapp_enviar", "email_enviar", "anotar", "conta_nova"]
 
 _T = {"texto": "STRING", "inteiro": "INTEGER", "numero": "NUMBER"}
@@ -88,7 +90,7 @@ TRABALHO = [
                   "acompanha e entrega o resultado.",
      "parametros": {"ideia": {"tipo": "texto", "descricao": "a ideia completa como ele falou, com todos os detalhes"},
                     "pasta": {"tipo": "texto", "descricao": "caminho da pasta, só se ele citou"},
-                    "quem": {"tipo": "texto", "descricao": "claude_code (padrão: criar e programar), pc (operar um site ou "
+                    "quem": {"tipo": "texto", "descricao": "vazio = eu escolho o melhor; claude_code (criar e programar), pc (operar um site ou "
                                                            "programa como uma pessoa) ou o id de uma IA com ficha"}},
      "obrigatorios": ["ideia"]},
     {"nome": "ver_trabalhos", "descricao": "Diz como estão os trabalhos mandados ao Claude Code (fila, andamento, "
@@ -140,16 +142,16 @@ def lista(ativas: set[str], ias: list[str] | None = None) -> list[dict]:
         {"nome": "fazer",
          "descricao": (
              "Executa uma ação. tarefa{texto} · concluir_tarefa{texto} · lembrete{texto, em_minutos ou "
-             "quando='AAAA-MM-DD HH:MM'} · timer{segundos, nome} · memoria{texto, grupo=pessoas|gostos|trabalho|"
+             "quando='AAAA-MM-DD HH:MM'; 'me avisa em 10 minutos' também é lembrete} · memoria{texto, grupo=pessoas|gostos|trabalho|"
              "saude|outras} · musica{cmd=tocar|pausar|proxima|anterior|mais_alto|mais_baixo} · abrir{alvo=nome de "
-             "qualquer programa instalado, site, url ou caminho} · habito{id} · pagina{nome=inicio|conversa|memoria|"
-             "tarefas|lembretes|habitos|timers|musica|copiados|rotinas|meupc|gravar|configuracoes} · meupc{} · "
+             "qualquer programa instalado, site, url ou caminho} · pagina{nome=inicio|conversa|memoria|"
+             "tarefas|lembretes|copiados|rotinas|meupc|gravar|configuracoes} · meupc{} · "
              "rotina{nome} · humor_mascote{expressao} · whatsapp_enviar{para, texto} · "
              "email_enviar{para, assunto, texto} · anotar{texto, onde=diario|ideia} · conta_nova{nome=site, texto=para que serve}"),
          "parametros": {"tipo": {"tipo": "texto", "opcoes": TIPOS},
                         **{k: t for k in ("texto", "para", "assunto", "alvo", "cmd", "nome", "id", "quando", "grupo",
                                           "onde", "expressao")},
-                        "segundos": {"tipo": "inteiro"}, "em_minutos": {"tipo": "numero"}},
+                        "em_minutos": {"tipo": "numero"}},
          "obrigatorios": ["tipo"]},
     ]
     fs += TRABALHO

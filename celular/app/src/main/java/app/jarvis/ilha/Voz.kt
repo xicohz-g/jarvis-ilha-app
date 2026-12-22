@@ -39,6 +39,7 @@ class Voz(
     private var comFone = false
     private var teveResposta = false
     private var fimChegou = false
+    private var seguida = false                      // voltou a ouvir sozinho depois de responder
 
     val ativa get() = estado != E.PARADO
 
@@ -52,11 +53,11 @@ class Voz(
     }
 
     @SuppressLint("MissingPermission")
-    fun comecar(segurar: Boolean = false, texto: String = "") {
+    fun comecar(segurar: Boolean = false, texto: String = "", continuando: Boolean = false) {
         if (!con.ligado) { bip(false); con.ja(); aviso("erro", "Procurando o PC. Assim que ligar, é só chamar de novo."); return }
         calarSom()
         num = (num + 1) and 255
-        segurando = segurar; teveResposta = false; fimChegou = false
+        segurando = segurar; seguida = continuando; teveResposta = false; fimChegou = false
         abrirSom()
         con.mandar(JSONObject().put("t", "voz").put("a", "comecar").put("s", num).put("texto", texto).put("voz", true))
         if (texto.isEmpty()) { mudar(E.OUVINDO); bip(true); ouvir(num) } else mudar(E.PENSANDO)
@@ -111,7 +112,7 @@ class Voz(
         val meu = num
         val falta = falante?.faltaMs() ?: 0
         if (falta > 0) { main.postDelayed({ if (meu == num) talvezAcabou() }, falta + 60); return }
-        if (teveResposta && aj.continua) main.postDelayed({ if (meu == num && ativa) comecar() }, if (comFone) 80 else 280)
+        if (teveResposta && aj.continua) main.postDelayed({ if (meu == num && ativa) comecar(continuando = true) }, if (comFone) 80 else 280)
         else fechar()
     }
 
@@ -154,17 +155,22 @@ class Voz(
             val b = ShortArray(PASSO); val pacote = ByteArray(PASSO + 2).also { it[0] = 1; it[1] = meu.toByte() }
             val vad = Vad(40)
             try {
-                // o bipe de início não pode entrar na conta do silêncio
-                repeat(4) { lerCheio(r, b) }
+                var zeros = 0; var passos = 0
                 while (meu == num && !Thread.currentThread().isInterrupted && lerCheio(r, b)) {
                     val rms = Vad.rms(b, b.size)
                     nivel = ((rms - vad.limiar * 0.5) / 5000).coerceIn(0.0, 1.0).toFloat()
                     MuLaw.escrever(b, b.size, pacote, 2)
                     con.som(pacote.copyOf())
+                    // microfone de verdade nunca dá zero puro por mais de 1 s: é o Android que calou
+                    passos++; if (rms == 0.0) zeros++
+                    if (passos == 30 && (zeros == passos || r.activeRecordingConfiguration?.isClientSilenced == true)) {
+                        main.post { if (meu == num) { aviso("mudo", "O Android não deixou o microfone abrir com a tela apagada. Toque para falar."); parar() } }; break
+                    }
                     val v = vad.passo(rms)
                     if (segurando) continue
                     if (v == Vad.R.ACABOU) { main.post { if (meu == num) terminarFala() }; break }
-                    if (v == Vad.R.NADA) { main.post { if (meu == num) parar() }; break }
+                    // na dúvida manda: quem decide se teve fala é o PC. Só na conversa contínua o silêncio encerra.
+                    if (v == Vad.R.NADA) { main.post { if (meu == num) { if (seguida) parar() else terminarFala() } }; break }
                 }
             } finally { nivel = 0f; try { r.stop() } catch (_: Exception) {}; r.release() }
         }, "ouvido").apply { priority = Thread.MAX_PRIORITY; start() }
@@ -175,7 +181,7 @@ class Voz(
         pararOuvido()
         ouvido = Thread({
             val r = microfone() ?: return@Thread
-            val b = ShortArray(PASSO); val vad = Vad(40, vazioMs = 80_000); var firme = 0
+            val b = ShortArray(PASSO); val vad = Vad(40, vazioMs = 80_000, surdoMs = 0); var firme = 0
             try {
                 while (meu == num && estado == E.FALANDO && !Thread.currentThread().isInterrupted && lerCheio(r, b)) {
                     val rms = Vad.rms(b, b.size); vad.passo(rms)

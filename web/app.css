@@ -48,9 +48,6 @@ body.max .janela { border-radius: 0; }
 .eu-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--verde); box-shadow: 0 0 6px var(--verde); }
 .eu-status.ocupado i { background: var(--ambar); box-shadow: 0 0 6px var(--ambar); }
 .eu-status.ouvindo i { background: var(--vermelho); box-shadow: 0 0 6px var(--vermelho); }
-.nivel { display: flex; align-items: center; gap: 6px; margin-top: 5px; font: 600 10.5px var(--titulo); color: var(--ambar); }
-.nivel-barra { width: 64px; height: 4px; border-radius: 3px; background: var(--linha-2); overflow: hidden; }
-.nivel-barra i { display: block; height: 100%; background: linear-gradient(90deg, var(--ambar), #ffd57e); border-radius: 3px; transition: width .6s var(--mola); }
 
 .busca-bt { margin: 2px 12px 10px; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px;
   background: var(--campo); border: 1px solid var(--linha); color: var(--texto-3); font-size: 13px; text-align: left; }
@@ -154,14 +151,6 @@ body.max .janela { border-radius: 0; }
 .bolhas { display: flex; flex-direction: column; gap: 8px; }
 .bolha { max-width: 82%; padding: 9px 13px; border-radius: 16px; font-size: 13.5px; background: var(--cartao-2); align-self: flex-start; border-bottom-left-radius: 5px; }
 .bolha.eu { align-self: flex-end; background: color-mix(in srgb, var(--acento) 17%, var(--cartao)); border-bottom-left-radius: 16px; border-bottom-right-radius: 5px; }
-.player { display: flex; gap: 14px; align-items: center; }
-.capa { width: 64px; height: 64px; border-radius: 14px; flex: none; display: grid; place-items: center; color: #fff;
-  background: conic-gradient(from 210deg, #1db954, #0f7a37, #1db954 60%, #9ff2c0); }
-.capa .ic { width: 26px; height: 26px; }
-.player .t { font: 600 15px var(--titulo); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.controles { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
-.controles .play { width: 40px; height: 40px; border-radius: 50%; background: var(--texto); color: var(--fundo); border: 0; display: grid; place-items: center; }
-.controles .play .ic { width: 16px; height: 16px; }
 .resumo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .resumo .cartao { padding: 16px 18px; cursor: pointer; transition: border-color .2s; }
 .resumo .cartao:hover { border-color: var(--linha-2); }
@@ -182,8 +171,6 @@ body.max .janela { border-radius: 0; }
 .circ.on svg { stroke-dashoffset: 0; transition: stroke-dashoffset .35s .05s ease-out; }
 .linha.feita .t div:first-child { color: var(--texto-3); text-decoration: line-through; text-decoration-color: var(--texto-3); }
 .atrasado { color: var(--vermelho) !important; }
-.xp-voa { position: fixed; pointer-events: none; font: 700 13px var(--titulo); color: var(--ambar); animation: xp 1s ease-out forwards; z-index: 50; }
-@keyframes xp { to { transform: translateY(-34px); opacity: 0; } }
 .recolher { margin-top: 16px; color: var(--texto-3); font-size: 13px; background: none; border: 0; padding: 4px 0; display: flex; align-items: center; gap: 6px; }
 
 /* ---------- conversa ---------- */
@@ -203,9 +190,7 @@ body.max .janela { border-radius: 0; }
 .mem-legenda i { width: 8px; height: 8px; border-radius: 50%; }
 .mem-guardar { display: flex; gap: 8px; margin-top: 12px; }
 
-/* ---------- hábitos / timers ---------- */
-.habitos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
-.habito { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; position: relative; }
+/* ---------- anel ---------- */
 .anel { position: relative; width: 112px; height: 112px; margin: 4px 0 8px; }
 .anel svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .anel circle { fill: none; stroke-width: 9; stroke-linecap: round; }
@@ -213,12 +198,6 @@ body.max .janela { border-radius: 0; }
 .anel .frente { stroke: var(--cor, var(--acento)); transition: stroke-dashoffset .7s var(--mola); }
 .anel .centro { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
 .anel .centro b { font: 600 24px/1 var(--titulo); }
-.semana { display: flex; gap: 5px; margin-top: 8px; }
-.semana i { width: 8px; height: 8px; border-radius: 3px; background: var(--linha-2); }
-.semana i.on { background: var(--cor, var(--acento)); }
-.passos { display: flex; gap: 8px; margin-top: 10px; }
-.timers { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
-.timer-n { font: 600 40px/1 var(--titulo); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 
 /* ---------- copiados ---------- */
 .gaveta { border: 1.5px dashed var(--linha-2); border-radius: 18px; padding: 26px; text-align: center; transition: all .25s; background: var(--cartao); }
@@ -461,19 +440,14 @@ input[type="number"].campo { text-align: center; }
 .inicio-grade { gap: 12px; grid-template-columns: 1.25fr 1fr; }
 .conv-mini { max-height: 190px; }
 .conv-mini .bolha, .bolha { font-size: 12.5px; padding: 7px 11px; }
-.capa { width: 52px; height: 52px; border-radius: 12px; }
-.player .t { font-size: 14px; }
 .mini-grade { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; margin-top: 12px; }
 .mini-card { padding: 11px 13px; border-radius: 14px; }
 .mini-card b { font-size: 19px; }
 .mini-card span { font-size: 12px; }
 
 /* listas e grades: preenchem a linha toda (sem buraco no fim) */
-.habitos { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .anel { width: 86px; height: 86px; margin: 2px 0 6px; }
 .anel .centro b { font-size: 20px; }
-.timers { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
-.timer-n { font-size: 32px; }
 .resumo { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .mem-palco { height: 320px; border-radius: 16px; }
 .gaveta { padding: 18px; border-radius: 15px; }
@@ -516,7 +490,7 @@ body.config .dica { display: none; }
 .tr-grade { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 10px; margin-top: 10px; }
 .tr-lista { padding: 6px; max-height: 330px; overflow: auto; }
 .tr-det { padding: 14px 18px; max-height: 330px; overflow: auto; }
-.tr-item { display: flex; gap: 10px; width: 100%; text-align: left; padding: 9px 10px; border-radius: 11px; background: transparent; color: var(--texto); align-items: flex-start; }
+.tr-item { display: flex; gap: 10px; width: 100%; text-align: left; padding: 9px 10px; border: 0; border-radius: 11px; background: transparent; color: var(--texto); align-items: flex-start; }
 .tr-item:hover, .tr-item.on { background: var(--cartao-2); }
 .tr-item .t { min-width: 0; flex: 1; display: grid; gap: 2px; }
 .tr-item b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

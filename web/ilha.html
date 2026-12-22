@@ -60,10 +60,6 @@
   .barras i { width: 3px; height: 4px; border-radius: 2px; background: var(--vermelho); transition: height .08s linear; }
   .barras.verde i { background: var(--acento); }
   /* equalizador da música */
-  .eq { display: flex; align-items: flex-end; gap: 2px; height: 11px; }
-  .eq i { width: 2.5px; background: var(--verde); border-radius: 1px; animation: eq .9s ease-in-out infinite alternate; }
-  .eq i:nth-child(2) { animation-delay: -.3s; } .eq i:nth-child(3) { animation-delay: -.6s; } .eq i:nth-child(4) { animation-delay: -.15s; }
-  @keyframes eq { from { height: 3px; } to { height: 11px; } }
   /* reticências */
   .pontinhos { display: flex; gap: 3px; }
   .pontinhos i { width: 4px; height: 4px; border-radius: 50%; background: var(--vermelho); animation: pt 1s ease-in-out infinite; }
@@ -93,8 +89,6 @@
   .progresso { position: absolute; left: 12px; right: 12px; bottom: 5px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; }
   .progresso i { display: block; height: 100%; width: 0; background: var(--acento); transition: width .3s ease; }
   .pct { font: 600 12px Bahnschrift, sans-serif; color: var(--acento); font-variant-numeric: tabular-nums; }
-  .musica-t { font-size: 12.5px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
-  .musica-t b { font-weight: 600; } .musica-t span { color: #9a9ca4; }
 
   @media (prefers-reduced-motion: reduce) { .ilha, .camada { transition-duration: .01s !important; } }
 </style>
@@ -104,18 +98,12 @@
   <div class="camada ativa" data-m="repouso">
     <div class="mini" data-mascote></div>
     <span class="ponto" id="ponto"></span>
-    <span class="eq" id="eq" hidden><i></i><i></i><i></i><i></i></span>
     <span class="hora" id="hora">--:--</span>
   </div>
   <div class="camada" data-m="espiar">
     <div class="mini" data-mascote></div>
     <div class="texto" id="espiar-txt"></div>
     <span class="espaco"></span>
-    <span id="espiar-musica" hidden style="display:flex;gap:4px">
-      <button class="bt" data-musica="anterior" title="Anterior"></button>
-      <button class="bt" data-musica="alternar" title="Tocar/pausar"></button>
-      <button class="bt" data-musica="proxima" title="Próxima"></button>
-    </span>
     <button class="bt mic" id="bt-mic" title="Falar com o Jarvis"></button>
   </div>
   <div class="camada" data-m="ouvindo">
@@ -181,17 +169,15 @@
   document.querySelectorAll('[data-acao="expandir"]').forEach((b) => b.innerHTML = J.icone("expandir"));
   $('[data-acao="parar-gravacao"]').innerHTML = '<svg viewBox="0 0 24 24" width="10" height="10"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="#fff"/></svg>';
   $("#bt-mic").innerHTML = J.icone("mic");
-  $('[data-musica="anterior"]').innerHTML = J.icone("ant");
-  $('[data-musica="proxima"]').innerHTML = J.icone("prox");
 
   let entalho = {};
-  let cfg = {}, ajustes = {}, modo = "repouso", info = {}, musica = { tocando: false }, appAberto = false;
+  let cfg = {}, ajustes = {}, modo = "repouso", info = {}, appAberto = false;
 
   // tamanhos de cada modo
   function medir(m) {
     switch (m) {
-      case "repouso": return [(musica.tocando ? 158 : 146) - (entalho.hora === false ? 42 : 0), 34];
-      case "espiar": return [musica.tocando ? 360 : 268, 38];
+      case "repouso": return [146 - (entalho.hora === false ? 42 : 0), 34];
+      case "espiar": return [268, 38];
       case "ouvindo": return [430, 40];
       case "pensando": return [Math.max(300, Math.min(560, 150 + textoLargura(info.texto))), 40];
       case "falando": {
@@ -318,27 +304,12 @@
   function relogio() { const d = new Date(); $("#hora").textContent = d.toTimeString().slice(0, 5); }
   relogio(); setInterval(relogio, 5000);
 
-  // música: o que toca no Spotify
-  async function verMusica() {
-    if (entalho.musica === false) musica = {};
-    else try { musica = await J.api.get("/api/musica"); } catch (_) { musica = {}; }
-    $("#ponto").hidden = !!musica.tocando; $("#eq").hidden = !musica.tocando;
-    const box = $("#espiar-musica"); box.hidden = !musica.tocando;
-    $('[data-musica="alternar"]').innerHTML = J.icone(musica.tocando ? "pausa" : "play");
-    atualizarEspiar();
-    if (modo === "repouso" || modo === "espiar") aplicarTamanho();
-  }
-  function atualizarEspiar() {
-    const el = $("#espiar-txt");
-    if (musica.tocando) el.innerHTML = `<span class="musica-t"><b>${J.esc(musica.titulo)}</b> <span>${J.esc(musica.artista)}</span></span>`;
-    else el.innerHTML = `<span class="texto apagado">Clique para abrir · ${atalhoTexto()} fala</span>`;
-  }
+  function atualizarEspiar() { $("#espiar-txt").innerHTML = `<span class="texto apagado">Clique para abrir · ${atalhoTexto()} fala</span>`; }
   function atalhoTexto() { return ({ "ctrl+space": "Ctrl+Espaço", "ctrl+alt+j": "Ctrl+Alt+J", f9: "F9", pagedown: "PageDown" })[ajustes.atalho] || "Ctrl+Espaço"; }
-  setInterval(() => { if (modo === "repouso" || modo === "espiar") verMusica(); }, 6000);
 
   function aplicarEntalho() {
     $("#hora").hidden = entalho.hora === false;
-    verMusica();
+    if (modo === "repouso" || modo === "espiar") aplicarTamanho();
   }
 
   // ----- interações -----
@@ -356,7 +327,6 @@
     if (b) {
       e.stopPropagation();
       if (b.id === "bt-mic") return J.api.post("/api/ouvir", { acao: "comecar" });
-      if (b.dataset.musica) { J.api.post("/api/musica", { acao: b.dataset.musica }); return setTimeout(verMusica, 700); }
       const a = b.dataset.acao;
       if (a === "cancelar") return J.api.post("/api/ouvir", { acao: "cancelar" });
       if (a === "expandir") return J.api.post("/api/host", { cmd: "abrir_app", pagina: "conversa" });
@@ -392,7 +362,7 @@
   (async () => {
     const d = await J.api.get("/api/estado");
     cfg = d.mascote; ajustes = d.ajustes; entalho = d.entalho || {}; J.aplicarTema(ajustes, cfg); aplicarEntalho();
-    desenharMascotes(); atualizarEspiar(); verMusica();
+    desenharMascotes(); atualizarEspiar();
     receberIlha(d._.ilha);
   })();
 })();

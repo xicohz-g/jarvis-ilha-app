@@ -43,9 +43,25 @@ class ContasTest {
         assertEquals(Vad.R.ACABOU, roda(v, 90.0, 1200))
     }
 
+    /** O defeito do volume − −: o bipe entrava no microfone, valia como fala e a gravação fechava antes de ele falar. */
+    @Test fun bipeNaoEFala() {
+        val v = Vad(40)
+        roda(v, 60.0, 120); roda(v, 1800.0, 160)                 // bipe do alto-falante
+        assertEquals(Vad.R.SEGUE, roda(v, 70.0, 1600)); assertFalse(v.falou)     // ele pensa um pouco antes de falar
+        assertEquals(Vad.R.SEGUE, roda(v, 900.0, 1500)); assertTrue(v.falou)
+        assertEquals(Vad.R.ACABOU, roda(v, 70.0, 1200))
+    }
+
+    @Test fun falaComBuracosDeLongeConta() {
+        val v = Vad(40); roda(v, 50.0, 640)
+        repeat(6) { roda(v, 260.0, 80); roda(v, 60.0, 40) }      // voz baixa, cortada entre as sílabas
+        assertTrue(v.falou)
+        val e = Vad(40); roda(e, 50.0, 800); roda(e, 5000.0, 120); roda(e, 50.0, 400); assertFalse("estalo", e.falou)
+    }
+
     @Test fun lugarBarulhentoOuMudo() {
-        assertEquals(Vad.R.NADA, roda(Vad(40), 60.0, 8000))
-        assertEquals(Vad.R.NADA, roda(Vad(40), 550.0, 8000))    // ventilador constante não é fala
+        assertEquals(Vad.R.NADA, roda(Vad(40), 60.0, 9000))
+        assertEquals(Vad.R.NADA, roda(Vad(40), 550.0, 9000))    // ventilador constante não é fala
         val v = Vad(40); roda(v, 550.0, 800); roda(v, 4000.0, 1000)
         assertEquals(Vad.R.ACABOU, roda(v, 550.0, 1500))
         val b = Vad(40); roda(b, 60.0, 400); roda(b, 420.0, 800); assertTrue("fala baixinha", b.falou)

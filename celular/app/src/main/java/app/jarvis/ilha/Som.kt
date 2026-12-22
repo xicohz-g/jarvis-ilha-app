@@ -24,13 +24,17 @@ object MuLaw {
     }
 }
 
-/** Percebe quando ele começou e quando terminou de falar. Recebe pedaços de [passoMs] ms. */
-class Vad(private val passoMs: Int, private val fimMs: Int = 900, private val vazioMs: Int = 7000) {
+/**
+ * Percebe quando ele começou e quando terminou de falar. Recebe pedaços de [passoMs] ms.
+ * Os primeiros [surdoMs] não contam como fala: é o bipe do próprio celular voltando pelo microfone. O som deles é mandado
+ * do mesmo jeito, então quem fala junto com o bipe não perde o começo.
+ */
+class Vad(private val passoMs: Int, private val fimMs: Int = 1000, private val vazioMs: Int = 8000, private val surdoMs: Int = 600) {
     enum class R { SEGUE, ACABOU, NADA }
 
     private var base = 0.0
     private var vistos = 0
-    private var seguidos = 0
+    private var voz = 0          // ms de som alto juntados há pouco
     private var calado = 0
     private var total = 0
     var falou = false; private set
@@ -46,12 +50,13 @@ class Vad(private val passoMs: Int, private val fimMs: Int = 900, private val va
             else -> base * 0.997 + minOf(rms, base * 3 + 50) * 0.003
         }
         vistos++
-        limiar = (base * 2.6).coerceIn(260.0, 2600.0)
+        limiar = (base * 2.6).coerceIn(180.0, 2600.0)
         if (rms > limiar) {
-            seguidos++; calado = 0
-            if (seguidos * passoMs >= 120) falou = true
+            calado = 0
+            if (total > surdoMs) voz += passoMs
+            if (voz >= 240) falou = true      // um estalo ou um toque na mesa não é fala
         } else {
-            seguidos = 0; calado += passoMs
+            voz = maxOf(0, voz - passoMs / 2); calado += passoMs
         }
         return when {
             falou && calado >= fimMs -> R.ACABOU

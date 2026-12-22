@@ -440,3 +440,18 @@ def test_banco_antigo_ganha_colunas(pasta):
 def test_claude_nao_mexe_no_cofre(cmd):
     import politica
     assert politica.decidir("Bash", {"command": cmd}, "C:/p")["decisao"] == "negar"
+
+
+def test_cada_trabalho_na_sua_aba(nav, site):
+    juntos, vistos = threading.Barrier(2, timeout=20), {}
+
+    def um(nome):
+        with nav.trabalho(nome):
+            nav.fazer(lambda n: n.ir(f"{site}/{nome}"), 40)
+            juntos.wait()
+            time.sleep(0.2)
+            vistos[nome] = nav.fazer(lambda n: n.pagina().url, 20)
+    ts = [threading.Thread(target=um, args=(n,)) for n in ("aaa", "bbb")]
+    [t.start() for t in ts]
+    [t.join(60) for t in ts]
+    assert vistos == {"aaa": f"{site}/aaa", "bbb": f"{site}/bbb"}

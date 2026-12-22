@@ -31,7 +31,7 @@ import registro
 BASE = Path(__file__).resolve().parent
 PASTA = BASE / "dados"
 PORTA = 8795
-PADRAO = {"confirmar_inicio": True, "max_paralelo": 1, "batimento_min": 20, "pasta_projetos": "",
+PADRAO = {"confirmar_inicio": False, "max_paralelo": 3, "batimento_min": 20, "pasta_projetos": "",
           "expira_aprovacao_h": 6, "lembrar_min": 30, "claude": "", "modelo": ""}
 BATIMENTO_MD = """# Batimento do Jarvis
 
@@ -56,6 +56,7 @@ _tokens: dict[str, str] = {}
 _esperas: dict[str, threading.Event] = {}
 _trava = threading.RLock()
 _parar = threading.Event()
+_acorda = threading.Event()
 _avisos_dia: dict[str, str] = {}
 
 
@@ -89,7 +90,7 @@ def salvar_config(**novos) -> dict:
             c[k] = v if isinstance(v, bool) else str(v).lower() in ("1", "true", "sim", "on")
         else:
             c[k] = type(PADRAO[k])(v) if PADRAO[k] != "" else str(v)
-    c["max_paralelo"] = min(3, max(1, int(c["max_paralelo"])))
+    c["max_paralelo"] = min(5, max(1, int(c["max_paralelo"])))
     c["batimento_min"] = min(30, max(15, int(c["batimento_min"])))
     PASTA.mkdir(parents=True, exist_ok=True)
     _arq_cfg().write_text(json.dumps(c, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -111,10 +112,29 @@ def resumo(t: dict | None) -> dict:
     return {k: t.get(k) for k in _RESUMO} if t else {}
 
 
+def acordar() -> None:
+    """O trabalhador olha a fila agora, sem esperar a próxima volta."""
+    _acorda.set()
+
+
 def _mudar(tid: str, **campos) -> dict | None:
     t = fila.mudar(tid, **campos)
     emitir("tarefa", resumo(t))
+    if campos.get("estado") == "na_fila":
+        acordar()
     return t
+
+
+def na_hora(ideia: str, quem: str = "auto", anexos=None, origem: str = "pc") -> str | None:
+    """Abrir a Steam não é trabalho: comando simples é feito aqui mesmo e devolve a frase. None = precisa virar trabalho."""
+    if anexos or quem not in ("auto", "pc", "claude_code"):
+        return None
+    import rapido
+    t0 = time.time()
+    feito = rapido.tentar(ideia)
+    if feito:
+        registro.anotar("na_hora", feito, origem=origem, pedido=ideia[:160], ms=round((time.time() - t0) * 1000))
+    return feito
 
 
 def receber(ideia: str, origem: str = "pc", pasta: str = "", esperar: bool = False, quem: str = "claude_code",
@@ -156,7 +176,21 @@ def _preparar(tid: str) -> None:
         return
     if t["quem"] == "auto":
         _mudar(tid, passo="Escolhendo quem faz")
-        t = _mudar(tid, quem=executores.escolher(t["ideia"]))
+        quem = executores.escolher(t["ideia"])
+        if isinstance(quem, list):          # era coisa de um segundo, dita de outro jeito
+            import rapido
+            try:
+                feito = rapido.executar(quem)
+                _mudar(tid, quem="pc", titulo=executores.titulo(t["ideia"]), estado="pronta", progresso=100, passo="Pronto",
+                       resultado=feito, entrega={"resumo": feito, "links": []})
+                registro.anotar("na_hora", feito, tarefa=tid)
+                emitir("entrega", {"tarefa": tid, "titulo": executores.titulo(t["ideia"]), "resumo": feito, "links": []})
+                return
+            except Exception:  # noqa: BLE001 — não deu direto: vai com as mãos
+                quem = "pc"
+        if fila.pegar(tid)["estado"] in fila.FINAIS:     # cancelou enquanto eu escolhia
+            return
+        t = _mudar(tid, quem=quem)
     if t["quem"] != "claude_code":
         _mudar(tid, titulo=executores.titulo(t["ideia"]), estado="na_fila", passo="Na fila")
         return
@@ -475,6 +509,7 @@ def _acompanhar(tid: str, proc: subprocess.Popen, texto: str, nova: bool, sessao
     with _trava:
         _procs.pop(tid, None)
         _tokens.pop(tid, None)
+    acordar()
     _terminou(tid, a, proc.returncode, "\n".join(outras), nova)
 
 
@@ -576,12 +611,26 @@ def _vivo_e_claude(pid: int) -> bool:
         return False
 
 
+def _mesma_pasta(a: str, b: str) -> bool:
+    if not a or not b:
+        return False
+    x, y = Path(a), Path(b)
+    return x == y or x in y.parents or y in x.parents
+
+
 def passo_trabalhador() -> None:
     with _trava:   # escolher e começar juntos: duas voltas nunca pegam a mesma tarefa
-        if config()["max_paralelo"] - len(_procs) > 0:
-            t = fila.proxima_na_fila(maos=False)
-            if t:
+        vagas = config()["max_paralelo"] - len(_procs)
+        if vagas > 0:
+            ocupadas = [t["pasta"] for t in fila.rodando() if t["quem"] == "claude_code" and t["pasta"]]
+            for t in reversed(fila.listar(("na_fila",), limite=100)):
+                if vagas < 1:
+                    break
+                if t["quem"] != "claude_code" or any(_mesma_pasta(t["pasta"], p) for p in ocupadas):
+                    continue        # dois Claudes na mesma pasta passariam por cima um do outro
                 _iniciar(t)
+                ocupadas.append(t["pasta"] or "")
+                vagas -= 1
     executores.passo()
 
 
@@ -591,7 +640,8 @@ def _laco_trabalhador() -> None:
             passo_trabalhador()
         except Exception as e:  # noqa: BLE001
             registro.anotar("erro", f"trabalhador: {e}")
-        _parar.wait(1.5)
+        _acorda.wait(1.5)
+        _acorda.clear()
 
 
 def _lembretes_md() -> list[str]:

@@ -181,6 +181,12 @@ def _abrir_ilha() -> bool:
 ABRIR_ILHA = _abrir_ilha       # testes trocam
 
 
+def pico_do_som(pcm: bytes) -> int:
+    import numpy as np
+    x = np.frombuffer(pcm[:len(pcm) // 2 * 2], dtype="<i2")
+    return int(np.abs(x.astype(np.int32)).max()) if len(x) else 0
+
+
 class Voz:
     """Uma vez de fala: manda o microfone para a ilha e traz a voz de volta."""
 
@@ -188,6 +194,7 @@ class Voz:
         self.num = num & 255
         self.c, self.texto, self.quer_voz = cliente, texto, quer_voz
         self.sid, self.acabou = "", False
+        self.bytes_mic, self.pico, self.fim_como, self.t0 = 0, 0, "", time.time()
         self.fila: asyncio.Queue = asyncio.Queue()
         self.tarefa = asyncio.create_task(self._rodar())
         self.leitor: asyncio.Task | None = None
@@ -212,6 +219,8 @@ class Voz:
                         fecho = x
                         break
                     junto.append(x)
+                self.bytes_mic += sum(map(len, junto))
+                self.pico = max(self.pico, max(pico_do_som(x) for x in junto))
                 await asyncio.to_thread(_ilha, f"/api/cel_voz/audio?sid={self.sid}", b"".join(junto))
                 if fecho:
                     self.fila.put_nowait(fecho)
@@ -258,6 +267,8 @@ class Voz:
             pass
 
     async def ev(self, e: str, texto: str = "", **mais):
+        if e in ("resposta", "vazio", "erro"):
+            self.fim_como = e
         if self.c.voz is self:
             await self.c.voz_ev(e, texto, s=self.num, **mais)
 
@@ -269,6 +280,9 @@ class Voz:
         if self.acabou:
             return
         self.acabou = True
+        # só números, nunca o que foi dito: serve para saber se o microfone chegou
+        registro.anotar("voz_celular", self.fim_como or "parou", segundos_mic=round(self.bytes_mic / 32000, 1), pico=self.pico,
+                        durou=round(time.time() - self.t0, 1), por="texto" if self.texto else "voz")
         if self.c.voz is self:
             await self.ev("fim")
             self.c.voz = None
@@ -621,7 +635,9 @@ class Portao:
         texto = str(d.get("texto") or "").strip() or ("Veja o arquivo em anexo e faça o que for preciso." if anexos else "")
         if not texto:
             raise ValueError("faltou dizer o que é para fazer")
-        t = self._curta(gerente.resumo(gerente.receber(texto[:8000], origem="celular", quem=str(d.get("quem") or "auto"), anexos=anexos)))
+        quem = str(d.get("quem") or "auto")
+        feito = gerente.na_hora(texto, quem, anexos, "celular")
+        t = {"feito": feito} if feito else self._curta(gerente.resumo(gerente.receber(texto[:8000], origem="celular", quem=quem, anexos=anexos)))
         if un:
             self.unicos[un] = t
             while len(self.unicos) > 200:
@@ -684,10 +700,6 @@ class Portao:
             r["volume"], r["mudo"] = maos._sis.volume()
         except Exception:
             r["volume"], r["mudo"] = None, False
-        try:
-            r["musica"] = _ilha("/api/musica", timeout=3)
-        except Exception:
-            r["musica"] = {}
         return r
 
     def r_pc_acao(self, d, c):
@@ -695,10 +707,6 @@ class Portao:
         a = d.get("acao")
         if a in ("volume", "mudo", "bloquear"):
             return {"texto": maos.fazer({"acao": a, "valor": d.get("valor")})}
-        if a in ("alternar", "proxima", "anterior"):
-            import sistema
-            sistema.tecla_midia(a)
-            return {"texto": "Pronto."}
         raise ValueError("isso não dá para fazer pelo celular")
 
     def r_tela(self, d, c):

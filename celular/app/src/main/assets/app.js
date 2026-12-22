@@ -9,7 +9,7 @@
     soma: '<path d="M12 5v14M5 12h14"/>', manda: '<path d="M12 19V5M6 11l6-6 6 6"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', para: '<rect x="7" y="7" width="10" height="10" rx="2"/>',
     camera: '<path d="M4 8h3.5l1.5-2.5h6L16.5 8H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.4"/>', foto: '<rect x="3.5" y="4.500" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.7"/><path d="m4 17 5-4 3.500 3 3-2.500 5 4"/>',
     arquivo: '<path d="M6 3.500h8l4.500 4.500v12a.5.5 0 0 1-.5.500H6z"/><path d="M14 3.500V8h4.500"/>', cadeado: '<rect x="5" y="10.500" width="14" height="10" rx="3"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/>',
-    seta: '<path d="m9 5 7 7-7 7"/>', ant: '<path d="M18 6v12l-9-6zM6 6v12"/>', prox: '<path d="M6 6v12l9-6zM18 6v12"/>', toca: '<path d="M7 5v14l12-7z"/>', pausa: '<path d="M8 5.500v13M16 5.500v13"/>', som: '<path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4zM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/>', mudo: '<path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4zM16 10l5 5M21 10l-5 5"/>',
+    seta: '<path d="m9 5 7 7-7 7"/>', som: '<path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4zM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/>', mudo: '<path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4zM16 10l5 5M21 10l-5 5"/>',
     olho: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.700"/>', baixar: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>', volta: '<path d="M4 9h10a5.500 5.500 0 0 1 0 11H9M8 5 4 9l4 4"/>', qr: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 8h3v3H8zM13 13h3v3h-3z"/>',
   };
   const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
@@ -118,7 +118,7 @@
       else if ("vai" in D) {
         const t = cx.value.trim(); if (!t && !an.length) { cx.focus(); return; }
         an.forEach((a) => a.foi = true); N.mandar("trabalho", { texto: t, quem: q, anexos: an.map(({ arq, nome }) => ({ arq, nome })) }); toque();
-        f.fecha(); ir("trabalhos"); recado(no() ? "Mandei para o PC." : "Guardei. Vai assim que achar o PC.");
+        f.fecha(); S.novoFoi = no(); if (!no()) { ir("trabalhos"); recado("Guardei. Vai assim que achar o PC."); }
       } else if ("olhar" in D) {
         const a = an[0], t = cx.value.trim() || "O que é isso?"; b.disabled = true; b.textContent = "Olhando…";
         const r = await tenta(N.olhar({ arq: a.arq, nome: a.nome }, t)); f.fecha();
@@ -182,7 +182,8 @@
     } else if (m.e === "legenda") { if (m.de === "eu") S.eu += m.texto; else S.ele += m.texto; }
     else if (m.e === "fase" && m.modo === "trabalhando") S.fase = m.texto;
     else if (m.e === "resposta") { if (m.ouvi) S.eu = m.ouvi; if (m.texto) S.ele = m.texto; buscarConv(); }
-    else if (m.e === "erro") { S.ele = ""; S.eu = ""; recado(m.texto); }
+    else if (m.e === "vazio") recado("Não ouvi nada. Fale depois do bipe.");
+    else if (m.e === "erro" || m.e === "mudo") { S.ele = ""; S.eu = ""; recado(m.texto); }
     falou();
   }
   const tocar = () => { toque(); N.mandar("voz", { v: "tocar" }); };
@@ -195,12 +196,11 @@
   // ── PC ──
   let relPc, relTela, telaJpg = "";
   P.pc = () => {
-    const p = S.pc || {}, m = p.musica || {};
+    const p = S.pc || {};
     const med = (n, v) => `<div><b>${v ?? "–"}${v == null ? "" : "%"}</b><span class="mini">${n}</span><div class="enche"><i style="width:${v || 0}%"></i></div></div>`;
     return `<div class="cab"><h1>Seu PC</h1><button class="bt menor" data-pc="bloquear">${ic("cadeado")} Bloquear</button></div>
       <button class="vista" data-ver-tela aria-label="Ver a tela do PC">${telaJpg ? `<img src="data:image/jpeg;base64,${telaJpg}" alt="Tela do PC">` : ""}<span class="${telaJpg ? "aovivo" : "bt"}">${relTela ? "Ao vivo. Toque para parar" : telaJpg ? "Toque para continuar" : "Ver a tela agora"}</span></button>
       <div class="volume"><button class="redondo" data-pc="mudo" aria-label="Mudo">${ic(p.mudo ? "mudo" : "som")}</button><input type="range" min="0" max="100" value="${p.volume ?? 50}" style="--v:${p.volume ?? 50}" aria-label="Volume do PC" ${p.volume == null ? "disabled" : ""}><output>${p.volume ?? "–"}</output></div>
-      <div class="toca"><div><b>${h(m.titulo || "Música")}</b><small>${h(m.artista || (m.app ? "Spotify parado" : "Nada tocando no PC"))}</small></div><button class="redondo" data-pc="anterior" aria-label="Anterior">${ic("ant")}</button><button class="redondo cheio" data-pc="alternar" aria-label="Tocar ou pausar">${ic(m.tocando ? "pausa" : "toca")}</button><button class="redondo" data-pc="proxima" aria-label="Próxima">${ic("prox")}</button></div>
       <div class="medidas">${med("Processador", p.cpu)}${med("Memória", p.memoria)}${med("Disco", p.disco)}</div>
       <h2 class="sec">Se algo sair do controle</h2><button class="bt perigo segura" data-parar-tudo><span>Segure para parar todos os trabalhos</span></button>`;
   };
@@ -324,7 +324,7 @@
       falou(); pintar(); fecharVelhos(); pedir();
     },
     fila: (m) => { S.fila = m.itens; if (S.aba === "trabalhos") pintarAba(); },
-    mandou: (m) => { if (m.d) S.tr[m.d.id] = m.d; pintar(); },
+    mandou: (m) => { if (m.d?.feito) { toque(25); recado(m.d.feito); } else if (m.d?.id) { S.tr[m.d.id] = m.d; if (S.novoFoi) ir("trabalhos"); recado("O PC já está fazendo."); } S.novoFoi = false; pintar(); },
     voz, aviso: (m) => recado(m.texto),
     ir: (m) => { if (m.aba === "novo") novo(); else if (m.aba === "pedido") pedir(true); else if (m.aba === "trabalho") { ir("trabalhos"); verTrabalho(m.tarefa); } else ir(m.aba); },
     compartilhou: (m) => { novo(m.texto); }, anexou: (m) => novo().anexo(m.anexo),

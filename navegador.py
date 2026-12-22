@@ -3,7 +3,7 @@
 Tudo do Playwright roda numa thread só (é regra dele); as outras pedem com `fazer(fn)`.
 
     nav.entrar("https://chatgpt.com")     # abre SEM comando, para o dono fazer login na mão; fecha e pronto
-    with nav.usar(): nav.fazer(lambda n: n.pagina().goto(url))
+    with nav.trabalho("ab12"): nav.fazer(lambda n: n.pagina().goto(url))   # cada trabalho na sua aba
 """
 from __future__ import annotations
 
@@ -14,10 +14,12 @@ import subprocess
 import threading
 import time
 from concurrent.futures import Future
+from contextlib import contextmanager
 from pathlib import Path
 
 PASTA = Path(__file__).resolve().parent / "dados"
 LARGURA, ALTURA = 1280, 800
+_eu = threading.local()      # .dono = trabalho desta thread
 _LOCAL_JARVIS = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)", re.I)
 
 
@@ -48,9 +50,10 @@ class Navegador:
         self._t: threading.Thread | None = None
         self._ctx = None
         self._pw = None
-        self._atual = None
+        self._abas: dict[str, list] = {}    # trabalho -> as abas dele (a última é a atual)
+        self._dono = ""                     # de quem é o pedido que está rodando agora
+        self._usando: set[str] = set()
         self._manual: subprocess.Popen | None = None
-        self.uso = threading.RLock()        # um trabalho por vez no navegador
         self._ult = time.time()
 
     @property
@@ -61,7 +64,7 @@ class Navegador:
     def _laco(self) -> None:
         while True:
             try:
-                fn, fut = self._fila.get(timeout=30)
+                fn, fut, self._dono = self._fila.get(timeout=30)
             except queue.Empty:
                 if self._ctx and time.time() - self._ult > 600:
                     self._fechar()
@@ -78,7 +81,7 @@ class Navegador:
             self._t = threading.Thread(target=self._laco, daemon=True, name="navegador")
             self._t.start()
         fut: Future = Future()
-        self._fila.put((fn, fut))
+        self._fila.put((fn, fut, getattr(_eu, "dono", "")))
         return fut.result(timeout=espera)
 
     # ---- só dentro da thread ----
@@ -101,10 +104,16 @@ class Navegador:
             self._nova(p)
 
     def _sumiu(self) -> None:
-        self._ctx, self._atual = None, None
+        self._ctx, self._abas = None, {}
 
     def _nova(self, p) -> None:
-        self._atual = p
+        dono = self._dono
+        try:       # janela que um site abriu é do trabalho que estava naquele site
+            mae = p.opener()
+            dono = next((d for d, ps in self._abas.items() if mae in ps), dono) if mae else dono
+        except Exception:
+            pass
+        self._abas.setdefault(dono, []).append(p)
         p.on("download", self._baixou)
         p.on("dialog", lambda d: d.dismiss())
 
@@ -123,16 +132,34 @@ class Navegador:
     def pagina(self):
         if self._ctx is None:
             self._abrir()
-        if self._atual is None or self._atual.is_closed():
-            vivas = [p for p in self._ctx.pages if not p.is_closed()]
-            self._atual = vivas[-1] if vivas else self._ctx.new_page()
-        return self._atual
+        def vivas(d):
+            self._abas[d] = [p for p in self._abas.get(d, []) if not p.is_closed()]
+            return self._abas[d]
+        if vivas(self._dono):
+            return self._abas[self._dono][-1]
+        em_branco = next((p for p in vivas("") if p.url == "about:blank"), None)
+        if em_branco:       # a aba vazia que nasce com o navegador
+            self._abas[""].remove(em_branco)
+            self._abas[self._dono].append(em_branco)
+            return em_branco
+        p = self._ctx.new_page()
+        if p not in self._abas[self._dono]:
+            self._abas[self._dono].append(p)
+        return p
+
+    def _largar(self, dono: str) -> None:
+        """O trabalho acabou: as abas ficam abertas para o dono ver, mas não juntam mais que 5."""
+        velhas = [p for p in self._abas.pop(dono, []) if not p.is_closed()]
+        livres = self._abas.setdefault("", [])
+        livres += velhas
+        while len(livres) > 5:
+            livres.pop(0).close()
 
     def ir(self, url: str) -> None:
         self.pagina().goto(endereco_ok(url, self.local), wait_until="domcontentloaded", timeout=45_000)
 
     def _fechar(self) -> None:
-        c, self._ctx, self._atual = self._ctx, None, None
+        c, self._ctx, self._abas = self._ctx, None, {}
         if c:
             try:
                 c.close()
@@ -140,6 +167,23 @@ class Navegador:
                 pass
 
     # ---- de qualquer thread ----
+    @contextmanager
+    def trabalho(self, dono: str):
+        """Tudo que esta thread pedir ao navegador vai para as abas deste trabalho."""
+        antes = getattr(_eu, "dono", "")
+        _eu.dono = dono
+        self._usando.add(dono)
+        try:
+            yield self
+        finally:
+            _eu.dono = antes
+            self._usando.discard(dono)
+            if self._ctx:
+                try:
+                    self.fazer(lambda n: n._largar(dono), 20)
+                except Exception:
+                    pass
+
     def fechar(self) -> None:
         if self._t:
             self.fazer(lambda n: n._fechar(), 20)
@@ -151,6 +195,8 @@ class Navegador:
         """Abre o Chrome comum neste perfil, sem ninguém comandando: o dono entra nas contas e fecha."""
         if self._manual and self._manual.poll() is None:
             return "O navegador do Jarvis já está aberto."
+        if self._ctx and self._usando - {getattr(_eu, "dono", "")}:
+            raise RuntimeError("outro trabalho está usando o navegador agora; tente de novo quando ele terminar")
         self.fechar()
         self.perfil.mkdir(parents=True, exist_ok=True)
         exe = _chrome()

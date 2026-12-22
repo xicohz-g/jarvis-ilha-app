@@ -48,17 +48,15 @@ CONSULTAS — quando precisar de informação que você não tem, peça e deixe 
 AÇÕES (use só quando ele pedir ou for óbvio):
 - {{"tipo":"tarefa","texto":"..."}} · {{"tipo":"concluir_tarefa","texto":"parte do nome"}}
 - {{"tipo":"lembrete","texto":"...","em_minutos":N}} ou "quando":"AAAA-MM-DD HH:MM"
-- {{"tipo":"timer","segundos":N,"nome":"..."}}
 - {{"tipo":"memoria","texto":"fato curto sobre ele","grupo":"pessoas|gostos|trabalho|saude|outras"}}
 - {{"tipo":"musica","cmd":"tocar|pausar|proxima|anterior|mais_alto|mais_baixo"}}
 - {{"tipo":"abrir","alvo":"spotify|youtube|whatsapp|navegador|explorer|<url>|<caminho de arquivo>"}}
-- {{"tipo":"habito","id":"<id do hábito>"}}
-- {{"tipo":"pagina","nome":"inicio|conversa|memoria|tarefas|lembretes|habitos|timers|musica|copiados|rotinas|meupc|gravar|configuracoes"}}
+- {{"tipo":"pagina","nome":"inicio|conversa|memoria|tarefas|lembretes|copiados|rotinas|meupc|gravar|configuracoes"}}
 - {{"tipo":"meupc"}}  (verificar/limpar o PC)
 - {{"tipo":"rotina","nome":"nome da rotina"}}
 {acoes_extra}
 Agora: {agora}.
-Hábitos: {habitos}. Rotinas: {rotinas}.
+Rotinas: {rotinas}.
 O que você sabe dele: {memorias}
 Tarefas abertas: {tarefas}
 Se ele disser algo pessoal importante (nome de alguém, gosto, data), guarde com "memoria" sem perguntar.
@@ -134,7 +132,6 @@ def _contexto(estado: dict, ativas: set[str]) -> dict:
         "agora": datetime.now().strftime("%A, %d/%m/%Y %H:%M") + " (já é a hora do relógio dele; fale esta, sem converter fuso)",
         "memorias": mems if conv.get("usar_memoria", True) else "(ele pediu para não usar)",
         "tarefas": tar,
-        "habitos": ", ".join(f"{h['nome']} (id {h['id']})" for h in estado.get("habitos", [])) or "nenhum",
         "rotinas": ", ".join(r["nome"] for r in estado.get("rotinas", [])) or "nenhuma",
         "recursos": _recursos(),
         "ias_web": _ias_web(),

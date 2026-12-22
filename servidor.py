@@ -214,6 +214,15 @@ _NOMES_FONTE = {"whatsapp": "o WhatsApp", "whatsapp_conversa": "a conversa", "em
 _NOMES_IA = {"claude_code": "o Claude Code", "ollama": "o Llama do PC"}
 
 
+def _na_hora(texto: str, origem: str) -> str | None:
+    """Pedido simples por escrito ("abre a steam"): faz já, sem chamar a IA."""
+    import rapido
+    feito = rapido.tentar(texto) if texto else None
+    if feito:
+        _guardar_conversa({"ouvi": texto, "resposta": feito, "humor": "feliz"}, origem)
+    return feito
+
+
 def ao_ferramenta(nome: str, args: dict) -> str:
     """Ferramentas além de consultar/fazer: pedir_ia e as do gerente do Claude."""
     if nome == "pc":
@@ -255,6 +264,9 @@ def ao_ferramenta(nome: str, args: dict) -> str:
 def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc", microfone=None) -> None:
     """Gemini ao vivo (voz direta); se ele não conectar, cai no cérebro antigo por pedido."""
     _ORIGEM[0] = origem
+    feito = _na_hora(texto, origem)
+    if feito:
+        return falar(feito, origem=origem)
     estado = dados.ler()
     ativas = _ativas()
     aj = estado["ajustes"]
@@ -302,6 +314,9 @@ def conversar_celular(s) -> None:
         return s.evento("erro", "Estou no meio de outra conversa no PC. Tenta de novo em instantes.")
     try:
         _ORIGEM[0] = "celular"
+        feito = _na_hora(s.texto, "celular")
+        if feito:
+            return s.evento("resposta", feito, ouvi=s.texto)
         estado = dados.ler()
         ativas = _ativas()
 
@@ -744,12 +759,12 @@ def _ferramenta_trabalho(nome: str, args: dict) -> str:
         ideia = (args.get("ideia") or "").strip()
         if not ideia:
             return "Faltou a ideia."
-        quem = args.get("quem") or "claude_code"
+        quem = args.get("quem") or "auto"
         r = nucleo_cliente.post("/portao", {"texto": ideia, "origem": _ORIGEM[0], "pasta": args.get("pasta") or "", "quem": quem})
-        if quem != "claude_code":
-            return f"Comecei: {'eu mesmo faço no PC' if quem == 'pc' else 'vou pedir para a ' + quem}. (trabalho {r.get('tarefa', {}).get('id', '?')})"
-        return ("Mandei para a fila. Vou escrever o prompt profissional e, se faltar algo importante, pergunto; "
-                f"depois peço o sim para abrir o Claude Code. (trabalho {r.get('tarefa', {}).get('id', '?')})")
+        if r.get("feito"):
+            return "Já fiz: " + r["feito"]
+        return (f"Já comecei, sem esperar os outros trabalhos. Aviso quando terminar e só pergunto se faltar algo importante. "
+                f"(trabalho {r.get('tarefa', {}).get('id', '?')})")
     est = nucleo_cliente.get("/estado")
     tarefas, aprov = est.get("tarefas", []), est.get("aprovacoes", [])
     if nome == "ver_trabalhos":
@@ -837,8 +852,6 @@ def rodar_rotina(nome_ou_id: str) -> bool:
                 sistema.abrir(p.get("alvo", ""))
             elif t == "musica":
                 sistema.tecla_midia(p.get("cmd", "tocar"))
-            elif t == "timer":
-                novo_timer(int(float(p.get("minutos") or 25) * 60), r["nome"])
             elif t == "clima":
                 falas.append(conexoes.clima_texto())
             elif t == "lembrete" and p.get("texto"):
@@ -884,7 +897,6 @@ def executar(a: dict) -> None:
                 if not x.get("feita") and alvo and alvo in x["texto"].lower():
                     x["feita"] = True
                     x["feita_em"] = dados.agora()
-                    dados.ganhar_xp(d, 10)
                     return
         dados.mudar(f)
         publicar("dados", {"parte": "tarefas"})
@@ -898,13 +910,12 @@ def executar(a: dict) -> None:
             except ValueError:
                 quando = None
         novo_lembrete(a["texto"], quando or time.time() + 3600)
-    elif t == "timer":
-        novo_timer(int(a.get("segundos") or 60), a.get("nome") or "Timer")
+    elif t == "timer":       # conta o tempo como um lembrete comum
+        novo_lembrete(a.get("nome") or "Acabou o tempo", time.time() + float(a.get("segundos") or 60))
     elif t == "memoria" and a.get("texto"):
         nova_memoria(a["texto"], a.get("grupo") or "outras")
     elif t == "musica":
         sistema.tecla_midia(a.get("cmd") or "alternar")
-        publicar("musica", {})
     elif t == "abrir":
         alvo_ = (a.get("alvo") or "").strip().lower()
         if _ultimo_aberto.get(alvo_, 0) > time.time() - 4:   # o cérebro às vezes pede o mesmo 2x seguidas
@@ -920,8 +931,6 @@ def executar(a: dict) -> None:
             d["contas"] = [c for c in d["contas"] if c.get("site", "").lower() != site.lower()]
             d["contas"].append({"site": site, "para": para.strip()})
         dados.mudar(f)
-    elif t == "habito":
-        marcar_habito(a.get("id") or "", +1)
     elif t == "pagina":
         if a.get("nome") in ("configuracoes", "ajustes"):
             if HOST:
@@ -952,37 +961,16 @@ def novo_lembrete(texto: str, quando: float) -> None:
     ilha("aviso", "Lembrete marcado", sub=f"{texto} · {hora}", icone="sino", cor="ambar", dur=3.5)
 
 
-def novo_timer(segundos: int, nome: str) -> None:
-    dados.mudar(lambda d: d["timers"].append({"id": dados.novo_id(), "nome": nome, "total": segundos,
-                                              "fim": time.time() + segundos, "pausado": None}))
-    publicar("dados", {"parte": "timers"})
-
-
 def nova_memoria(texto: str, grupo: str) -> None:
     def f(d):
         if any(m["texto"].lower() == texto.lower() for m in d["memorias"]):
             return
         d["memorias"].append({"id": dados.novo_id(), "texto": texto.strip(), "grupo": grupo, "t": dados.agora()})
-        dados.ganhar_xp(d, 3)
     dados.mudar(f)
     publicar("dados", {"parte": "memorias"})
 
 
-def marcar_habito(hid: str, delta: int) -> None:
-    hoje = datetime.now().strftime("%Y-%m-%d")
-
-    def f(d):
-        for h in d["habitos"]:
-            if h["id"] == hid:
-                antes = h["feitos"].get(hoje, 0)
-                h["feitos"][hoje] = max(0, min(h["meta"] * 2, antes + delta))
-                if delta > 0 and antes < h["meta"] <= h["feitos"][hoje]:
-                    dados.ganhar_xp(d, 8)
-    dados.mudar(f)
-    publicar("dados", {"parte": "habitos"})
-
-
-# ---------------- relógio: lembretes e timers ----------------
+# ---------------- relógio: lembretes e rotinas ----------------
 def _relogio() -> None:
     while True:
         time.sleep(1)
@@ -994,20 +982,11 @@ def _relogio() -> None:
                 if not l.get("avisado") and l["quando"] <= agora:
                     l["avisado"] = True
                     avisos.append(("Lembrete", l["texto"], "sino"))
-            vivos = []
-            for t in d["timers"]:
-                if t.get("pausado") is None and t["fim"] <= agora:
-                    avisos.append(("Timer acabou", t["nome"], "relogio"))
-                else:
-                    vivos.append(t)
-            d["timers"] = vivos
         try:
             antes = dados.ler()
-            if any((not l.get("avisado") and l["quando"] <= agora) for l in antes["lembretes"]) or \
-               any((t.get("pausado") is None and t["fim"] <= agora) for t in antes["timers"]):
+            if any((not l.get("avisado") and l["quando"] <= agora) for l in antes["lembretes"]):
                 dados.mudar(f)
                 publicar("dados", {"parte": "lembretes"})
-                publicar("dados", {"parte": "timers"})
         except Exception:
             continue
         try:
@@ -1452,6 +1431,8 @@ class Tratador(BaseHTTPRequestHandler):
                     _mostrar_pendente()
                 else:
                     ilha("repouso")
+            if acao == "aviso" and c.get("titulo"):
+                ilha("aviso", str(c["titulo"])[:120], icone="ok", cor="verde", dur=3)
             if acao == "demo":
                 threading.Thread(target=_demo_ilha, args=(c.get("modo", "ouvindo"),), daemon=True).start()
             return {"ok": True}
@@ -1465,7 +1446,6 @@ class Tratador(BaseHTTPRequestHandler):
                             if acao == "alternar":
                                 t["feita"] = not t.get("feita")
                                 t["feita_em"] = dados.agora()
-                                dados.ganhar_xp(d, 10 if t["feita"] else -10)
                             elif acao == "editar":
                                 t["texto"] = c.get("texto", t["texto"])
                     if acao == "apagar":
@@ -1481,36 +1461,6 @@ class Tratador(BaseHTTPRequestHandler):
             elif acao == "apagar":
                 dados.mudar(lambda d: d.__setitem__("lembretes", [l for l in d["lembretes"] if l["id"] != c.get("id")]))
                 publicar("dados", {"parte": "lembretes"})
-            return {"ok": True}
-        if p == "/api/habitos":
-            if acao in ("mais", "menos"):
-                marcar_habito(c.get("id", ""), 1 if acao == "mais" else -1)
-            elif acao == "novo":
-                dados.mudar(lambda d: d["habitos"].append({"id": dados.novo_id(), "nome": c.get("nome", "Hábito"),
-                                                           "icone": c.get("icone", "estrela"),
-                                                           "meta": max(1, int(c.get("meta") or 1)),
-                                                           "unidade": c.get("unidade", "vez"), "feitos": {}}))
-            elif acao == "apagar":
-                dados.mudar(lambda d: d.__setitem__("habitos", [h for h in d["habitos"] if h["id"] != c.get("id")]))
-            publicar("dados", {"parte": "habitos"})
-            return {"ok": True}
-        if p == "/api/timers":
-            if acao == "novo":
-                novo_timer(int(c.get("segundos") or 60), c.get("nome") or "Timer")
-            else:
-                def f(d):
-                    for t in d["timers"]:
-                        if t["id"] != c.get("id"):
-                            continue
-                        if acao == "pausar" and t.get("pausado") is None:
-                            t["pausado"] = max(0, t["fim"] - time.time())
-                        elif acao == "retomar" and t.get("pausado") is not None:
-                            t["fim"] = time.time() + t["pausado"]
-                            t["pausado"] = None
-                    if acao == "apagar":
-                        d["timers"] = [t for t in d["timers"] if t["id"] != c.get("id")]
-                dados.mudar(f)
-                publicar("dados", {"parte": "timers"})
             return {"ok": True}
         if p == "/api/memorias":
             if acao == "nova":
@@ -1559,7 +1509,6 @@ class Tratador(BaseHTTPRequestHandler):
                 return {"ok": True}
             if acao == "limpar_temp":
                 r = meupc.limpar_temp()
-                dados.mudar(lambda d: dados.ganhar_xp(d, 15))
                 ilha("aviso", "Temporários limpos", sub=f"{r['apagados']} arquivos fora", icone="ok", cor="verde", dur=4)
                 return {"ok": True, **r}
             if acao == "esvaziar_lixeira":
