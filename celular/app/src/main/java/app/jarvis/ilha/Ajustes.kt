@@ -56,12 +56,12 @@ class Ajustes(ctx: Context) {
     // ── preferências (a tela mostra e muda) ──
     fun tudo(): JSONObject = JSONObject()
         .put("continua", continua).put("volume", volume).put("gestos", gestos).put("avisos_fone", avisosFone)
-        .put("abre_ouvindo", abreOuvindo).put("recados_pc", recadosPc).put("aparelho", aparelho).put("pareado", pareado)
+        .put("abre_ouvindo", abreOuvindo).put("recados_pc", recadosPc).put("aparelho", aparelho).put("pareado", pareado).put("tranca", tranca)
 
     fun mudar(k: String, v: Any) {
         val e = p.edit()
         when (k) {
-            "continua", "volume", "avisos_fone", "abre_ouvindo", "recados_pc" -> e.putBoolean(k, v == true)
+            "continua", "volume", "avisos_fone", "abre_ouvindo", "recados_pc", "tranca" -> e.putBoolean(k, v == true)
             "gestos" -> if (Cliques.ler(v.toString()).isNotEmpty()) e.putString(k, v.toString())
             "aparelho" -> e.putString(k, v.toString().trim().take(40))
         }
@@ -71,6 +71,8 @@ class Ajustes(ctx: Context) {
     val volume get() = p.getBoolean("volume", true)
     val avisosFone get() = p.getBoolean("avisos_fone", false)
     val abreOuvindo get() = p.getBoolean("abre_ouvindo", false)
+    /** Pedir a digital toda vez que o app abre. */
+    val tranca get() = p.getBoolean("tranca", true)
     val recadosPc get() = p.getBoolean("recados_pc", true)
     val gestos: String get() = p.getString("gestos", GESTOS)!!
     val aparelho: String get() = p.getString("aparelho", null)?.ifBlank { null } ?: Build.MODEL ?: "Celular"

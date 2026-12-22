@@ -3,6 +3,7 @@ package app.jarvis.ilha
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -10,6 +11,10 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.content.res.ColorStateList
 import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import android.hardware.biometrics.BiometricPrompt
@@ -20,9 +25,11 @@ import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -32,6 +39,11 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -50,6 +62,11 @@ class Tela : Activity() {
     private val guardadas = ArrayList<JSONObject>()
     private var fotoCamera = ""
     private var pediuVoz = false
+    private val aj by lazy { Ajustes(this) }
+    private val temSenha get() = getSystemService(KeyguardManager::class.java).isDeviceSecure
+    private val tranca by lazy { Tranca({ aj.tranca && aj.pareado && temSenha }, SystemClock::elapsedRealtime) }
+    private lateinit var porta: View
+    private val aoAbrir = ArrayList<() -> Unit>()
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(b: Bundle?) {
@@ -86,7 +103,9 @@ class Tela : Activity() {
                 WindowInsets.CONSUMED
             }
         }
-        setContentView(web)
+        porta = fazerPorta()
+        setContentView(FrameLayout(this).apply { addView(web); addView(porta) })
+        mostrarPorta()
         web.loadUrl("https://$CASA/index.html")
         pedirPermissoes()
         receber(intent)
@@ -94,22 +113,71 @@ class Tela : Activity() {
 
     private fun nada() = WebResourceResponse("text/plain", "utf-8", 404, "nao", emptyMap(), "".byteInputStream())
 
+    // ── a digital na entrada ──
+    private fun fazerPorta(): View {
+        val d = resources.displayMetrics.density
+        fun letra(a: String) = Typeface.createFromAsset(assets, a)
+        fun px(x: Int) = (x * d).toInt()
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true
+            setPadding(px(32), px(48), px(32), px(48)); setBackgroundColor(Color.rgb(10, 10, 12))
+            addView(ImageView(context).apply { setImageResource(R.drawable.ic_frente); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, LinearLayout.LayoutParams(px(220), px(220)))
+            addView(TextView(context).apply { text = "Jarvis trancado"; textSize = 26f; typeface = letra("rubik-700.ttf"); setTextColor(Color.rgb(242, 244, 247)); gravity = Gravity.CENTER })
+            addView(TextView(context).apply { text = "Só você abre."; textSize = 16f; typeface = letra("rubik-400.ttf"); setTextColor(Color.rgb(169, 175, 186)); gravity = Gravity.CENTER; setPadding(0, px(6), 0, px(32)) })
+            addView(Button(context).apply {
+                text = "Abrir com a digital"; isAllCaps = false; textSize = 17f; typeface = letra("rubik-700.ttf"); setTextColor(Color.rgb(6, 32, 40)); stateListAnimator = null
+                background = RippleDrawable(ColorStateList.valueOf(0x33000000), GradientDrawable().apply { setColor(Color.rgb(92, 225, 255)); cornerRadius = 18 * d }, null)
+                setOnClickListener { pedirEntrada() }
+            }, LinearLayout.LayoutParams(px(260), px(56)))
+        }
+    }
+
+    /** Com a porta fechada a página some de verdade: nem o leitor de tela lê, nem toque passa. */
+    private fun mostrarPorta() {
+        val f = tranca.fechada
+        if (f) window.insetsController?.hide(WindowInsets.Type.ime())
+        porta.visibility = if (f) View.VISIBLE else View.GONE
+        web.visibility = if (f) View.INVISIBLE else View.VISIBLE
+        // nos aplicativos recentes também não aparece a conversa
+        val esconde = aj.tranca && aj.pareado
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!esconde)
+        else if (esconde) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    private fun pedirEntrada() {
+        if (!tranca.fechada || tranca.perguntando) return
+        digital("Para abrir o Jarvis", entrada = true) { abriu() }
+    }
+
+    private fun abriu() {
+        mostrarPorta()
+        srv?.esconderAvisos()
+        val l = aoAbrir.toList(); aoAbrir.clear(); l.forEach { it() }
+        if (pediuVoz) falarQuandoLigar()
+    }
+
+    /** O que chega de fora com a porta fechada espera a digital. */
+    private fun comPortaAberta(f: () -> Unit) { if (tranca.fechada) aoAbrir += f else f() }
+
+    override fun onResume() { super.onResume(); mostrarPorta(); if (tranca.devePerguntar()) pedirEntrada() }
+
     override fun onStart() {
         super.onStart()
+        tranca.apareceu(); mostrarPorta()
         Servico.usar(this) { s ->
             srv = s
             s.tela = { m -> runOnUiThread { mandar(m) } }
-            s.visivel = true; s.esconderAvisos()
+            s.visivel = true; if (!tranca.fechada) s.esconderAvisos()
             if (pronta) tudo()
             if (pediuVoz) falarQuandoLigar()
         }
     }
 
-    override fun onStop() { srv?.let { it.con.mandar(JSONObject().put("t", "vivo").put("on", false)); it.visivel = false; it.tela = null }; mandar(JSONObject().put("t", "vivo").put("fim", "")); nivel(false); super.onStop() }
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); receber(i) }
+    override fun onStop() { tranca.sumiu(); mostrarPorta(); srv?.let { it.con.mandar(JSONObject().put("t", "vivo").put("on", false)); it.visivel = false; it.tela = null }; mandar(JSONObject().put("t", "vivo").put("fim", "")); nivel(false); super.onStop() }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); tranca.abriramDeNovo(); mostrarPorta(); receber(i) }
 
     @Deprecated("o Android 13+ usa o mesmo caminho por baixo")
-    override fun onBackPressed() { web.evaluateJavascript("window.voltar&&voltar()") { if (it != "true") moveTaskToBack(true) } }
+    override fun onBackPressed() { if (tranca.fechada) { moveTaskToBack(true); return }; web.evaluateJavascript("window.voltar&&voltar()") { if (it != "true") moveTaskToBack(true) } }
 
     // ── para a página ──
     private fun mandar(m: JSONObject) {
@@ -144,6 +212,7 @@ class Tela : Activity() {
         val a = m.optString("a")
         if (a == "pronta") { pronta = true; tudo(); val g = guardadas.toList(); guardadas.clear(); g.forEach(::mandar); return }
         val s = srv ?: return
+        if (tranca.fechada) return
         when (a) {
             "pedir" -> pedir(s, m.optInt("i"), m.optString("r"), m.optJSONObject("d") ?: JSONObject())
             "voz" -> when (m.optString("v")) {
@@ -164,7 +233,12 @@ class Tela : Activity() {
             }
             "anexar" -> anexar(m.optString("tipo"))
             "largar" -> File(Servico.pasta(this), File(m.optString("arq")).name).delete()
-            "ajuste" -> s.mudarAjuste(m.optString("k"), m.get("v"))
+            "ajuste" -> {
+                val k = m.optString("k"); val v = m.get("v")
+                if (k == "tranca" && v == true && !temSenha) avisar("Coloque uma senha ou digital no celular primeiro. Aí eu consigo trancar o app.")
+                else if (k == "tranca" && v != true && temSenha) digital("Abrir o Jarvis sem a digital") { s.mudarAjuste(k, false); tranca.mudouAjuste(); mostrarPorta() }
+                else { s.mudarAjuste(k, v); if (k == "tranca") mostrarPorta() }
+            }
             "ler_qr" -> lerQr()
             "parear" -> parear(m.optString("link"))
             "esquecer" -> digital("Desligar este celular do PC") { s.esquecer() }
@@ -213,12 +287,14 @@ class Tela : Activity() {
         }
     }
 
-    private fun digital(titulo: String, nao: () -> Unit = {}, sim: () -> Unit) {
-        BiometricPrompt.Builder(this).setTitle("Confirmar que é você").setSubtitle(titulo.take(120))
+    private fun digital(titulo: String, nao: () -> Unit = {}, entrada: Boolean = false, sim: () -> Unit) {
+        tranca.perguntou()
+        BiometricPrompt.Builder(this).setTitle(if (entrada) "Jarvis trancado" else "Confirmar que é você").setSubtitle(titulo.take(120))
             .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL).build()
             .authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult?) = sim()
+                override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult?) { tranca.respondeu(true, entrada); mostrarPorta(); sim() }
                 override fun onAuthenticationError(c: Int, t: CharSequence?) {
+                    tranca.respondeu(false, entrada); mostrarPorta()
                     if (c == BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL) avisar("Coloque uma senha ou digital no celular para liberar isso.")
                     nao()
                 }
@@ -247,7 +323,7 @@ class Tela : Activity() {
             "app.jarvis.ilha.NOVO" -> ir("novo", "")
             "app.jarvis.ilha.PC" -> ir("pc", "")
             "app.jarvis.ilha.IR" -> ir(i.getStringExtra("aba") ?: "", i.getStringExtra("tarefa") ?: "")
-            Intent.ACTION_VIEW -> i.dataString?.let { l -> Servico.usar(this) { parear(l) } }
+            Intent.ACTION_VIEW -> i.dataString?.let { l -> comPortaAberta { Servico.usar(this) { parear(l) } } }
             Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> compartilhou(i)
             Intent.ACTION_MAIN -> if (Ajustes(this).abreOuvindo) { pediuVoz = true; if (srv != null) falarQuandoLigar() }
         }
@@ -259,6 +335,7 @@ class Tela : Activity() {
     /** Se ainda não ligou no PC, a própria voz espera a ligação e começa. */
     private fun falarQuandoLigar() {
         val s = srv ?: return
+        if (tranca.fechada) return          // começa sozinho assim que a digital abrir
         pediuVoz = false
         if (s.aj.pareado && !s.voz.ativa) comMic { s.voz.comecar() }
     }
@@ -283,8 +360,9 @@ class Tela : Activity() {
     }
 
     private fun lerQr() {
+        tranca.passear()
         GmsBarcodeScanning.getClient(this, GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build())
-            .startScan().addOnSuccessListener { parear(it.rawValue.orEmpty()) }
+            .startScan().addOnCompleteListener { tranca.voltou() }.addOnSuccessListener { parear(it.rawValue.orEmpty()) }
             .addOnFailureListener { avisar("O leitor não abriu. Copie o código no PC e cole aqui.") }
     }
 
@@ -296,16 +374,19 @@ class Tela : Activity() {
                 val u = Uri.parse("content://app.jarvis.ilha.fotos/$fotoCamera")
                 val i = Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 i.clipData = ClipData.newRawUri("", u)
-                try { startActivityForResult(i, 2) } catch (_: Exception) { avisar("Não achei a câmera.") }
+                try { tranca.passear(); startActivityForResult(i, 2) } catch (_: Exception) { tranca.voltou(); avisar("Não achei a câmera.") }
             }
-            "foto" -> startActivityForResult(if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES).putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 6)
+            "foto" -> escolher(if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES).putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 6)
                 else Intent(Intent.ACTION_GET_CONTENT).setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 3)
-            else -> startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 3)
+            else -> escolher(Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 3)
         }
     }
 
+    private fun escolher(i: Intent, cod: Int) = try { tranca.passear(); startActivityForResult(i, cod) } catch (_: Exception) { tranca.voltou(); avisar("Não achei onde escolher o arquivo.") }
+
     @Deprecated("simples e sem biblioteca")
     override fun onActivityResult(cod: Int, r: Int, d: Intent?) {
+        tranca.voltou()
         if (r != RESULT_OK) return
         if (cod == 2) { val f = File(Servico.pasta(this), fotoCamera); if (f.length() > 0) anexou(f, "foto.jpg") }
         if (cod == 3) guardar(d?.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } } ?: listOfNotNull(d?.data))

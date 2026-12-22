@@ -301,9 +301,11 @@
     <button class="item" data-celular><div><b>Este celular</b><small>${faltam() ? `${faltam()} ${faltam() === 1 ? "coisa desligada" : "coisas desligadas"}` : "Tudo ligado"}</small></div>${ic("seta")}</button>
     <button class="item" data-eu><div><b>Tudo que eu faço</b><small>O que pedir, o que falta ligar e o que falhou</small></div>${ic("seta")}</button>
     <button class="item" data-cofre><div><b>Cofre de senhas</b><small>O que eu posso usar sozinho e onde já usei</small></div>${ic("seta")}</button>
+    <h2 class="sec">Segurança</h2>
+    ${liga("tranca", "Pedir a digital para abrir", "Toda vez que o app abre ou volta para a tela")}
     <h2 class="sec">Conversa</h2>
     ${liga("continua", "Conversa contínua", "Depois de responder, volto a ouvir sozinho")}
-    ${liga("abre_ouvindo", "Abrir já ouvindo", "Abriu o app, pode falar")}
+    ${liga("abre_ouvindo", "Abrir já ouvindo", S.aj.tranca ? "Passou a digital, pode falar" : "Abriu o app, pode falar")}
     ${liga("avisos_fone", "Falar os avisos no fone", "Só com fone conectado e o app fechado")}
     <button class="item" data-perm="assistente"><div><b>Usar como assistente do celular</b><small>Para me chamar segurando o botão lateral, escolha Jarvis Ilha</small></div>${ic("seta")}</button>
     <h2 class="sec">Botões de volume</h2>

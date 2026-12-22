@@ -50,6 +50,7 @@ Celular | Responder e mandar WhatsApp | Escrevo e só mando com o seu sim | Resp
 Celular | Onde estou e mapa | Digo o lugar, a distância de casa e abro a rota | Me leva para casa | celular cel_lugar | cel:onde cel:casa cel:definir_casa cel:navegar
 Celular | Agenda do celular | Leio e marco compromisso | Marca dentista sexta às 15h | celular cel_agenda | cel:agenda cel:criar_evento
 Celular | Mandar para o celular | Texto, link ou arquivo daqui para lá | Manda esse PDF para o meu celular | celular | cel:mandar_texto cel:mandar_link cel:mandar_arquivo
+PC pelo celular | App trancado com a digital | O app do celular pede a digital toda vez que abre; dá para desligar em Ajustes, Segurança | | celular |
 PC pelo celular | Tela do PC ao vivo | Você vê o PC de onde estiver | | celular | rota:vivo
 PC pelo celular | Controlar o PC | Seu dedo vira o mouse, com teclado e atalhos; pede a digital | | celular | rota:liberar rota:mao
 PC pelo celular | Webcam ao vivo | Você vê a webcam pelo celular; pede a digital e avisa na tela do PC | | celular webcam |
