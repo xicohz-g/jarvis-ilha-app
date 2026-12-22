@@ -64,7 +64,7 @@ class Dedos : AccessibilityService() {
             return s.split(':').any { it.equals(ComponentName(ctx, Dedos::class.java).flattenToString(), true) }
         }
 
-        private const val SEM = "Falta ligar \"Mexer na tela\" no app do Jarvis, em Celular."
+        private const val SEM = BuildConfig.SEM_TELA
 
         private fun semAcento(s: String) =
             Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase().trim()

@@ -284,11 +284,13 @@
   const teclas = (s) => `<span class="gesto">${[...s].map((c) => `<i>${c === "-" ? "−" : "+"}</i>`).join("")}</span>`;
   const LIB = [["camera", "Câmera", "Para “olha isso”. A foto vai só para o PC"], ["recados", "Ler mensagens", "O que chega no WhatsApp, Instagram e SMS"], ["tela", "Mexer na tela", "Ler, tocar e escrever em outros apps"], ["abrir", "Aparecer sobre outros apps", "Abrir apps, mapa e músicas sem você tocar"],
     ["contatos", "Contatos e ligações", "Ligar e mandar mensagem, sempre com o seu sim"], ["lugar", "Localização", "Onde você está e o caminho de casa"], ["agenda", "Agenda", "Ler e marcar compromissos"], ["silencio", "Não perturbe", "Silenciar pelo tempo que você pedir"], ["bateria", "Sempre ligado", "O Android não me desliga com a tela apagada"]];
-  const faltam = () => LIB.filter(([k]) => S.perm[k] === false).length;
+  // o APK que instala direto vem sem as duas que o Android só aceita pelo cabo
+  const lib = () => LIB.filter(([k]) => !(S.perm.direto && ["recados", "tela"].includes(k)));
+  const faltam = () => lib().filter(([k]) => S.perm[k] === false).length;
   function celular() {
     const f = folha("", { cls: "cheia", fechou: () => { S.cel = null; } });
-    S.cel = () => { f.corpo.innerHTML = `<h2>O que eu posso fazer neste celular</h2><p class="sub">Só ajo quando você pede. Ligue o que quiser usar.</p><div style="margin-top:14px">${LIB.map(([k, n, d]) => `<button class="item" data-perm="${k}" ${S.perm[k] ? "disabled" : ""}><div><b>${n}</b><small>${d}</small></div><span class="${S.perm[k] ? "ok-lib" : "bt menor casca"}">${S.perm[k] ? ic("certo") : "Ligar"}</span></button>`).join("")}</div>
-      ${S.perm.recados && S.perm.tela ? "" : `<h2 class="sec">Se aparecer “configuração restrita”</h2><p class="leve">O Android trava “Ler mensagens” e “Mexer na tela” em app que não veio da loja. Abra as informações do app, toque nos três pontinhos e em Permitir configurações restritas. Depois volte aqui.</p><div class="bts"><button class="bt" data-perm="info">Abrir informações do app</button></div>`}
+    S.cel = () => { f.corpo.innerHTML = `<h2>O que eu posso fazer neste celular</h2><p class="sub">Só ajo quando você pede. Ligue o que quiser usar.</p><div style="margin-top:14px">${lib().map(([k, n, d]) => `<button class="item" data-perm="${k}" ${S.perm[k] ? "disabled" : ""}><div><b>${n}</b><small>${d}</small></div><span class="${S.perm[k] ? "ok-lib" : "bt menor casca"}">${S.perm[k] ? ic("certo") : "Ligar"}</span></button>`).join("")}</div>
+      ${S.perm.direto || (S.perm.recados && S.perm.tela) ? "" : `<h2 class="sec">Se aparecer “configuração restrita”</h2><p class="leve">O Android trava “Ler mensagens” e “Mexer na tela” em app que não veio da loja. Abra as informações do app, toque nos três pontinhos e em Permitir configurações restritas. Depois volte aqui.</p><div class="bts"><button class="bt" data-perm="info">Abrir informações do app</button></div>`}
       ${S.perm.recados ? `<h2 class="sec">Mensagens</h2>${liga("recados_pc", "Mostrar no PC", "Quando chega mensagem, ela aparece na ilha do PC")}` : ""}`; };
     S.cel(); f.el.onclick = (e) => { const b = e.target.closest("button"); if (b?.dataset.perm) N.mandar("permissao", { qual: b.dataset.perm }); else if (b?.dataset.liga) N.mandar("ajuste", { k: b.dataset.liga, v: !S.aj[b.dataset.liga] }); };
   }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- APK que instala direto no celular: sem os dois serviços que o Android bloqueia em app que não veio da loja. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <service android:name=".Ouvidos" tools:node="remove" />
+        <service android:name=".Dedos" tools:node="remove" />
+    </application>
+</manifest>

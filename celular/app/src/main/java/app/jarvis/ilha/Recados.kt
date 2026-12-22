@@ -62,7 +62,7 @@ object Recados {
      */
     fun responder(ctx: Context, de: String, texto: String, app: String, conferir: Boolean): Pair<Boolean, String> {
         if (!permitido(ctx)) return false to
-            "Falta ligar \"Ler mensagens\" no app do Jarvis, em Celular."
+            BuildConfig.SEM_RECADOS
         val d = semAcento(de); val a = semAcento(app)
         val r = synchronized(respostas) {
             respostas.values.filter { (a.isEmpty() || semAcento(it.app).contains(a)) && semAcento(it.conversa).contains(d) }
@@ -140,7 +140,7 @@ object Recados {
     /** Texto para o Jarvis ler: os recados dos últimos [minutos], filtrando app e pessoa. */
     fun resumo(ctx: Context, minutos: Int, app: String, de: String): Pair<Boolean, String> {
         if (!permitido(ctx)) return false to
-            "Falta ligar \"Ler mensagens\" no app do Jarvis, em Celular."
+            BuildConfig.SEM_RECADOS
         val desde = System.currentTimeMillis() - minutos * 60_000L
         val a = semAcento(app); val d = semAcento(de)
         val achados = synchronized(lista) {

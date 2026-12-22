@@ -292,7 +292,7 @@
     async fotos() { const r = await J.api.get("/api/fotos").catch(() => ({})), x = $("#cel-fotos"); this.fs = r.fotos || this.fs || []; if (x) x.innerHTML = this.fs.map((f) => `<button data-foto="${h(f.nome)}" aria-label="Abrir foto"><img loading="lazy" src="/fotos/${encodeURIComponent(f.nome)}" alt=""></button>`).join("") || `<p class="sub">As fotos do “Jarvis, olha isso” aparecem aqui. Elas ficam em Imagens\\Jarvis e nunca na galeria do celular.</p>`; },
     async ver() {
       const n = await J.api.get("/api/nucleo/celular").catch(() => null), el = $("#cel-corpo"); if (!el || !n) return;
-      const a = (n.aparelhos || []).find((x) => x.online) || (n.aparelhos || [])[0], s = (a && a.sobre) || {}, falta = Object.keys(LIB).filter((k) => s.permissoes && s.permissoes[k] === false), chave = JSON.stringify([a && a.id, a && a.online, s.bateria, s.carregando, falta]);
+      const a = (n.aparelhos || []).find((x) => x.online) || (n.aparelhos || [])[0], s = (a && a.sobre) || {}, falta = Object.keys(LIB).filter((k) => s.permissoes && s.permissoes[k] === false), pedir = falta.filter((k) => !(s.permissoes.direto && ["recados", "tela"].includes(k))), chave = JSON.stringify([a && a.id, a && a.online, s.bateria, s.carregando, falta]);
       if (chave === this.tem) return; this.tem = chave;
       if (!a) { el.innerHTML = `<div class="vazio">Nenhum celular pareado ainda.</div><button class="botao" id="cel-par">Parear o celular</button>`; return; }
       const era = $("#cel-manda input")?.value || "";
@@ -301,7 +301,7 @@
         <div class="chips" style="margin:20px 0 0">${MAO.map(([, i, t], k) => `<button class="botao sec" data-mao="${k}" ${a.online ? "" : "disabled"}>${ic(i)} ${t}</button>`).join("")}</div>
         <form id="cel-manda" class="linha-campo" style="margin-top:14px"><input class="campo" placeholder="Mande um texto, um link ou o nome de um arquivo" aria-label="Mandar para o celular" value="${h(era)}"><button class="botao sec" ${a.online ? "" : "disabled"}>${ic("enviar")} Mandar</button></form>
         <p class="cel-resp" id="cel-resp"></p>
-        ${falta.length ? `<p class="sub">Falta ligar no celular: ${falta.map((k) => LIB[k].toLowerCase()).join(", ")}. No app, toque na engrenagem e em “Este celular”.</p>` : ""}
+        ${pedir.length ? `<p class="sub">Falta ligar no celular: ${pedir.map((k) => LIB[k].toLowerCase()).join(", ")}. No app, toque no botão de ajustes e em “Este celular”.</p>` : ""}
         <h3 class="tit">Fotos que ele me mandou</h3><div id="cel-fotos" class="cel-fotos"></div>`;
       this.fotos();
     },

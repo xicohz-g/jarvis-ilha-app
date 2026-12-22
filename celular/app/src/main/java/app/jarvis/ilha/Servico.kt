@@ -118,7 +118,7 @@ class Servico : Service() {
         .put("lugar", tem(Manifest.permission.ACCESS_FINE_LOCATION) || tem(Manifest.permission.ACCESS_COARSE_LOCATION))
         .put("agenda", tem(Manifest.permission.READ_CALENDAR) && tem(Manifest.permission.WRITE_CALENDAR))
         .put("recados", Recados.permitido(this)).put("tela", Dedos.ligado(this)).put("abrir", Settings.canDrawOverlays(this))
-        .put("silencio", getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted || Recados.permitido(this))
+        .put("silencio", getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted || Recados.permitido(this)).put("direto", BuildConfig.DIRETO)
 
     /** Bateria, versão e o que está liberado: o Jarvis precisa saber o que consegue fazer aqui. */
     fun contarSobre() { con.mandar(JSONObject().put("t", "sobre").put("versao", BuildConfig.VERSION_NAME).put("bateria", nivelPilha).put("carregando", carregando).put("permissoes", permissoes())) }
@@ -150,7 +150,7 @@ class Servico : Service() {
         when (m.optString("acao")) {
             "foto" -> if (!tem(Manifest.permission.CAMERA)) feito(false, "Falta liberar a câmera no app do Jarvis, em Celular.")
                 else olho.foto { mandarFoto(it, if (comOlho || visivel) "A câmera não abriu. Outro app pode estar usando." else "O Android só libera a câmera depois que o app do Jarvis abre uma vez. Abra e peça de novo.") }
-            "print" -> { val d = Dedos.instancia; if (d == null) feito(false, "Falta ligar \"Mexer na tela\" no app do Jarvis, em Celular.") else main.post { d.print { b, e -> mandarFoto(b, e ?: "O print não saiu.") } } }
+            "print" -> { val d = Dedos.instancia; if (d == null) feito(false, BuildConfig.SEM_TELA) else main.post { d.print { b, e -> mandarFoto(b, e ?: "O print não saiu.") } } }
             "baixar" -> try { baixar(m.optString("caminho"), m.optString("nome")); feito(true, "Mandei ${m.optString("nome")} para o celular, na pasta Downloads, em Jarvis.") } catch (e: Exception) { feito(false, "O celular não conseguiu baixar.") }
             else -> Thread({ val (ok, t) = maos.executar(m); feito(ok, t) }, "maos").start()
         }

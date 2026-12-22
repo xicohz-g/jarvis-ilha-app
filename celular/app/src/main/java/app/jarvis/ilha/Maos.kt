@@ -66,7 +66,7 @@ class Maos(private val ctx: Context) {
         abrir(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$digitos&text=" + Uri.encode(texto)))
             .setPackage(pkg))
         if (Dedos.instancia == null)
-            return true to "Abri a conversa com ${alvo.nome} com o texto pronto — falta tocar em enviar (ligue \"Mexer na tela\" no app do Jarvis para eu enviar sozinho)."
+            return true to "Abri a conversa com ${alvo.nome} com o texto pronto — é só tocar em enviar."
         val km = ctx.getSystemService(android.app.KeyguardManager::class.java)
         if (km.isKeyguardLocked) return true to "Deixei a mensagem pronta para ${alvo.nome}, mas o celular está bloqueado: desbloqueie e toque em enviar."
         val enviou = Dedos.tocarId(listOf("$pkg:id/send"), listOf("enviar", "send"), 7000)

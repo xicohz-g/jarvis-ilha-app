@@ -35,3 +35,9 @@ def test_o_prompt_sabe_de_onde_ele_fala(pasta):
     a = ferramentas.SISTEMA.format(**cerebro._contexto({**d, "_origem": "celular"}, set()))
     assert "falando pelo CELULAR" in a and "Olha isso".lower() in a.lower() and "nenhuma ainda" in a
     assert "falando pelo CELULAR" not in ferramentas.SISTEMA.format(**cerebro._contexto(d, set()))
+
+
+def test_app_instalado_direto_nao_manda_ligar_o_que_nao_existe(monkeypatch):
+    monkeypatch.setattr(eu, "_celular", lambda: {"sobre": {"permissoes": {"camera": True, "recados": False, "tela": False, "direto": True}}})
+    f = eu.faltando()
+    assert "cabo" in f["cel_recados"] and "cabo" in f["cel_tela"] and "cel_camera" not in f

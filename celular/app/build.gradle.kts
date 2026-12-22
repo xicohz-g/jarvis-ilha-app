@@ -18,8 +18,24 @@ android {
         applicationId = "app.jarvis.ilha"
         minSdk = 30
         targetSdk = 35
-        versionCode = 3
+        versionCode = 4
         versionName = "2.0"
+    }
+    // direto = instala tocando no arquivo; cabo = também lê mensagens e mexe na tela (o Android só aceita pelo cabo)
+    flavorDimensions += "instala"
+    productFlavors {
+        create("direto") {
+            dimension = "instala"
+            buildConfigField("boolean", "DIRETO", "true")
+            buildConfigField("String", "SEM_TELA", "\"Mexer na tela do celular só funciona na versão do app instalada pelo cabo.\"")
+            buildConfigField("String", "SEM_RECADOS", "\"Ler as mensagens só funciona na versão do app instalada pelo cabo.\"")
+        }
+        create("cabo") {
+            dimension = "instala"
+            buildConfigField("boolean", "DIRETO", "false")
+            buildConfigField("String", "SEM_TELA", "\"Falta ligar “Mexer na tela” no app do Jarvis, em Este celular.\"")
+            buildConfigField("String", "SEM_RECADOS", "\"Falta ligar “Ler mensagens” no app do Jarvis, em Este celular.\"")
+        }
     }
     signingConfigs {
         if (pastaChave != null) create("jarvis") {

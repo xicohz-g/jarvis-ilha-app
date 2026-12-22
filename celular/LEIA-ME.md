@@ -8,7 +8,8 @@ Fala com o núcleo do PC por uma ligação só (WebSocket), com chave própria d
 
 ## Gerar
 
-JDK 17, Android SDK 35 e Gradle: `gradle testReleaseUnitTest assembleRelease`. O APK sai em `app/build/outputs/apk/release`.
+JDK 17, Android SDK 35 e Gradle: `gradle testDiretoReleaseUnitTest assembleRelease`. Saem dois APKs em `app/build/outputs/apk`:
+`direto` instala tocando no arquivo; `cabo` também lê mensagens e mexe na tela, e o Android só costuma aceitar pelo cabo (adb).
 Sem a pasta de assinatura (fora do repositório) use `assembleDebug`.
 
 ## Usar

@@ -152,6 +152,8 @@ def faltando() -> dict[str, str]:
     elif c.get("sobre"):
         p = c["sobre"].get("permissoes") or {}
         out.update({k: FALTA[k] for k, v in _PERM.items() if not p.get(v)})
+        if p.get("direto"):         # este APK vem sem os dois serviços que o Android bloqueia fora da loja
+            out.update({k: "só na versão do app instalada pelo cabo" for k in ("cel_recados", "cel_tela")})
     else:
         out["celular"] = "o app do celular é antigo: instale o 2.0"
     return out
