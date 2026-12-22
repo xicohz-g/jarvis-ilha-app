@@ -148,12 +148,6 @@
     <span class="pct" id="trab-pct"></span>
     <div class="progresso"><i id="trab-barra"></i></div>
   </div>
-  <div class="camada" data-m="gravando">
-    <span class="ponto vermelho"></span>
-    <span class="hora" id="grav-tempo">00:00</span>
-    <span class="espaco"></span>
-    <button class="bt parar" data-acao="parar-gravacao" title="Parar a gravação"></button>
-  </div>
 </div>
 
 <script src="comum.js"></script>
@@ -167,7 +161,6 @@
   // ícones dos botões
   document.querySelectorAll('[data-acao="cancelar"],[data-acao="fechar-aviso"],[data-acao="calar"]').forEach((b) => b.innerHTML = J.icone("x"));
   document.querySelectorAll('[data-acao="expandir"]').forEach((b) => b.innerHTML = J.icone("expandir"));
-  $('[data-acao="parar-gravacao"]').innerHTML = '<svg viewBox="0 0 24 24" width="10" height="10"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="#fff"/></svg>';
   $("#bt-mic").innerHTML = J.icone("mic");
 
   let entalho = {};
@@ -187,7 +180,6 @@
       case "aviso": return [400, 74];
       case "confirmar": return [500, 74];
       case "trabalhando": return [340, 42];
-      case "gravando": return [190, 34];
     }
     return [146, 34];
   }
@@ -228,10 +220,10 @@
   }
 
   // ----- modos -----
-  let digitar, avisoTimer, gravTimer;
+  let digitar, avisoTimer;
   function receberIlha(d) {
     info = d;
-    clearInterval(digitar); clearTimeout(avisoTimer); clearInterval(gravTimer);
+    clearInterval(digitar); clearTimeout(avisoTimer);
     const m = d.modo;
     if (m === "pensando") $("#pensando-txt").textContent = d.texto && d.texto !== "…" ? d.texto : "Pensando";
     if (m === "falando") {
@@ -268,11 +260,6 @@
       $("#trab-txt").textContent = d.texto || "Trabalhando";
       $("#trab-pct").textContent = d.pct != null ? d.pct + "%" : "";
       $("#trab-barra").style.width = (d.pct || 0) + "%";
-    }
-    if (m === "gravando") {
-      const ini = (d.inicio || Date.now() / 1000) * 1000;
-      const tick = () => { const s = Math.max(0, Math.round((Date.now() - ini) / 1000)); $("#grav-tempo").textContent = String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
-      tick(); gravTimer = setInterval(tick, 500);
     }
     mudar(m === "repouso" && hover ? "espiar" : m);
   }
@@ -332,7 +319,6 @@
       if (a === "expandir") return J.api.post("/api/host", { cmd: "abrir_app", pagina: "conversa" });
       if (a === "calar") return J.api.post("/api/host", { cmd: "calar" });
       if (a === "fechar-aviso") return J.api.post("/api/ilha", { acao: "repouso" });
-      if (a === "parar-gravacao") return J.api.post("/api/gravar", { acao: "parar" });
       if (a === "mandar" || a === "cancelar-envio" || a === "sempre") return J.api.post("/api/pendente", { id: info.pid, mandar: a !== "cancelar-envio", sempre: a === "sempre" });
       return;
     }
@@ -340,7 +326,7 @@
     if (modo === "aviso") return J.api.post("/api/ilha", { acao: "repouso" });
     if (modo === "confirmar") return J.api.post("/api/host", { cmd: "abrir_app", pagina: "conversa" });
     if ((modo === "repouso" || modo === "espiar") && entalho.clique === "falar") return J.api.post("/api/ouvir", { acao: "comecar" });
-    if (modo === "trabalhando") return J.api.post("/api/host", { cmd: "abrir_app", pagina: "meupc" });
+    if (modo === "trabalhando") return J.api.post("/api/host", { cmd: "abrir_app", pagina: "trabalhos" });
     if (modo === "falando" || modo === "pensando") return J.api.post("/api/host", { cmd: "abrir_app", pagina: "conversa" });
     J.api.post("/api/host", { cmd: "alternar_app" });
   });

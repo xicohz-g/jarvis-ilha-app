@@ -12,7 +12,7 @@
     { id: "conversar", nome: "Conversar", icone: "conversar", c: ["#66D4FF", "#1A8FE0"], desc: "O jeito que o Jarvis fala com você." },
     { id: "personalizar", nome: "Personalizar", icone: "pincel", c: ["#FF8AD8", "#D63AA6"], desc: "Deixe o Jarvis do seu jeito — as mudanças aparecem na hora no topo da tela." },
     { id: "cerebro", nome: "Cérebro (IA)", icone: "chip", c: ["#C08BFF", "#7B3FE0"], grupo: "Assistente", desc: "Qual inteligência pensa pelo Jarvis." },
-    { id: "funcoes", nome: "Funções", icone: "funcoes", c: ["#FF9A70", "#E8530C"], desc: "Ligue só o que você usa. O que desligar some do app." },
+    { id: "funcoes", nome: "O que ele pode ver", icone: "olho", c: ["#FF9A70", "#E8530C"], desc: "Desligue o que você não quer que ele olhe." },
     { id: "voz", nome: "Voz", icone: "som", c: ["#FF6B8A", "#D7264D"], desc: "Como ele fala e por qual microfone ouve." },
     { id: "rotinas", nome: "Rotinas", icone: "raio", c: ["#FFD15C", "#E09400"], desc: "Várias coisas de uma vez, por um horário ou um pedido." },
     { id: "entalho", nome: "Entalho", icone: "ilha", c: ["#7A9BFF", "#3D5AFE"], desc: "A ilha preta no topo da tela." },
@@ -71,7 +71,7 @@
 
   // busca: filtra a lista e acha ajustes pelo nome
   const PALAVRAS = { conversar: "tom jeito falar apelido regras memoria", personalizar: "mascote cor olhos gorro acessorio nome visor corpo",
-    cerebro: "ia gemini modelo inteligencia rapido", funcoes: "ligar desligar copiados gravar tarefas", voz: "voz falar microfone antonio francisca",
+    cerebro: "ia gemini modelo inteligencia rapido", funcoes: "permissao olhar privacidade ligar desligar", voz: "voz falar microfone antonio francisca",
     rotinas: "bom dia horario automatico", entalho: "ilha topo hora tela cheia", celular: "celular app qr chave agenda google calendario 4g",
     rosto: "rosto camera trancar seguranca", conexoes: "whatsapp email gmail obsidian clima arquivos spotify", atalhos: "tecla atalho ctrl espaço", mais: "sobre sair dados versao" };
   const sem = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -121,7 +121,7 @@
         ${card("celular", "Celular", cel.estado === "online" ? `online · ${cel.conectados || 0} conectado(s)` : "acesso desligado", cel.estado === "online")}
         ${card("conexoes", "Conexões", `${nCx} de 4 contas ligadas`)}
         ${card("rosto", "Proteção com rosto", d.rosto.ligado ? "pede seu rosto" : "abre direto", d.rosto.ligado)}
-        ${card("funcoes", "Funções", `${FUNCOES.filter(([k]) => d.funcoes[k] !== false).length} ligadas`)}
+        ${card("funcoes", "O que ele pode ver", `${CONSULTAS.filter(([k]) => d.conexoes_on[k] !== false).length} de ${CONSULTAS.length} ligados`)}
         ${card("rotinas", "Rotinas", `${d.rotinas.length} criadas`)}
         ${card("personalizar", "Personalizar", "mascote, cores e nome")}</div>`;
     },
@@ -257,16 +257,13 @@
     },
   };
 
-  // ---------- Funções ----------
-  const FUNCOES = [["memoria", "Memória", "rede", "O mapa do que ele sabe de você"], ["tarefas", "Tarefas", "lista", "Lista do que fazer"], ["lembretes", "Lembretes", "sino", "Avisos na hora certa"],
-    ["copiados", "Copiados", "prancheta", "Gaveta e textos copiados"], ["rotinas", "Rotinas", "raio", "Várias coisas de uma vez"], ["meupc", "Meu PC", "monitor", "Verificar e limpar o PC"], ["gravar", "Gravar tela", "video", "Gravar o monitor"]];
+  // ---------- O que ele pode ver ----------
   const CONSULTAS = [["whatsapp", "WhatsApp", "chat", "Ler quem mandou mensagem e preparar respostas"], ["email", "E-mail", "email", "Ler os não lidos e preparar e-mails"], ["agenda", "Agenda", "calendario", "Ver seus compromissos"],
     ["clima", "Clima", "sol", "Dizer o tempo da sua cidade"], ["obsidian", "Obsidian", "livro", "Procurar e anotar nas suas notas"], ["arquivos", "Arquivos do PC", "pasta", "Achar arquivos pelo nome"], ["pc", "Estado do PC", "monitor", "Memória, processador e disco"]];
   PG.funcoes = {
     html() {
       const lin = (lista, secao) => lista.map(([k, n, i, d]) => ajuste(`<span style="display:inline-flex;gap:8px;align-items:center">${ic(i)} ${n}</span>`, d, alternar(S.d[secao][k] !== false, `data-sec="${secao}" data-k="${k}"`))).join("");
-      return `<div class="ajustes-grade"><div class="cartao"><h3>No app</h3>${lin(FUNCOES, "funcoes")}</div>
-        <div class="cartao"><h3>O que ele pode olhar por você</h3>${lin(CONSULTAS, "conexoes_on")}</div></div>`;
+      return `<div class="cartao">${lin(CONSULTAS, "conexoes_on")}</div>`;
     },
     montar() {
       $("#corpo").onclick = (e) => { const a = e.target.closest("[data-sec]"); if (!a) return; const on = !a.classList.contains("on"); a.classList.toggle("on", on); salvarCfg(a.dataset.sec, { [a.dataset.k]: on }); };
@@ -497,16 +494,14 @@
   PG.mais = {
     html() {
       return `<div class="cartao" style="padding:4px 18px">
-        ${ajuste(`Jarvis Ilha ${h(S.d._.versao)}`, "Versão de teste do visual novo. Usa a chave, o celular, o WhatsApp e o rosto do Jarvis X.", "")}
+        ${ajuste(`Jarvis Ilha ${h(S.d._.versao)}`, "Usa a mesma chave, o WhatsApp e o rosto do Jarvis X.", "")}
         ${ajuste("Tema", "", `<div class="chips"><button class="chip ${S.d.ajustes.tema !== "claro" ? "on" : ""}" data-tema="escuro">${ic("lua")} Escuro</button><button class="chip ${S.d.ajustes.tema === "claro" ? "on" : ""}" data-tema="claro">${ic("sol")} Claro</button></div>`)}
-        ${ajuste("Guardar o que eu copiar", "A lista de Copiados. Senhas e chaves são ignoradas.", alternar(S.d.ajustes.copiados, 'data-cop="1"'))}
         ${ajuste("Abrir o app", "", `<button class="botao sec" id="m-app">Abrir</button>`)}
         ${ajuste("Sair do Jarvis", "Fecha a ilha e o app. Abre de novo pelo atalho da Área de Trabalho.", `<button class="botao perigo" id="m-sair">Sair</button>`)}</div>`;
     },
     montar() {
       $("#corpo").onclick = (e) => {
         const t = e.target.closest("[data-tema]"); if (t) { S.d.ajustes.tema = t.dataset.tema; J.api.post("/api/ajustes", { tema: t.dataset.tema }); J.aplicarTema(S.d.ajustes, S.d.mascote); redesenhar(); }
-        const c = e.target.closest("[data-cop]"); if (c) { const on = !c.classList.contains("on"); c.classList.toggle("on", on); J.api.post("/api/ajustes", { copiados: on }); }
       };
       $("#m-app").onclick = () => J.api.post("/api/host", { cmd: "abrir_app" });
       $("#m-sair").onclick = () => J.api.post("/api/host", { cmd: "sair" });

@@ -5,6 +5,13 @@ mascotinho que reage) e um **app que sai dela** quando você precisa de mais. Co
 **Gemini** (chave grátis do Google AI Studio).
 
 ## O que ele faz
+- **Funções que nascem na conversa:** conte que começou triatlo, abelhas ou um curso e ele monta uma parte só disso, com
+  campos, metas, contas, gráfico, lembretes e botões. São 74 modelos prontos, e a IA desenha os que não existem. Uma função é
+  só dados, nunca código.
+- **Uma ilha viva:** a tela inicial é um lugar com o céu da sua cidade agora. Cada função vira um marco e cada trabalho, um barco.
+- **Sabe de si mesmo:** "o que você sabe fazer?" responde com o que está ligado, o que falta ligar e o que falhou há pouco.
+- **Celular e PC juntos:** "olha isso" abre a câmera do celular e a foto vai só para o PC; no celular você vê a tela e a
+  webcam do PC ao vivo e usa o mouse e o teclado dele com o dedo.
 - **Gerente de IA:** ele não faz o projeto, manda o Claude Code fazer. Você fala a ideia; ele escreve um prompt
   profissional, pergunta só o que muda o resultado, abre uma sessão do Claude Code (retomável),
   mostra a porcentagem na ilha, repassa as perguntas e os pedidos de aprovação do Claude e entrega o resultado
@@ -33,7 +40,7 @@ mascotinho que reage) e um **app que sai dela** quando você precisa de mais. Co
   Configurações → Cérebro; se o escolhido falhar, ele volta sozinho para o Gemini
 - Conversa **ao vivo** com o Gemini Live: ouve enquanto você fala e responde em voz em menos de 1 s (Ctrl+Espaço para falar)
 - Mascote com olhos, cores e acessórios personalizáveis
-- Mostra uso do PC (memória, processador, disco) e ajuda a limpar
+- Mostra uso do PC (memória, processador, disco)
 - Configurações em janela própria: Cérebro, Voz, Rotinas, Atalhos, Conexões e mais
 - Fala as respostas com voz neural (Edge TTS)
 

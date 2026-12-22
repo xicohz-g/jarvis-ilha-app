@@ -24,6 +24,8 @@ import tunel
 @pytest.fixture
 def portao(pasta, monkeypatch):
     monkeypatch.setattr(cp, "ILHA", "http://127.0.0.1:9")       # ilha fechada, a não ser que o teste abra
+    monkeypatch.setattr(cp, "RESERVA", "http://127.0.0.1:9")
+    monkeypatch.setattr(cp, "_viva", {"t": 0.0, "url": ""})
     monkeypatch.setattr(cp, "ABRIR_ILHA", lambda: False)
     monkeypatch.setattr(tunel, "publicar", lambda k, u: True)
     p = cp.Portao(0, app_teste=False).iniciar()
@@ -332,3 +334,126 @@ def test_comecar_conversa_nao_espera_o_whatsapp(monkeypatch):
     import conexoes
     monkeypatch.setattr(conexoes, "whatsapp_estado", lambda: pytest.fail("custa 2 s com o WhatsApp desligado"))
     servidor._ativas()
+
+
+# ---------------- 2.0: o PC manda no celular e o celular manda no PC ----------------
+def test_comando_no_celular_e_foto_fica_no_pc(portao, monkeypatch, tmp_path):
+    import celular_mao
+    monkeypatch.setattr(celular_mao, "PASTA_FOTOS", tmp_path / "fotos")
+    with pytest.raises(RuntimeError, match="não está ligado"):
+        celular_mao.fazer({"acao": "lanterna"})
+    ap = cp.novo_aparelho()
+
+    async def t():
+        async with Cel(portao, ap) as c:
+            with pytest.raises(RuntimeError, match="antigo"):
+                await asyncio.to_thread(celular_mao.fazer, {"acao": "bateria"})
+            await c.ws.send_json({"t": "sobre", "bateria": 80, "versao": "2.0", "permissoes": {"camera": True}})
+            await c.pedir("conversa")
+            assert portao.situacao()["aparelhos"][0]["sobre"]["bateria"] == 80
+            f = asyncio.create_task(asyncio.to_thread(celular_mao.fazer, {"acao": "lanterna", "valor": "nao"}))
+            m = await c.ate(lambda e: e.get("t") == "comando")
+            assert m["acao"] == "lanterna" and m["ligar"] is False
+            await c.ws.send_json({"t": "feito", "i": m["i"], "ok": True, "texto": "Lanterna desligada."})
+            assert await f == "Lanterna desligada."
+            c.eventos.clear()
+            f = asyncio.create_task(asyncio.to_thread(celular_mao.foto))
+            m = await c.ate(lambda e: e.get("t") == "comando")
+            await c.ws.send_bytes(b"\x04" + m["i"].to_bytes(2, "big") + b"\xff\xd8foto")
+            await c.ws.send_json({"t": "feito", "i": m["i"], "ok": True, "texto": ""})
+            b, arq = await f
+            assert b == b"\xff\xd8foto" and arq.read_bytes() == b and arq.parent == tmp_path / "fotos"
+    rodar(t())
+
+
+def test_ligar_e_mandar_so_com_o_sim(portao):
+    import celular_mao
+    for a in ({"acao": "ligar", "alvo": "Mãe"}, {"acao": "whatsapp", "alvo": "Mãe", "texto": "oi"}, {"acao": "responder", "alvo": "Mãe", "texto": "oi"}):
+        with pytest.raises(PermissionError):
+            celular_mao.montar(a)
+        assert celular_mao.montar({**a, "conferir": True})["conferir"] is True
+        assert celular_mao.montar({**a, "confirmado": True})["conferir"] is False
+    assert celular_mao.montar({"acao": "despertador", "valor": "6h30"}) == {"acao": "despertador", "hora": 6, "minuto": 30, "texto": ""}
+    with pytest.raises(ValueError):
+        celular_mao.montar({"acao": "mandar_link", "alvo": "javascript:alert(1)"})
+
+
+def test_mexer_no_pc_e_webcam_pedem_a_digital(portao, monkeypatch):
+    import maos
+    feito = []
+
+    class S:
+        def mouse(self, x, y): feito.append((x, y))
+        def botao(self, q, b): feito.append((q, b))
+        def roda(self, v): feito.append(("roda", v))
+        def teclas(self, e): feito.append(("teclas", len(e)))
+    monkeypatch.setattr(maos, "_sis", S())
+    monkeypatch.setattr(cp, "MONITOR", lambda: (0, 0, 1001, 501))
+    ap = cp.novo_aparelho()
+
+    async def t():
+        async with Cel(portao, ap) as c:
+            await c.ws.send_json({"t": "mao", "a": "clicar", "x": 0.5, "y": 0.5})
+            await c.ate(lambda e: e.get("t") == "trancou")
+            c.eventos.clear()
+            await c.ws.send_json({"t": "vivo", "on": True, "fonte": "camera"})
+            await c.ate(lambda e: e.get("t") == "trancou")
+            assert not feito and not (await c.pedir("liberar"))["ok"]
+            assert (await c.pedir("liberar", digital=True))["ok"]
+            for g in ({"a": "clicar", "x": 0.5, "y": 0.5}, {"a": "clicar", "botao": "dir", "x": 2, "y": -1}, {"a": "rolar", "v": 3}, {"a": "texto", "texto": "oi"}):
+                await c.ws.send_json({"t": "mao", **g})
+            await c.pedir("mao", soltar=True)
+            await c.ws.send_json({"t": "mao", "a": "clicar", "x": 0.1, "y": 0.1})
+            c.eventos.clear()
+            await c.ate(lambda e: e.get("t") == "trancou")
+            await asyncio.sleep(0.2)
+            assert feito == [(500, 250), ("esq", True), ("esq", False), (1000, 0), ("dir", True), ("dir", False), ("roda", -3), ("teclas", 4)]
+    rodar(t())
+
+
+def test_quadro_novo_so_depois_do_confirmado(portao, monkeypatch):
+    n = []
+    monkeypatch.setattr(cp.Vivo, "_quadro", lambda self: n.append(1) or b"\xff\xd8" + bytes([len(n)]))
+    ap = cp.novo_aparelho()
+
+    async def t():
+        async with Cel(portao, ap) as c:
+            await c.ws.send_json({"t": "vivo", "on": True, "fonte": "tela"})
+            q = await c.ate(lambda e: "bin" in e)
+            assert q["bin"][:2] == b"\x05\x01"
+            await asyncio.sleep(0.5)
+            assert len(n) == 1                       # sem confirmar, não junta atraso
+            c.eventos.clear()
+            await c.ws.send_json({"t": "vivo", "ok": 1})
+            assert (await c.ate(lambda e: "bin" in e))["bin"][1] == 2
+            await c.ws.send_json({"t": "vivo", "on": False})
+            await c.pedir("conversa")
+            assert next(iter(portao.clientes)).vivo is None
+    rodar(t())
+
+
+def test_microfone_que_nao_mandou_nada_libera_e_conta_por_que(portao, ilha_voz, pasta):
+    import registro
+    ap = cp.novo_aparelho()
+
+    async def t():
+        async with Cel(portao, ap) as c:
+            await c.ws.send_json({"t": "voz", "a": "comecar", "s": 1})
+            await c.ws.send_json({"t": "diag", "fonte": "", "quadros": 0, "erro": "nenhuma fonte abriu"})
+            await c.ws.send_json({"t": "voz", "a": "fim"})
+            assert (await c.ate(lambda e: e.get("e") == "vazio"))
+            await c.ate(lambda e: e.get("e") == "fim")
+    rodar(t())
+    assert [l for l in registro.ultimos(5) if l["tipo"] == "voz_celular"][0]["aparelho"]["erro"] == "nenhuma fonte abriu"
+
+
+def test_ocupado_nao_prende_o_celular(portao, ilha_voz):
+    ap = cp.novo_aparelho()
+
+    async def t():
+        async with Cel(portao, ap) as c:
+            await c.ws.send_json({"t": "voz", "a": "comecar", "texto": "oi", "s": 1})
+            await c.ate(lambda e: e.get("e") == "erro", 20)
+            await c.ate(lambda e: e.get("e") == "fim", 3)
+    with servidor._ocupado:
+        rodar(t())

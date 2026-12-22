@@ -14,4 +14,5 @@
     <string name="at_novo2">Mandar um trabalho para o PC</string>
     <string name="at_pc">Ver o PC</string>
     <string name="at_pc2">Ver a tela do PC</string>
+    <string name="dedos_descricao">Deixa o Jarvis ver o que está na tela e tocar, escrever, rolar e voltar quando você pede. Ele não faz nada sozinho.</string>
 </resources>

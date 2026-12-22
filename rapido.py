@@ -38,6 +38,14 @@ _FIXAS = [
     (r"(proxima|passa( a)?|pula( a)?)( musica)", {"tipo": "musica", "cmd": "proxima"}),
     (r"(musica anterior|volta(r)? a musica)", {"tipo": "musica", "cmd": "anterior"}),
 ]
+_CELULAR = [       # (frase inteira, ordem)
+    (r"(liga|liga|acende|ligue|acenda)r? (a )?lanterna( do celular)?", {"acao": "lanterna", "valor": "sim"}),
+    (r"(desliga|apaga|desligue|apague)r? (a )?lanterna( do celular)?", {"acao": "lanterna", "valor": "nao"}),
+    (r"(cade|onde (esta|ta|deixei|foi parar)|ach(a|e|ar)|encontr(a|e|ar)|procur(a|e|ar)|toc(a|que|ar)|perdi)( o)?( meu)? (celular|telefone)", {"acao": "achar"}),
+    (r"(quanto( de| ta de| tem de)?|como (esta|ta)|qual)?( a)? ?bateria (do|no)( meu)? (celular|telefone)", {"acao": "bateria"}),
+    (r"(silencia|silencie|silenciar)( o)?( meu)? (celular|telefone)", {"acao": "nao_perturbe", "valor": "sim"}),
+]
+_VOL_CEL = re.compile(r"^(?:(?:coloc|bot|poe|ponh|deix|mud|ajust)\w*\s+)?(?:o\s+)?(?:volume|som)\s+do\s+(?:meu\s+)?celular\s+(?:em|para|pra|no|a)?\s*(\d{1,3})\s*(?:%|por cento)?$")
 _JANELA = re.compile(r"^(minimiz|maximiz)(?:a|e|ar)\s+(.+)$")
 
 
@@ -91,6 +99,12 @@ def _um(p: str, antes: str = "") -> dict | None:
     for rx, a in _FIXAS:
         if re.fullmatch(rx, p):
             return dict(a)
+    for rx, a in _CELULAR:
+        if re.fullmatch(rx, p):
+            return {"tipo": "celular", **a}
+    m = _VOL_CEL.match(p)
+    if m:
+        return {"tipo": "celular", "acao": "volume", "valor": m.group(1)}
     m = _VOL.match(p)
     if m:
         return {"tipo": "pc", "acao": "volume", "valor": m.group(1)}
@@ -145,6 +159,11 @@ def executar(acoes: list[dict]) -> str:
             elif a["tipo"] == "musica":
                 sistema.tecla_midia(a.get("cmd") or "alternar")
                 feito.append("Pronto.")
+            elif a["tipo"] == "celular":
+                import celular_mao
+                if a.get("acao") not in celular_mao.SIMPLES:
+                    raise ValueError("isso eu não faço direto")
+                feito.append(celular_mao.fazer({k: v for k, v in a.items() if k != "tipo"}))
             elif a["tipo"] == "pc" and a.get("acao") in SEGURAS:
                 try:
                     feito.append(maos.fazer({k: a[k] for k in ("acao", "alvo", "valor") if k in a}))
@@ -191,5 +210,7 @@ def tentar(texto: str) -> str | None:
         return None
     try:
         return executar(acoes)
-    except Exception:  # noqa: BLE001 — a IA tenta de outro jeito
+    except Exception as e:  # noqa: BLE001 — a IA tenta de outro jeito
+        if all(a["tipo"] == "celular" for a in acoes):      # nenhuma IA alcança um celular desligado
+            return f"Não deu: {e}."
         return None

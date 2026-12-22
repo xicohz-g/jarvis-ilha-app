@@ -190,9 +190,13 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
                         respostas = []
                         for fc in r.tool_call.function_calls:
                             args = dict(fc.args or {})
+                            if fc.name == "ver":
+                                args["_junto"] = True       # quero a imagem, não a descrição
                             res = await loop.run_in_executor(None, ferramentas.despachar, fc.name, args,
                                                              ao_consultar, ao_agir, ao_ferramenta)
-                            respostas.append(types.FunctionResponse(id=fc.id, name=fc.name,
+                            jpg = getattr(res, "jpg", b"")
+                            respostas.append(types.FunctionResponse(id=fc.id, name=fc.name, **({"parts": [types.FunctionResponsePart(
+                                inline_data=types.FunctionResponseBlob(data=jpg, mime_type="image/jpeg"))]} if jpg else {}),
                                                                     response={"resultado": str(res)[:12000]}))
                         await s.send_tool_response(function_responses=respostas)
                         esperando_ferramenta = True

@@ -51,8 +51,7 @@ AÇÕES (use só quando ele pedir ou for óbvio):
 - {{"tipo":"memoria","texto":"fato curto sobre ele","grupo":"pessoas|gostos|trabalho|saude|outras"}}
 - {{"tipo":"musica","cmd":"tocar|pausar|proxima|anterior|mais_alto|mais_baixo"}}
 - {{"tipo":"abrir","alvo":"spotify|youtube|whatsapp|navegador|explorer|<url>|<caminho de arquivo>"}}
-- {{"tipo":"pagina","nome":"inicio|conversa|memoria|tarefas|lembretes|copiados|rotinas|meupc|gravar|configuracoes"}}
-- {{"tipo":"meupc"}}  (verificar/limpar o PC)
+- {{"tipo":"pagina","nome":"inicio|funcoes|conversa|memoria|afazer|rotinas|celular|cofre|eu|configuracoes"}}
 - {{"tipo":"rotina","nome":"nome da rotina"}}
 {acoes_extra}
 Agora: {agora}.
@@ -135,7 +134,23 @@ def _contexto(estado: dict, ativas: set[str]) -> dict:
         "rotinas": ", ".join(r["nome"] for r in estado.get("rotinas", [])) or "nenhuma",
         "recursos": _recursos(),
         "ias_web": _ias_web(),
+        "eu": _eu(), "funcoes": _funcoes(), "origem": ORIGENS.get(estado.get("_origem", "pc"), ""),
     }
+
+
+ORIGENS = {
+    "celular": 'AGORA ele está falando pelo CELULAR: "olha isso", "o que é isso?", "lê isso" = ver com onde=celular, já. Só use a tela do PC se ele disser PC.',
+    "pc": 'AGORA ele está no PC: "olha isso" = ver com onde=tela; se falar da câmera, onde=camera; se falar do celular, onde=celular.'}
+
+
+def _eu() -> str:
+    import eu
+    return eu.curto()
+
+
+def _funcoes() -> str:
+    import funcoes
+    return funcoes.texto()
 
 
 def _recursos() -> str:

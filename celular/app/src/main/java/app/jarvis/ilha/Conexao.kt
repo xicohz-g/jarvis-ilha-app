@@ -70,6 +70,9 @@ class Conexao(
         return ligado && w.queueSize() < 48_000 && w.send(b.toByteString())
     }
 
+    /** Foto e outras coisas que não podem perder pedaço. */
+    fun bytes(b: ByteArray): Boolean = ligado && ws?.send(b.toByteString()) == true
+
     fun pedir(r: String, d: JSONObject = JSONObject(), volta: (JSONObject) -> Unit = {}) {
         val i = num.incrementAndGet()
         esperas[i] = volta

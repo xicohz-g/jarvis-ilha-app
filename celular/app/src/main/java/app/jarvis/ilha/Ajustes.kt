@@ -56,12 +56,12 @@ class Ajustes(ctx: Context) {
     // ── preferências (a tela mostra e muda) ──
     fun tudo(): JSONObject = JSONObject()
         .put("continua", continua).put("volume", volume).put("gestos", gestos).put("avisos_fone", avisosFone)
-        .put("abre_ouvindo", abreOuvindo).put("aparelho", aparelho).put("pareado", pareado)
+        .put("abre_ouvindo", abreOuvindo).put("recados_pc", recadosPc).put("aparelho", aparelho).put("pareado", pareado)
 
     fun mudar(k: String, v: Any) {
         val e = p.edit()
         when (k) {
-            "continua", "volume", "avisos_fone", "abre_ouvindo" -> e.putBoolean(k, v == true)
+            "continua", "volume", "avisos_fone", "abre_ouvindo", "recados_pc" -> e.putBoolean(k, v == true)
             "gestos" -> if (Cliques.ler(v.toString()).isNotEmpty()) e.putString(k, v.toString())
             "aparelho" -> e.putString(k, v.toString().trim().take(40))
         }
@@ -71,6 +71,7 @@ class Ajustes(ctx: Context) {
     val volume get() = p.getBoolean("volume", true)
     val avisosFone get() = p.getBoolean("avisos_fone", false)
     val abreOuvindo get() = p.getBoolean("abre_ouvindo", false)
+    val recadosPc get() = p.getBoolean("recados_pc", true)
     val gestos: String get() = p.getString("gestos", GESTOS)!!
     val aparelho: String get() = p.getString("aparelho", null)?.ifBlank { null } ?: Build.MODEL ?: "Celular"
 
@@ -84,5 +85,5 @@ class Ajustes(ctx: Context) {
         get() = p.getString("retrato", "")!!
         set(v) = p.edit().putString("retrato", v).apply()
 
-    companion object { const val GESTOS = "--=falar;-+-=parar_tudo" }
+    companion object { const val GESTOS = "--=falar;-+=olhar;-+-=parar_tudo" }
 }

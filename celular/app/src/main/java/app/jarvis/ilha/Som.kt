@@ -29,7 +29,7 @@ object MuLaw {
  * Os primeiros [surdoMs] não contam como fala: é o bipe do próprio celular voltando pelo microfone. O som deles é mandado
  * do mesmo jeito, então quem fala junto com o bipe não perde o começo.
  */
-class Vad(private val passoMs: Int, private val fimMs: Int = 1000, private val vazioMs: Int = 8000, private val surdoMs: Int = 600) {
+class Vad(private val passoMs: Int, private val fimMs: Int = 850, private val vazioMs: Int = 8000, private val surdoMs: Int = 600) {
     enum class R { SEGUE, ACABOU, NADA }
 
     private var base = 0.0

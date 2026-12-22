@@ -10,12 +10,12 @@
     camera: '<path d="M4 8h3.5l1.5-2.5h6L16.5 8H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.4"/>', foto: '<rect x="3.5" y="4.500" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.7"/><path d="m4 17 5-4 3.500 3 3-2.500 5 4"/>',
     arquivo: '<path d="M6 3.500h8l4.500 4.500v12a.5.5 0 0 1-.5.500H6z"/><path d="M14 3.500V8h4.500"/>', cadeado: '<rect x="5" y="10.500" width="14" height="10" rx="3"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/>',
     seta: '<path d="m9 5 7 7-7 7"/>', som: '<path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4zM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/>', mudo: '<path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4zM16 10l5 5M21 10l-5 5"/>',
-    olho: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.700"/>', baixar: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>', volta: '<path d="M4 9h10a5.500 5.500 0 0 1 0 11H9M8 5 4 9l4 4"/>', qr: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 8h3v3H8zM13 13h3v3h-3z"/>',
+    olho: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.700"/>', baixar: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>', volta: '<path d="M4 9h10a5.500 5.500 0 0 1 0 11H9M8 5 4 9l4 4"/>', casa: '<path d="M4 19h16M6.500 19c0-5 2.500-8 6-8s5 3.500 5 8M12.500 11V5M12.500 5c-2-2-4.500-1.500-5.500.500M12.500 5c2-2 4.500-1.500 5.500.500"/>', funcoes: '<circle cx="12" cy="8" r="4.500"/><path d="M12 12.500V21M7 21h10"/>', teclado: '<rect x="2.500" y="6" width="19" height="12" rx="2.500"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>', gira: '<rect x="3" y="8" width="12" height="8" rx="2"/><path d="M18 5a7 7 0 0 1 2.500 8M18 5h3M18 5v3"/>', mao: '<path d="M8 12V5.500a1.500 1.500 0 0 1 3 0V11l6 1.300a2 2 0 0 1 1.600 2.300L18 19a2.500 2.500 0 0 1-2.500 2h-4a3 3 0 0 1-2.500-1.300L5.500 15A1.600 1.600 0 0 1 8 13z"/>', cel: '<rect x="6.500" y="2.500" width="11" height="19" rx="3"/><path d="M10.500 18.500h3"/>', certo: '<path d="m5 12.500 4.500 4.500L19 7.500"/>', qr: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 8h3v3H8zM13 13h3v3h-3z"/>',
   };
   const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
-  const S = { aba: "jarvis", lig: "procurando", pareado: true, aj: {}, tr: {}, ped: [], perg: [], conv: [], fila: [], voz: "parado", masc: {}, nome: "", ias: null, pc: null, cofre: null, perm: {}, eu: "", ele: "", adiados: new Set() };
+  const S = { aba: "jarvis", lig: "procurando", pareado: true, aj: {}, tr: {}, ped: [], perg: [], conv: [], fila: [], voz: "parado", masc: {}, nome: "", ias: null, pc: null, cofre: null, perm: {}, eu: "", ele: "", foto: "", funcoes: [], afazer: [], lemb: [], clima: {}, livre: 0, seg: "trabalhos", adiados: new Set() };
   const no = () => S.lig === "ligado";
-  let masc;
+  let masc, cena;
 
   // ── falar com ele ──
   let rT; const recado = (t) => { const r = $("#recado"); r.textContent = t; r.classList.add("on"); clearTimeout(rT); rT = setTimeout(() => r.classList.remove("on"), 3600); };
@@ -42,7 +42,7 @@
     cx.addEventListener("touchend", () => { cx.style.transition = ""; cx.style.transform = ""; if (dy > 110 && cx.scrollTop <= 0) o.fecha(); y0 = null; });
     pilha.push(o); f.offsetHeight; f.classList.add("on"); ao && ao(o); return o;
   }
-  window.voltar = () => { if (pilha.length) { pilha[pilha.length - 1].fecha(); return true; } if (S.aba !== "jarvis") { ir("jarvis"); return true; } return false; };
+  window.voltar = () => { if (remoto) { remoto.fecha(); return true; } if (pilha.length) { pilha[pilha.length - 1].fecha(); return true; } if (S.aba !== "jarvis") { ir("jarvis"); return true; } return false; };
 
   // ── trabalhos ──
   const EST = { nova: "Começando", perguntando: "Quer saber uma coisa", aguardando_sim: "Esperando o seu sim", na_fila: "Na fila", rodando: "Trabalhando", esperando_resposta: "Quer saber uma coisa", pronta: "Pronto", falhou: "Parou", cancelada: "Cancelado" };
@@ -56,13 +56,24 @@
     return `<button class="tr ${and ? "anda" : ""} ${voce ? "voce" : ""} ${t.estado === "falhou" ? "ruim" : ""}" data-tr="${h(t.id)}" style="--p:${t.progresso || 0}%"><b>${h(t.titulo || t.ideia)}</b><small>${h(sub)}</small>${and && t.progresso ? `<span class="pct">${t.progresso}%</span>` : ""}</button>`;
   }
   const P = {};
-  P.trabalhos = () => {
+  const trabalhos = () => {
     const ts = deles(), voce = ts.filter((t) => espera(t) || t.estado === "aguardando_sim"), and = ts.filter(anda), resto = ts.filter((t) => !voce.includes(t) && !and.includes(t));
     const bloco = (tit, l, c = "") => l.length ? `<h2 class="sec ${c}">${tit}</h2>${l.map(linha).join("")}` : "";
     const fila = S.fila.length ? `<h2 class="sec">Esperando para sair do celular</h2>${S.fila.map((f) => `<div class="item"><div><b>${h(f.texto || f.anexos?.[0]?.nome || "Arquivo")}</b><small>${h(f.erro || (no() ? "Mandando agora" : "Vai assim que achar o PC"))}</small></div>${f.erro ? `<button class="redondo" data-fila-de-novo="${h(f.unico)}" aria-label="Tentar de novo">${ic("volta")}</button>` : ""}<button class="redondo" data-fila-tirar="${h(f.unico)}" aria-label="Desistir">${ic("x")}</button></div>`).join("")}` : "";
-    return `<div class="cab"><h1>Trabalhos</h1><button class="bt casca menor" data-novo>${ic("soma")} Novo</button></div>${fila}${bloco("Precisa de você", voce, "voce")}${bloco("Fazendo agora", and)}${bloco("Terminados", resto)}
+    return `${fila}${bloco("Precisa de você", voce, "voce")}${bloco("Fazendo agora", and)}${bloco("Terminados", resto)}
       ${ts.length || S.fila.length ? "" : `<div class="vazio"><b>Nada na mesa</b>Diga ou escreva o que precisa ser feito. O PC faz e avisa aqui quando ficar pronto.</div>`}`;
   };
+  const QDO = [["", "Só anotar"], ["10", "Em 10 min"], ["60", "Em 1 hora"], ["20h", "Hoje às 20h"], ["9h", "Amanhã às 9h"]];
+  const afazer = () => {
+    const ab = S.afazer.filter((t) => !t.feita), fe = S.afazer.filter((t) => t.feita).slice(0, 12), li = (t) => `<div class="fn-lin ${t.feita ? "feito" : ""}"><button class="marca" data-fez="${h(t.id)}" aria-label="Concluir">${ic("certo")}</button><div>${h(t.texto)}</div><button data-tira-t="${h(t.id)}" aria-label="Apagar">${ic("x")}</button></div>`;
+    return `<div class="pt" style="--fc:var(--acento)"><form class="fn-form" data-anota style="margin-top:0"><label class="fn-cx"><input placeholder="Comprar óculos de natação" aria-label="O que anotar" value="${h(S.rasT || "")}"></label><div class="fn-ops">${QDO.map(([k, n]) => `<button type="button" data-qdo="${k}" class="${(S.qdo || "") === k ? "on" : ""}">${n}</button>`).join("")}</div><button class="forte">${S.qdo ? "Me lembrar" : "Anotar"}</button></form>
+      ${S.lemb.length ? `<h2>Vou te lembrar</h2>${S.lemb.map((l) => `<div class="fn-lin"><div>${h(l.texto)}<small>${h(em(l.quando))}</small></div><button data-tira-l="${h(l.id)}" aria-label="Apagar">${ic("x")}</button></div>`).join("")}` : ""}
+      ${ab.length ? `<h2>A fazer</h2>${ab.map(li).join("")}` : S.lemb.length ? "" : `<div class="vazio"><b>Lista limpa</b>Anote aqui ou fale “me lembra de…”.</div>`}${fe.length ? `<h2 class="fraco">Feitas</h2>${fe.map(li).join("")}` : ""}</div>`;
+  };
+  const em = (ts) => { const d = new Date(ts * 1000), m = Math.round((d - Date.now()) / 60000), hm = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); return m < 1 ? "agora" : m < 60 ? `em ${m} min` : d.toDateString() === new Date().toDateString() ? "hoje às " + hm : d.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" }).replaceAll(".", "") + " às " + hm; };
+  P.fazer = () => `<div class="cab"><h1>Fazer</h1><button class="bt casca menor" data-novo>${ic("soma")} Trabalho</button></div>
+    <div class="opcoes" style="margin-top:-8px;margin-bottom:14px">${[["trabalhos", "O PC faz"], ["afazer", "Eu faço"]].map(([k, n]) => `<button class="op ${S.seg === k ? "on" : ""}" data-seg="${k}">${n}</button>`).join("")}</div>${S.seg === "afazer" ? afazer() : trabalhos()}`;
+  const mudaAfazer = async (d) => { const r = await tenta(N.pedir("afazer", d)); if (r) { S.afazer = r.afazer; S.lemb = r.lembretes; if (S.aba === "fazer") pintarAba(); } return r; };
 
   async function verTrabalho(id) {
     let aberto = true, d = S.tr[id];
@@ -118,7 +129,7 @@
       else if ("vai" in D) {
         const t = cx.value.trim(); if (!t && !an.length) { cx.focus(); return; }
         an.forEach((a) => a.foi = true); N.mandar("trabalho", { texto: t, quem: q, anexos: an.map(({ arq, nome }) => ({ arq, nome })) }); toque();
-        f.fecha(); S.novoFoi = no(); if (!no()) { ir("trabalhos"); recado("Guardei. Vai assim que achar o PC."); }
+        f.fecha(); S.novoFoi = no(); if (!no()) { S.seg = "trabalhos"; ir("fazer"); recado("Guardei. Vai assim que achar o PC."); }
       } else if ("olhar" in D) {
         const a = an[0], t = cx.value.trim() || "O que é isso?"; b.disabled = true; b.textContent = "Olhando…";
         const r = await tenta(N.olhar({ arq: a.arq, nome: a.nome }, t)); f.fecha();
@@ -152,36 +163,49 @@
   // ── Jarvis ──
   const CARA = { parado: "repouso", ouvindo: "ouvindo", pensando: "pensando", falando: "falando" };
   function jarvis() {
-    $("#p-jarvis").innerHTML = `<div id="palco"><button id="mascote" aria-label="Falar com o Jarvis"></button><div id="fala" aria-live="polite"></div></div>
-      <div id="agora"></div><div class="linha-topo"><button class="fino" id="ver-conv">${ic("conversa")} Conversa toda</button><button class="fino" id="parar" hidden>${ic("para")} Encerrar</button></div>
+    $("#p-jarvis").innerHTML = `<div id="lugar"></div><div id="fala" aria-live="polite"></div><div id="vao"></div>
+      <div class="linha-topo"><button class="fino" id="olha">${ic("camera")} Olha isso</button><button class="fino" id="ver-conv">${ic("conversa")} Conversa</button><button class="fino" id="parar" hidden>${ic("para")} Encerrar</button></div>
       <form id="escrever"><button type="button" class="redondo" id="juntar" aria-label="Mandar um trabalho com foto ou arquivo">${ic("soma")}</button><textarea rows="1" placeholder="Escreva para o Jarvis" enterkeyhint="send"></textarea><button class="redondo cheio" aria-label="Enviar">${ic("manda")}</button></form>`;
-    masc = Mascote.montar($("#mascote"), S.masc, "repouso");
+    cena = Cena.montar($("#lugar"), { falar: () => tocar(), funcao: abrirFuncao, barco: (id) => verTrabalho(id), texto: (claro) => $("#p-jarvis").classList.toggle("dia", !claro) });
+    masc = { cara: cena.cara, config: (c) => cena.dados({ mascote: c }) }; cena.mascote.id = "mascote";
+    cena.dados({ chao: .6, largura: 1.08, barcoY: .05, icone: Partes.icone });
     const t = $("#escrever textarea"), cresce = () => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; };
-    const manda = () => { const v = t.value.trim(); if (!v) return; if (!no()) return recado("Sem ligação com o PC. Para deixar guardado, mande como trabalho no botão +."); t.value = ""; cresce(); t.blur(); S.eu = v; S.ele = ""; falou(); N.mandar("voz", { v: "texto", texto: v }); };
+    const manda = () => { const v = t.value.trim(); if (!v) return; if (!no()) return recado("Sem ligação com o PC. Para deixar guardado, mande como trabalho no botão +."); t.value = ""; cresce(); t.blur(); diz(v); };
     t.oninput = cresce; t.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); manda(); } };
     $("#escrever").onsubmit = (e) => { e.preventDefault(); manda(); };
     $("#juntar").onclick = () => { const v = t.value.trim(); t.value = ""; cresce(); novo(v); };
-    $("#mascote").onclick = () => tocar(); $("#ver-conv").onclick = conversa; $("#parar").onclick = () => N.mandar("voz", { v: "parar" });
+    $("#olha").onclick = () => { toque(); if (S.perm.camera === false) return N.mandar("permissao", { qual: "camera" }); if (!no()) return recado("Sem ligação com o PC."); diz("Olha isso"); };
+    $("#ver-conv").onclick = conversa; $("#parar").onclick = () => N.mandar("voz", { v: "parar" });
     falou(); agora();
   }
+  function diz(v) { S.eu = v; S.ele = ""; S.fase = ""; S.foto = ""; falou(); N.mandar("voz", { v: "texto", texto: v }); }
   function falou() {
-    const f = $("#fala"); if (!f) return;
-    const oi = S.lig === "recusado" ? "O PC não reconhece mais este celular. Pareie de novo em Mais." : no() ? S.nome ? `Oi, ${S.nome}. É só falar.` : "É só falar." : "Procurando o seu PC. O que você mandar como trabalho fica guardado.";
-    const ele = S.ele || (S.eu ? "" : S.voz === "ouvindo" ? "Estou ouvindo" : oi);
-    f.innerHTML = `${S.eu ? `<p class="eu">${h(S.eu)}</p>` : ""}<p class="ele ${ele.length > 150 ? "longa" : ""}">${h(ele || S.fase || "…")}</p>`; f.scrollTop = f.scrollHeight;
+    const f = $("#fala"); if (!f) return; const hr = new Date().getHours(), c = S.clima;
+    const oi = `${hr < 5 ? "Boa noite" : hr < 12 ? "Bom dia" : hr < 18 ? "Boa tarde" : "Boa noite"}${S.nome ? ", " + S.nome : ""}.`;
+    const nada = S.lig === "recusado" ? "O PC não reconhece mais este celular. Pareie de novo nos ajustes." : no() ? oi : "Procurando o seu PC. O que você mandar como trabalho fica guardado.";
+    const ele = S.ele || (S.eu ? "" : S.voz === "ouvindo" ? "Estou ouvindo" : nada), parado = no() && ele === oi;
+    f.innerHTML = `${S.foto ? `<img class="tirada" src="${S.foto}" alt="Foto que acabei de tirar">` : ""}${S.eu ? `<p class="eu">${h(S.eu)}</p>` : ""}<p class="ele ${ele.length > 150 ? "longa" : ""} ${parado ? "oi" : ""}">${h(ele || S.fase || "…")}</p>${parado && c.temp != null ? `<p class="eu">${c.temp}°, ${h(c.ceu)}${c.chuva >= 40 && !/chuva|garoa|temporal/.test(c.ceu) ? `. Pode chover (${c.chuva}%)` : ""}</p>` : ""}`; f.scrollTop = f.scrollHeight;
   }
-  function agora() { const a = $("#agora"); if (a) a.innerHTML = S.voz === "parado" ? deles().filter(anda).slice(0, 2).map(linha).join("") : ""; }
+  function agora() { cena && cena.dados({ barcos: S.voz === "parado" ? deles().filter(anda).map((t) => ({ id: t.id, p: t.progresso })) : [], funcoes: S.funcoes, clima: S.clima }); }
+
+  // ── funções que nasceram na conversa ──
+  let pgFn = null;
+  const opsFn = (m) => ({ pedir: (d) => N.pedir("funcoes", d), aviso: recado, lista: () => S.funcoes, abrir: abrirFuncao, confirmar, ...m });
+  function abrirFuncao(id) { let p; const f = folha("", { cls: "cheia", fechou: () => { p.sair(); if (S.fn?.id === id) S.fn = null; } }); p = Partes.funcao(f.corpo, id, opsFn({ saiu: () => f.fecha() })); S.fn = { id, ver: p.ver }; }
+  function confirmar(t, x, b) { return new Promise((ok) => { let r = false; const f = folha(`<h2>${h(t)}</h2><p class="sub">${h(x)}</p><div class="bts"><button class="bt largo" data-n>Não</button><button class="bt casca largo" data-s>${h(b)}</button></div>`, { fechou: () => ok(r) }); f.el.onclick = (e) => { const z = e.target.closest("button"); if (z) { r = "s" in z.dataset; f.fecha(); } }; }); }
+
   function voz(m) {
     if (m.e === "estado") {
       const antes = S.voz; S.voz = m.estado;
-      if (m.estado === "ouvindo") { S.eu = ""; S.ele = ""; S.fase = ""; if (antes === "parado") ir("jarvis"); }
+      if (m.estado === "ouvindo") { S.eu = ""; S.ele = ""; S.fase = ""; S.foto = ""; if (antes === "parado") ir("jarvis"); }
       if (m.estado === "pensando" && antes === "ouvindo") S.fase = "";
       document.documentElement.style.setProperty("--n", 0);
       $("#olhos").className = m.estado === "parado" ? (no() ? "" : "longe") : m.estado; $("#olhos").setAttribute("aria-label", { parado: "Falar com o Jarvis", ouvindo: "Terminei de falar", pensando: "Parar", falando: "Interromper e falar" }[m.estado]);
-      $("#mascote").classList.toggle("voz", m.estado !== "parado"); masc.cara(m.estado === "parado" && !no() ? "dormindo" : CARA[m.estado]); $("#parar").hidden = m.estado === "parado"; $("#ver-conv").hidden = m.estado !== "parado"; agora(); ilha();
+      $("#mascote").classList.toggle("voz", m.estado !== "parado"); masc.cara(m.estado === "parado" && !no() ? "dormindo" : CARA[m.estado]); $("#parar").hidden = m.estado === "parado"; $("#ver-conv").hidden = $("#olha").hidden = m.estado !== "parado"; agora(); ilha();
     } else if (m.e === "legenda") { if (m.de === "eu") S.eu += m.texto; else S.ele += m.texto; }
     else if (m.e === "fase" && m.modo === "trabalhando") S.fase = m.texto;
     else if (m.e === "resposta") { if (m.ouvi) S.eu = m.ouvi; if (m.texto) S.ele = m.texto; buscarConv(); }
+    else if (m.e === "ligando") recado(m.texto);
     else if (m.e === "vazio") recado("Não ouvi nada. Fale depois do bipe.");
     else if (m.e === "erro" || m.e === "mudo") { S.ele = ""; S.eu = ""; recado(m.texto); }
     falou();
@@ -193,35 +217,87 @@
     folha(`<h2>Conversa</h2><div class="conv">${S.conv.length ? S.conv.map((m) => `<p class="${m.de === "eu" ? "eu" : ""}">${h(m.texto)}</p>`).join("") : `<p class="leve">Ainda não conversamos por aqui.</p>`}</div>`, { cls: "cheia", ao: (o) => { o.el.scrollTop = o.el.scrollHeight; } });
   }
 
-  // ── PC ──
-  let relPc, relTela, telaJpg = "";
-  P.pc = () => {
-    const p = S.pc || {};
-    const med = (n, v) => `<div><b>${v ?? "–"}${v == null ? "" : "%"}</b><span class="mini">${n}</span><div class="enche"><i style="width:${v || 0}%"></i></div></div>`;
-    return `<div class="cab"><h1>Seu PC</h1><button class="bt menor" data-pc="bloquear">${ic("cadeado")} Bloquear</button></div>
-      <button class="vista" data-ver-tela aria-label="Ver a tela do PC">${telaJpg ? `<img src="data:image/jpeg;base64,${telaJpg}" alt="Tela do PC">` : ""}<span class="${telaJpg ? "aovivo" : "bt"}">${relTela ? "Ao vivo. Toque para parar" : telaJpg ? "Toque para continuar" : "Ver a tela agora"}</span></button>
-      <div class="volume"><button class="redondo" data-pc="mudo" aria-label="Mudo">${ic(p.mudo ? "mudo" : "som")}</button><input type="range" min="0" max="100" value="${p.volume ?? 50}" style="--v:${p.volume ?? 50}" aria-label="Volume do PC" ${p.volume == null ? "disabled" : ""}><output>${p.volume ?? "–"}</output></div>
-      <div class="medidas">${med("Processador", p.cpu)}${med("Memória", p.memoria)}${med("Disco", p.disco)}</div>
+  // ── PC: imagem ao vivo, controle e números ──
+  let relPc;
+  const V = { on: false, fonte: "tela" };
+  P.pc = () => `<div class="cab"><h1>Seu PC</h1><button class="bt menor" data-pc="bloquear">${ic("cadeado")} Bloquear</button></div>
+      <div class="vista" data-vista><img class="vivo-img" alt="" hidden><button class="bt casca" data-vivo="tela">${ic("olho")} Ver ao vivo</button></div>
+      <div class="bts"><button class="bt casca largo" data-controlar>${ic("mao")} Controlar</button><button class="bt largo" data-vivo="camera">${ic("camera")} Webcam</button></div>
+      <div id="pc-n"></div>
       <h2 class="sec">Se algo sair do controle</h2><button class="bt perigo segura" data-parar-tudo><span>Segure para parar todos os trabalhos</span></button>`;
-  };
-  const buscarPc = async () => { if (S.aba !== "pc" || !no() || document.hidden) return; const r = await N.pedir("pc").catch(() => null); if (r) { S.pc = r; if (S.aba === "pc" && !$("#p-pc input:active") && !$("#p-pc .vai")) pintarAba(); } };
-  const pararTela = () => { clearTimeout(relTela); relTela = null; };
-  async function verTela() {
-    if (relTela) { pararTela(); return pintarAba(); }
-    relTela = 1; const ate = Date.now() + 120000;      // para sozinho em 2 min, para não gastar o 4G
-    const vai = async () => { const r = await tenta(N.pedir("tela", { grande: innerWidth > innerHeight })); if (!relTela) return; if (!r || S.aba !== "pc" || document.hidden || Date.now() > ate) { pararTela(); return pintarAba(); } telaJpg = r.jpg; pintarAba(); relTela = setTimeout(vai, 1800); };
-    pintarAba(); vai();
+  function numeros() {
+    const el = $("#pc-n"), p = S.pc || {}; if (!el || $("input:active", el)) return;
+    const med = (n, v) => `<div><b>${v ?? "–"}${v == null ? "" : "%"}</b><span class="mini">${n}</span><div class="enche"><i style="width:${v || 0}%"></i></div></div>`;
+    el.innerHTML = `<div class="volume"><button class="redondo" data-pc="mudo" aria-label="Mudo">${ic(p.mudo ? "mudo" : "som")}</button><input type="range" min="0" max="100" value="${p.volume ?? 50}" style="--v:${p.volume ?? 50}" aria-label="Volume do PC" ${p.volume == null ? "disabled" : ""}><output>${p.volume ?? "–"}</output></div><div class="medidas">${med("Processador", p.cpu)}${med("Memória", p.memoria)}${med("Disco", p.disco)}</div>`;
+  }
+  const buscarPc = async () => { if (S.aba !== "pc" || !no() || document.hidden || V.on) return; const r = await N.pedir("pc").catch(() => null); if (r) { S.pc = r; numeros(); } };
+  /** Controlar e webcam pedem a digital; vale 30 minutos. */
+  async function liberar() { if (S.livre > Date.now()) return true; if (!no()) { recado("Sem ligação com o PC."); return false; } const r = await tenta(N.pedir("liberar")); if (r) S.livre = Date.now() + r.vale * 1000 - 5000; return !!r; }
+  function vista() { const v = $("[data-vista]"); if (!v) return; const im = $("img", v), b = $("button", v); im.hidden = !V.on; b.hidden = false; b.className = V.on ? "aovivo" : "bt casca"; b.dataset.vivo = V.on ? "" : "tela"; b.innerHTML = V.on ? `${V.fonte === "camera" ? "Webcam" : "Tela"} ao vivo. Toque para parar` : `${ic("olho")} Ver ao vivo`; }
+  async function vivo(fonte) { if (fonte === "camera" && !await liberar()) return false; if (!no()) { recado("Sem ligação com o PC."); return false; } V.on = true; V.fonte = fonte; V.veio = false; N.mandar("vivo", { on: true, fonte }); vista(); return true; }
+  function paraVivo() { if (V.on) N.mandar("vivo", { on: false }); V.on = false; vista(); remoto && remoto.fecha(); }
+  function quadro(m) {
+    const im = remoto ? remoto.img : $("#p-pc .vivo-img"); if (!V.on || !im) return N.mandar("vivo", { on: false });
+    im.onload = () => { if (m.url) URL.revokeObjectURL(m.url); N.mandar("vivo", { ok: m.n }); if (remoto) remoto.medir(); }; im.onerror = () => N.mandar("vivo", { ok: m.n });
+    im.src = m.url || "vivo.jpg?" + Date.now();
+  }
+
+  let remoto = null;
+  const TECLAS = [["esc", "Esc"], ["tab", "Tab"], ["enter", "Enter"], ["backspace", "Apagar"], ["win", "Win"], ["alt+tab", "Alt Tab"], ["ctrl+c", "Copiar"], ["ctrl+v", "Colar"], ["ctrl+z", "Desfazer"], ["left", "←"], ["up", "↑"], ["down", "↓"], ["right", "→"], ["alt+f4", "Fechar janela"]];
+  async function controlar() {
+    if (!await liberar()) return; const era = V.on; if (!era || V.fonte !== "tela") await vivo("tela");
+    const el = document.createElement("div"); el.id = "remoto"; let deitado = true, z = 1, px = 0, py = 0;
+    el.innerHTML = `<div class="rm-tela"><img class="vivo-img" alt="Tela do PC"><p>Trazendo a tela do PC…</p></div><form class="rm-escreve" hidden><input placeholder="Digite e toque em mandar" autocapitalize="sentences" aria-label="Texto para o PC"><button class="bt casca menor">Mandar</button></form><div class="rm-barra"><button data-r="sai">${ic("x")} Sair</button><button data-r="tec">${ic("teclado")} Digitar</button><button data-r="gira" aria-label="Girar">${ic("gira")}</button>${TECLAS.map(([k, n]) => `<button data-k="${k}">${n}</button>`).join("")}</div>`;
+    document.body.appendChild(el); const area = $(".rm-tela", el), img = $("img", el), mao = (g, d = {}) => N.mandar("mao", { g, ...d });
+    const medir = () => { if (!img.naturalWidth) return; $("p", area)?.remove(); const w = area.clientWidth, a = area.clientHeight, r = img.naturalWidth / img.naturalHeight, lw = Math.min(w, a * r), lh = lw / r; px = Math.max(-lw * (z - 1) / 2, Math.min(lw * (z - 1) / 2, px)); py = Math.max(-lh * (z - 1) / 2, Math.min(lh * (z - 1) / 2, py)); Object.assign(img.style, { width: lw + "px", height: lh + "px", left: (w - lw) / 2 + "px", top: (a - lh) / 2 + "px", transform: `translate(${px}px, ${py}px) scale(${z})` }); };
+    const xy = (e) => { const r = img.getBoundingClientRect(); return { x: +((e.clientX - r.left) / r.width).toFixed(4), y: +((e.clientY - r.top) / r.height).toFixed(4) }; };
+    const dd = new Map(); let modo = "", t, ini, ult = 0, cl = null, d0, m0, z0, rola = 0;
+    area.onpointerdown = (e) => {
+      e.preventDefault(); area.setPointerCapture(e.pointerId); dd.set(e.pointerId, { x: e.clientX, y: e.clientY }); clearTimeout(t);
+      if (dd.size === 1) { modo = "toque"; ini = { ...xy(e), cx: e.clientX, cy: e.clientY, px, py }; t = setTimeout(() => { if (modo === "toque") { modo = "segurou"; toque(25); } }, 430); }
+      else if (dd.size === 2) { if (modo === "arrasta") mao("cima"); modo = "dois"; const [a, b] = [...dd.values()]; d0 = Math.hypot(a.x - b.x, a.y - b.y); m0 = (a.y + b.y) / 2; z0 = z; rola = 0; }
+    };
+    area.onpointermove = (e) => {
+      if (!dd.has(e.pointerId)) return; dd.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (modo === "dois" && dd.size === 2) { const [a, b] = [...dd.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (Math.abs(d - d0) > 34 || z !== z0) { z = Math.max(1, Math.min(4, z0 * d / d0)); medir(); } else { const y = (a.y + b.y) / 2, n = Math.trunc((m0 - y) / 26) - rola; if (n) { rola += n; mao("rolar", { v: n }); } } return; }
+      const lx = e.clientX - ini.cx, ly = e.clientY - ini.cy; if (["toque", "segurou"].includes(modo) && Math.hypot(lx, ly) < 9) return;
+      if (modo === "segurou") { modo = "arrasta"; mao("baixo", { x: ini.x, y: ini.y }); } else if (modo === "toque") { clearTimeout(t); modo = z > 1.02 ? "anda" : "passa"; }
+      if (modo === "anda") { px = ini.px + lx; py = ini.py + ly; medir(); } else if (Date.now() - ult > 32) { ult = Date.now(); mao("mover", xy(e)); }
+    };
+    const solta = (e) => {
+      if (!dd.delete(e.pointerId)) return; clearTimeout(t); if (dd.size) return;
+      if (modo === "arrasta") { mao("cima", xy(e)); } else if (e.type === "pointerup" && (modo === "toque" || modo === "segurou")) { let p = { x: ini.x, y: ini.y }; if (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return; if (cl && Date.now() - cl.t < 380 && Math.hypot(cl.cx - ini.cx, cl.cy - ini.cy) < 26) p = cl.p; cl = { t: Date.now(), cx: ini.cx, cy: ini.cy, p }; toque(8); mao("clicar", { ...p, ...(modo === "segurou" ? { botao: "dir" } : {}) }); marca(e.clientX, e.clientY); } modo = "";
+    };
+    const marca = (x, y) => { const i = document.createElement("i"); i.className = "rm-marca"; i.style.left = x + "px"; i.style.top = y + "px"; el.appendChild(i); setTimeout(() => i.remove(), 420); };
+    area.onpointerup = solta; area.onpointercancel = solta;
+    const cx = $(".rm-escreve", el), ro = new ResizeObserver(medir); ro.observe(area);
+    cx.onsubmit = (e) => { e.preventDefault(); const i = $("input", cx); if (i.value) mao("texto", { texto: i.value }); i.value = ""; };
+    $(".rm-barra", el).onclick = (e) => { const b = e.target.closest("button"); if (!b) return; toque(8); const D = b.dataset; if (D.k) mao("tecla", { tecla: D.k }); else if (D.r === "sai") remoto.fecha(); else if (D.r === "tec") { cx.hidden = !cx.hidden; if (!cx.hidden) $("input", cx).focus(); } else { deitado = !deitado; N.mandar("girar", { deitado }); } };
+    remoto = { img, medir, fecha() { remoto = null; ro.disconnect(); el.remove(); N.mandar("girar", { deitado: false }); if (era) vista(); else paraVivo(); } };
+    N.mandar("girar", { deitado: true });
   }
 
   // ── Mais ──
-  const ACOES = { falar: "Falar com o Jarvis", status: "Contar como está tudo", parar_tudo: "Parar todos os trabalhos" };
+  const ACOES = { falar: "Falar com o Jarvis", olhar: "Olhar pela câmera", status: "Contar como está tudo", parar_tudo: "Parar todos os trabalhos" };
   const liga = (k, t, d) => `<button class="item" data-liga="${k}" role="switch" aria-checked="${!!S.aj[k]}"><div><b>${t}</b><small>${d}</small></div><span class="liga ${S.aj[k] ? "on" : ""}"></span></button>`;
   const gestos = () => (S.aj.gestos || "").split(";").filter(Boolean).map((g) => g.split("="));
   const teclas = (s) => `<span class="gesto">${[...s].map((c) => `<i>${c === "-" ? "−" : "+"}</i>`).join("")}</span>`;
-  P.mais = () => `<div class="cab"><h1>Mais</h1></div>
+  const LIB = [["camera", "Câmera", "Para “olha isso”. A foto vai só para o PC"], ["recados", "Ler mensagens", "O que chega no WhatsApp, Instagram e SMS"], ["tela", "Mexer na tela", "Ler, tocar e escrever em outros apps"], ["abrir", "Aparecer sobre outros apps", "Abrir apps, mapa e músicas sem você tocar"],
+    ["contatos", "Contatos e ligações", "Ligar e mandar mensagem, sempre com o seu sim"], ["lugar", "Localização", "Onde você está e o caminho de casa"], ["agenda", "Agenda", "Ler e marcar compromissos"], ["silencio", "Não perturbe", "Silenciar pelo tempo que você pedir"], ["bateria", "Sempre ligado", "O Android não me desliga com a tela apagada"]];
+  const faltam = () => LIB.filter(([k]) => S.perm[k] === false).length;
+  function celular() {
+    const f = folha("", { cls: "cheia", fechou: () => { S.cel = null; } });
+    S.cel = () => { f.corpo.innerHTML = `<h2>O que eu posso fazer neste celular</h2><p class="sub">Só ajo quando você pede. Ligue o que quiser usar.</p><div style="margin-top:14px">${LIB.map(([k, n, d]) => `<button class="item" data-perm="${k}" ${S.perm[k] ? "disabled" : ""}><div><b>${n}</b><small>${d}</small></div><span class="${S.perm[k] ? "ok-lib" : "bt menor casca"}">${S.perm[k] ? ic("certo") : "Ligar"}</span></button>`).join("")}</div>
+      ${S.perm.recados && S.perm.tela ? "" : `<h2 class="sec">Se aparecer “configuração restrita”</h2><p class="leve">O Android trava “Ler mensagens” e “Mexer na tela” em app que não veio da loja. Abra as informações do app, toque nos três pontinhos e em Permitir configurações restritas. Depois volte aqui.</p><div class="bts"><button class="bt" data-perm="info">Abrir informações do app</button></div>`}
+      ${S.perm.recados ? `<h2 class="sec">Mensagens</h2>${liga("recados_pc", "Mostrar no PC", "Quando chega mensagem, ela aparece na ilha do PC")}` : ""}`; };
+    S.cel(); f.el.onclick = (e) => { const b = e.target.closest("button"); if (b?.dataset.perm) N.mandar("permissao", { qual: b.dataset.perm }); else if (b?.dataset.liga) N.mandar("ajuste", { k: b.dataset.liga, v: !S.aj[b.dataset.liga] }); };
+  }
+  async function eu() { const f = folha(`<h2>Tudo que eu faço</h2><p class="sub">Conferindo…</p>`, { cls: "cheia" }); const r = await tenta(N.pedir("eu")); if (!r) return f.fecha(); f.corpo.innerHTML = `<h2>Tudo que eu faço</h2><p class="sub">Versão ${h(r.versao)}. É só pedir com as suas palavras.</p>${Partes.eu(r)}`; }
+  P.mais = () => `<div class="cab"><h1>Ajustes</h1></div>
     ${S.perm.mic === false ? `<div class="aviso">Sem o microfone eu não ouço você.<br><button class="bt menor" data-perm="mic">Liberar o microfone</button></div>` : ""}
     ${S.perm.avisos === false ? `<div class="aviso">As notificações estão desligadas: você não vai ver quando eu precisar do seu sim.<br><button class="bt menor" data-perm="avisos">Ligar as notificações</button></div>` : ""}
-    ${S.perm.bateria === false ? `<div class="aviso">O Android pode me desligar com a tela apagada.<br><button class="bt menor" data-perm="bateria">Me deixar sempre ligado</button></div>` : ""}
+    <button class="item" data-celular><div><b>Este celular</b><small>${faltam() ? `${faltam()} ${faltam() === 1 ? "coisa desligada" : "coisas desligadas"}` : "Tudo ligado"}</small></div>${ic("seta")}</button>
+    <button class="item" data-eu><div><b>Tudo que eu faço</b><small>O que pedir, o que falta ligar e o que falhou</small></div>${ic("seta")}</button>
     <button class="item" data-cofre><div><b>Cofre de senhas</b><small>O que eu posso usar sozinho e onde já usei</small></div>${ic("seta")}</button>
     <h2 class="sec">Conversa</h2>
     ${liga("continua", "Conversa contínua", "Depois de responder, volto a ouvir sozinho")}
@@ -278,18 +354,20 @@
     else if (and.length) { c = "ligado fazendo"; t = and.length > 1 ? `${and.length} trabalhos andando` : and[0].titulo || "Trabalhando"; b = and.length === 1 && and[0].progresso ? and[0].progresso + "%" : ""; }
     else { c = "ligado"; t = "PC ligado"; }
     el.className = c; $("span", el).textContent = t; $("b", el).textContent = b;
-    $("[data-aba=trabalhos]").classList.toggle("tem", n > 0);
+    $("[data-aba=fazer]").classList.toggle("tem", n > 0);
   }
-  $("#ilha").onclick = () => { if (S.ped.length) return pedir(true); const p = deles().find(espera); if (p) return verTrabalho(p.id); if (S.lig === "recusado") return parear(true); const a = deles().filter(anda); if (a.length === 1) return verTrabalho(a[0].id); ir(a.length ? "trabalhos" : "pc"); };
-  function pintarAba() { if (P[S.aba]) { const el = $("#p-" + S.aba), y = el.scrollTop; el.innerHTML = P[S.aba](); el.scrollTop = y; } }
+  $("#ilha").onclick = () => { if (S.ped.length) return pedir(true); const p = deles().find(espera); if (p) return verTrabalho(p.id); if (S.lig === "recusado") return parear(true); const a = deles().filter(anda); if (a.length === 1) return verTrabalho(a[0].id); if (a.length) S.seg = "trabalhos"; ir(a.length ? "fazer" : "pc"); };
+  function pintarAba() { if (S.aba === "pc" || S.aba === "funcoes" || $("#p-" + S.aba + " input:focus")) return; if (P[S.aba]) { const el = $("#p-" + S.aba), y = el.scrollTop; el.innerHTML = P[S.aba](); el.scrollTop = y; } }
   function pintar() { ilha(); agora(); pintarAba(); }
   function ir(aba) {
-    if (!["jarvis", "trabalhos", "pc", "mais"].includes(aba)) return;
-    if (aba !== "pc") { pararTela(); clearInterval(relPc); }
-    const mudou = S.aba !== aba; S.aba = aba; $$(".pagina").forEach((p) => p.hidden = p.id !== "p-" + aba); $$("[data-aba]").forEach((b) => { b.classList.toggle("on", b.dataset.aba === aba); b.setAttribute("aria-current", b.dataset.aba === aba ? "page" : "false"); }); pintarAba();
+    if (!["jarvis", "funcoes", "fazer", "pc", "mais"].includes(aba)) return;
+    if (aba !== "pc") { paraVivo(); clearInterval(relPc); }
+    const mudou = S.aba !== aba; S.aba = aba; $$(".pagina").forEach((p) => p.hidden = p.id !== "p-" + aba); $$("[data-aba]").forEach((b) => { b.classList.toggle("on", b.dataset.aba === aba); b.setAttribute("aria-current", b.dataset.aba === aba ? "page" : "false"); }); document.body.dataset.aba = aba; pintarAba();
+    if (mudou) { pgFn?.sair(); pgFn = null; if (aba === "funcoes") pgFn = Partes.funcoes($("#p-funcoes"), opsFn()); if (aba === "pc") { $("#p-pc").innerHTML = P.pc(); numeros(); } }
     if (aba === "pc" && mudou) { buscarPc(); clearInterval(relPc); relPc = setInterval(buscarPc, 5000); }
   }
-  [["jarvis", "conversa", "Jarvis"], ["trabalhos", "lista", "Trabalhos"], ["pc", "pc", "PC"], ["mais", "mais", "Mais"]].forEach(([a, i, n]) => { const b = $(`[data-aba=${a}]`); b.innerHTML = ic(i) + `<span>${n}</span>`; b.onclick = () => { toque(8); ir(a); }; });
+  $("#ajustes").innerHTML = ic("mais"); $("#ajustes").onclick = () => { toque(8); ir(S.aba === "mais" ? "jarvis" : "mais"); };
+  [["jarvis", "casa", "Ilha"], ["funcoes", "funcoes", "Funções"], ["fazer", "lista", "Fazer"], ["pc", "pc", "PC"]].forEach(([a, i, n]) => { const b = $(`[data-aba=${a}]`); b.innerHTML = ic(i) + `<span>${n}</span>`; b.onclick = () => { toque(8); ir(a); }; });
 
   // tocar = fala e ele percebe quando acabou; segurar = rádio, solta e manda
   { const o = $("#olhos"); let t, seg = false;
@@ -301,10 +379,19 @@
     const b = e.target.closest("button"); if (!b) return; const D = b.dataset;
     if (D.tr) verTrabalho(D.tr); else if ("novo" in D) novo();
     else if (D.filaTirar) N.mandar("fila", { unico: D.filaTirar, tirar: true }); else if (D.filaDeNovo) N.mandar("fila", { unico: D.filaDeNovo });
-    else if ("verTela" in D) verTela();
+    else if ("vivo" in D) D.vivo && !(V.on && V.fonte === D.vivo) ? vivo(D.vivo) : paraVivo();
+    else if ("controlar" in D) controlar();
+    else if (D.seg) { S.seg = D.seg; pintarAba(); } else if ("qdo" in D) { S.rasT = $("[data-anota] input").value; S.qdo = D.qdo; document.activeElement?.blur(); pintarAba(); }
+    else if (D.fez) { toque(); b.parentNode.classList.toggle("feito"); mudaAfazer({ o: "tarefa", acao: "alternar", id: D.fez }); } else if (D.tiraT) mudaAfazer({ o: "tarefa", acao: "apagar", id: D.tiraT }); else if (D.tiraL) mudaAfazer({ o: "lembrete", acao: "apagar", id: D.tiraL });
+    else if ("celular" in D) celular(); else if ("eu" in D) eu();
     else if (D.pc) { toque(); const r = await tenta(N.pedir("pc_acao", { acao: D.pc })); if (r && D.pc === "bloquear") recado("PC bloqueado."); setTimeout(buscarPc, 500); }
     else if (D.liga) N.mandar("ajuste", { k: D.liga, v: !S.aj[D.liga] }); else if ("gesto" in D) editarGesto(D.gesto);
     else if (D.perm) N.mandar("permissao", { qual: D.perm }); else if ("cofre" in D) cofre(); else if ("parear" in D) N.mandar("ler_qr"); else if ("esquecer" in D) N.mandar("esquecer");
+  });
+  $("#p-fazer").addEventListener("submit", async (e) => {
+    e.preventDefault(); const i = $("input", e.target), x = i.value.trim(); if (!x) return i.focus(); const d = new Date();
+    if (S.qdo === "20h") { d.setHours(20, 0, 0, 0); if (d < Date.now()) d.setDate(d.getDate() + 1); } else if (S.qdo === "9h") { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); } else d.setMinutes(d.getMinutes() + (+S.qdo || 0));
+    i.blur(); S.rasT = ""; if (await mudaAfazer(S.qdo ? { o: "lembrete", acao: "novo", texto: x, quando: d / 1000 } : { o: "tarefa", acao: "nova", texto: x })) { S.qdo = ""; pintarAba(); }
   });
   $("#p-pc").addEventListener("input", (e) => { if (e.target.type === "range") { e.target.style.setProperty("--v", e.target.value); $("output", e.target.parentNode).textContent = e.target.value; } });
   $("#p-pc").addEventListener("change", (e) => { if (e.target.type === "range") tenta(N.pedir("pc_acao", { acao: "volume", valor: +e.target.value })); });
@@ -314,19 +401,22 @@
 
   // ── o que chega ──
   const M = {
-    bordas: (m) => { const r = document.documentElement.style; r.setProperty("--cima", m.cima + "px"); r.setProperty("--baixo", Math.max(8, m.baixo) + "px"); r.setProperty("--teclado", m.teclado + "px"); document.body.classList.toggle("digitando", m.teclado > 0); },
-    ajustes: (m) => { S.aj = m.d; S.pareado = m.d.pareado; parear(!S.pareado); if (S.aba === "mais") pintarAba(); },
-    permissoes: (m) => { S.perm = m; if (S.aba === "mais") pintarAba(); },
+    bordas: (m) => { const r = document.documentElement.style; r.setProperty("--cima", m.cima + "px"); r.setProperty("--baixo", Math.max(8, m.baixo) + "px"); r.setProperty("--teclado", m.teclado + "px"); r.setProperty("--esq", (m.esq || 0) + "px"); r.setProperty("--dir", (m.dir || 0) + "px"); document.body.classList.toggle("digitando", m.teclado > 0); },
+    ajustes: (m) => { S.aj = m.d; S.pareado = m.d.pareado; parear(!S.pareado); if (S.aba === "mais") pintarAba(); S.cel && S.cel(); },
+    permissoes: (m) => { S.perm = m; if (S.aba === "mais") pintarAba(); S.cel && S.cel(); $("#ajustes").classList.toggle("tem", ["mic", "avisos", "camera"].some((k) => m[k] === false)); },
+    quadro, foto: (m) => { S.foto = m.url || "foto.jpg?" + Date.now(); falou(); },
+    vivo: (m) => { V.on = false; if (m.fim) recado(m.fim); remoto ? remoto.fecha() : vista(); }, trancou: () => { S.livre = 0; if (V.fonte === "camera" || remoto) { paraVivo(); recado("Passou o tempo da digital. Toque de novo para continuar."); } },
     ligacao: (m) => { S.lig = m.estado; if (S.voz === "parado") { $("#olhos").className = no() ? "" : "longe"; masc.cara(no() ? "repouso" : "dormindo"); } falou(); pintar(); if (no() && S.aba === "pc") buscarPc(); },
     retrato: (m) => {
       const d = m.d; S.tr = Object.fromEntries(d.tarefas.map((t) => [t.id, t])); S.ped = m.velho ? [] : [...d.aprovacoes, ...d.envios]; S.perg = m.velho ? [] : d.perguntas; S.conv = d.conversa; S.nome = d.perfil?.nome || S.nome;
+      S.funcoes = d.funcoes || []; S.afazer = d.afazer || []; S.lemb = d.lembretes || []; S.clima = d.clima || {}; S.livre = m.velho ? 0 : Date.now() + (d.liberado || 0) * 1000; pgFn?.ver();
       if (d.mascote?.olhos) { S.masc = d.mascote; document.documentElement.style.setProperty("--acento", d.mascote.olhos); if (d.mascote.corpo) document.documentElement.style.setProperty("--casca", claro(d.mascote.corpo)); masc.config(d.mascote); }
       falou(); pintar(); fecharVelhos(); pedir();
     },
-    fila: (m) => { S.fila = m.itens; if (S.aba === "trabalhos") pintarAba(); },
-    mandou: (m) => { if (m.d?.feito) { toque(25); recado(m.d.feito); } else if (m.d?.id) { S.tr[m.d.id] = m.d; if (S.novoFoi) ir("trabalhos"); recado("O PC já está fazendo."); } S.novoFoi = false; pintar(); },
+    fila: (m) => { S.fila = m.itens; if (S.aba === "fazer") pintarAba(); },
+    mandou: (m) => { if (m.d?.feito) { toque(25); recado(m.d.feito); } else if (m.d?.id) { S.tr[m.d.id] = m.d; if (S.novoFoi) { S.seg = "trabalhos"; ir("fazer"); } recado("O PC já está fazendo."); } S.novoFoi = false; pintar(); },
     voz, aviso: (m) => recado(m.texto),
-    ir: (m) => { if (m.aba === "novo") novo(); else if (m.aba === "pedido") pedir(true); else if (m.aba === "trabalho") { ir("trabalhos"); verTrabalho(m.tarefa); } else ir(m.aba); },
+    ir: (m) => { if (m.aba === "novo") novo(); else if (m.aba === "pedido") pedir(true); else if (m.aba === "trabalho") { S.seg = "trabalhos"; ir("fazer"); verTrabalho(m.tarefa); } else ir(m.aba); },
     compartilhou: (m) => { novo(m.texto); }, anexou: (m) => novo().anexo(m.anexo),
     ev: (m) => {
       const d = m.d;
@@ -336,6 +426,14 @@
       else if (m.e === "envios") S.ped = [...S.ped.filter((p) => p.tipo !== "envio"), ...d.lista];
       else if (m.e === "entrega") { if (S.voz === "parado") { masc.cara("conseguiu"); setTimeout(() => S.voz === "parado" && masc.cara(no() ? "repouso" : "dormindo"), 3500); } recado(`Pronto: ${d.titulo}`); }
       else if (m.e === "conversa") return buscarConv();
+      else if (m.e === "afazer") return mudaAfazer({});
+      else if (m.e === "clima") { S.clima = d; falou(); return agora(); }
+      else if (m.e === "lembrete") { toque(60); return recado(d.texto || d.titulo); }
+      else if (m.e === "funcoes") {
+        S.funcoes = d.lista || []; agora(); pgFn?.ver(); S.fn?.ver();
+        if (d.nova && d.id) { const f = S.funcoes.find((x) => x.id === d.id); if (S.aba === "jarvis") { $(`.marco[data-f="${d.id}"]`)?.classList.add("nasce"); toque(40); } if (f && S.aba !== "funcoes") recado(`Nasceu a função ${f.nome}. Toque no marco da ilha.`); }
+        return;
+      }
       if (ativo && (d.id === ativo.id || d.tarefa === ativo.id)) ativo.buscar();
       pintar(); fecharVelhos(); pedir();
     },

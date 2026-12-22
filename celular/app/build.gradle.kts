@@ -18,8 +18,8 @@ android {
         applicationId = "app.jarvis.ilha"
         minSdk = 30
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "2.0"
     }
     signingConfigs {
         if (pastaChave != null) create("jarvis") {
@@ -44,6 +44,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    buildFeatures { buildConfig = true }
     lint { checkReleaseBuilds = false }
 }
 

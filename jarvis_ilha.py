@@ -167,8 +167,6 @@ class Jarvis(QObject):
         servidor.HOST = HostServidor(self.ponte)
 
         # ---- área de transferência ----
-        self._copiando_eu = ""
-        app.clipboard().dataChanged.connect(self._copiou)
 
         # ---- atalho para falar ----
         self._tecla_antes = False
@@ -179,7 +177,7 @@ class Jarvis(QObject):
         self.bandeja = QSystemTrayIcon(icone_mascote(), self)
         menu = QMenu()
         for nome, fn in (("Abrir o Jarvis", lambda: self.abrir("inicio")), ("Falar", self._ouvir),
-                         ("Verificar o PC", lambda: self.abrir("meupc")), (None, None), ("Sair", self.sair)):
+                         ("Funções", lambda: self.abrir("funcoes")), (None, None), ("Sair", self.sair)):
             if nome is None:
                 menu.addSeparator()
                 continue
@@ -275,8 +273,7 @@ class Jarvis(QObject):
             self.player.stop()
             servidor.fala_acabou()
         elif nome == "copiar":
-            self._copiando_eu = d.get("texto", "")
-            self.app.clipboard().setText(self._copiando_eu)
+            self.app.clipboard().setText(d.get("texto", ""))
 
     def _ver_tela_cheia(self):
         """Esconde a ilha quando o app da frente ocupa a tela inteira (jogo, vídeo)."""
@@ -333,12 +330,6 @@ class Jarvis(QObject):
             if tentativa < 5:
                 QTimer.singleShot(4000, lambda: self._apagar_audio(caminho, tentativa + 1))
 
-    # ---------- copiados ----------
-    def _copiou(self):
-        t = self.app.clipboard().text()
-        if t and t != self._copiando_eu:
-            threading.Thread(target=servidor.novo_copiado, args=(t,), daemon=True).start()
-
     # ---------- atalho ----------
     TECLAS = {"ctrl+space": (0x11, 0x20), "ctrl+alt+j": (0x11, 0x12, 0x4A), "f9": (0x78,), "pagedown": (0x22,)}
 
@@ -366,11 +357,6 @@ class Jarvis(QObject):
 
     def sair(self):
         log("sair pedido")
-        try:
-            if servidor.GRAVADOR.gravando():
-                servidor.GRAVADOR.parar()
-        except Exception:
-            pass
         self.bandeja.hide()
         self.app.quit()
 

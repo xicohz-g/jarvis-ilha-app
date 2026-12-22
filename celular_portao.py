@@ -5,6 +5,9 @@ Um WebSocket (/cel) leva tudo: pedidos, avisos ao vivo e voz nos dois sentidos.
     PC -> {t:"dentro", prova: HMAC(chave, "pc|n_cel|n_pc"), …}      (o celular também confere quem é o PC)
     {t:"pedir", i, r:"rota", d:{…}} -> {t:"resp", i, ok, d|erro}
     {t:"ev", e:"tarefa|aprovacao|…", d}        {t:"voz", e:"fase|legenda|resposta|vazio|erro|fim", …}
+    PC -> {t:"comando", i, acao, …}            celular -> {t:"feito", i, ok, texto}   foto: binário [4][i, 2 bytes] jpeg, antes do "feito"
+    {t:"vivo", fonte:"tela|camera", on}        quadro: binário [5][n] jpeg; o celular confirma {t:"vivo", ok:n} e só então sai o próximo
+    {t:"mao", a:"mover|clicar|…", x, y}        o dedo dele é o mouse do PC (x e y de 0 a 1); só com a digital, que vale 30 minutos
     binário: [1][s] µ-law 16 kHz (microfone) · [2][s] µ-law 24 kHz (voz do Jarvis) · [3][s] mp3 inteiro
     s = número da fala: o que sobrou de uma fala interrompida é descartado
 A chave do aparelho nunca viaja. Arquivos usam bilhete de 10 minutos: /b/<bilhete>, /v/<bilhete>/ (prévia), /subir/<bilhete>.
@@ -21,10 +24,12 @@ import mimetypes
 import os
 import re
 import secrets
+import socket
 import struct
 import threading
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -36,10 +41,13 @@ import gerente
 import registro
 import tunel
 
+ATUAL: "Portao | None" = None        # quem está neste processo (o núcleo roda como __main__, não dá para importar de lá)
 BASE = Path(__file__).resolve().parent
 PASTA = BASE / "dados"
 PORTA = 8797
 ILHA = "http://127.0.0.1:8790"
+RESERVA = "http://127.0.0.1:8798"       # a mesma cabeça dentro do núcleo, para quando a ilha está fechada
+LIBERADO_VALE = 1800                     # a digital vale 30 minutos para mexer no PC e ver a webcam
 BILHETE_VALE = 600
 PAREAR_VALE = 600
 MAX_ARQUIVO = 60 * 1024 * 1024
@@ -151,10 +159,30 @@ def prova(chave: bytes, quem: str, a: str, b: str) -> str:
 
 
 # ---------------- conversa com a ilha (HTTP local) ----------------
-def _ilha(caminho: str, corpo: bytes | dict | None = None, timeout: float = 8):
+_viva: dict = {"t": 0.0, "url": ""}
+
+
+def ilha_viva() -> bool:
+    return _base() == ILHA
+
+
+def _base() -> str:
+    """Quem atende agora: a ilha ou a reserva. Porta fechada no Windows demora 2 s para recusar, por isso a espera curta e a memória."""
+    if time.time() - _viva["t"] > 2 or _viva.get("de") != ILHA:
+        h, _, p = ILHA[7:].partition(":")
+        try:
+            socket.create_connection((h, int(p)), 0.3).close()
+            u = ILHA
+        except OSError:
+            u = RESERVA
+        _viva.update(t=time.time(), url=u, de=ILHA)
+    return _viva["url"]
+
+
+def _ilha(caminho: str, corpo: bytes | dict | None = None, timeout: float = 8, base: str = ""):
     if isinstance(corpo, dict):
         corpo = json.dumps(corpo).encode()
-    with urllib.request.urlopen(urllib.request.Request(ILHA + caminho, data=corpo), timeout=timeout) as r:
+    with urllib.request.urlopen(urllib.request.Request((base or _base()) + caminho, data=corpo), timeout=timeout) as r:
         return json.loads(r.read() or b"{}")
 
 
@@ -193,7 +221,7 @@ class Voz:
     def __init__(self, cliente: "Cliente", texto: str, quer_voz: bool, num: int = 0):
         self.num = num & 255
         self.c, self.texto, self.quer_voz = cliente, texto, quer_voz
-        self.sid, self.acabou = "", False
+        self.sid, self.acabou, self.base = "", False, ""
         self.bytes_mic, self.pico, self.fim_como, self.t0 = 0, 0, "", time.time()
         self.fila: asyncio.Queue = asyncio.Queue()
         self.tarefa = asyncio.create_task(self._rodar())
@@ -207,7 +235,7 @@ class Voz:
             while True:
                 item = await self.fila.get()
                 if item in ("fim", "calar"):
-                    await asyncio.to_thread(_ilha, f"/api/cel_voz/{item}?sid={self.sid}", b"")
+                    await asyncio.to_thread(_ilha, f"/api/cel_voz/{item}?sid={self.sid}", b"", 8, self.base)
                     if item == "calar":
                         return
                     continue
@@ -221,7 +249,7 @@ class Voz:
                     junto.append(x)
                 self.bytes_mic += sum(map(len, junto))
                 self.pico = max(self.pico, max(pico_do_som(x) for x in junto))
-                await asyncio.to_thread(_ilha, f"/api/cel_voz/audio?sid={self.sid}", b"".join(junto))
+                await asyncio.to_thread(_ilha, f"/api/cel_voz/audio?sid={self.sid}", b"".join(junto), 8, self.base)
                 if fecho:
                     self.fila.put_nowait(fecho)
         except asyncio.CancelledError:
@@ -232,18 +260,20 @@ class Voz:
 
     def _comecar(self) -> dict:
         corpo = {"texto": self.texto, "voz": self.quer_voz}
+        self.base = _base()
         try:
-            return _ilha("/api/cel_voz/comecar", corpo)
+            return _ilha("/api/cel_voz/comecar", corpo, base=self.base)
         except Exception:
             if not ABRIR_ILHA():
                 raise RuntimeError("a ilha está fechada")
-            return _ilha("/api/cel_voz/comecar", corpo)
+            self.base = ILHA
+            return _ilha("/api/cel_voz/comecar", corpo, base=ILHA)
 
     def _ler(self, loop):
         def mandar(co):
             asyncio.run_coroutine_threadsafe(co, loop).result(30)
         try:
-            with urllib.request.urlopen(f"{ILHA}/api/cel_voz/sair?sid={self.sid}", timeout=200) as r:
+            with urllib.request.urlopen(f"{self.base}/api/cel_voz/sair?sid={self.sid}", timeout=200) as r:
                 while True:
                     cab = r.read(5)
                     if len(cab) < 5:
@@ -282,7 +312,7 @@ class Voz:
         self.acabou = True
         # só números, nunca o que foi dito: serve para saber se o microfone chegou
         registro.anotar("voz_celular", self.fim_como or "parou", segundos_mic=round(self.bytes_mic / 32000, 1), pico=self.pico,
-                        durou=round(time.time() - self.t0, 1), por="texto" if self.texto else "voz")
+                        durou=round(time.time() - self.t0, 1), aparelho=self.c.diag or None, por="texto" if self.texto else "voz")
         if self.c.voz is self:
             await self.ev("fim")
             self.c.voz = None
@@ -292,6 +322,11 @@ class Voz:
 class Cliente:
     def __init__(self, ws, ap: dict):
         self.ws, self.ap, self.voz = ws, ap, None
+        self.sobre: dict = {}            # bateria, versão e permissões, contadas pelo app
+        self.diag: dict = {}             # última notícia do microfone: fonte, quadros, volume
+        self.liberado = 0.0
+        self.entrou = time.time()
+        self.vivo: "Vivo | None" = None
 
     async def json(self, d: dict):
         try:
@@ -307,6 +342,134 @@ class Cliente:
 
     async def voz_ev(self, e: str, texto: str = "", **mais):
         await self.json({"t": "voz", "e": e, "texto": texto, **mais})
+
+
+class Vivo:
+    """Tela ou webcam do PC ao vivo. Só manda o próximo quadro quando o anterior chegou: no 4G ruim cai a qualidade, nunca junta atraso."""
+
+    def __init__(self, cliente: Cliente, fonte: str):
+        self.c, self.fonte, self.on = cliente, fonte, True
+        self.n, self.largura, self.q = 0, 1280, 62
+        self.chegou = asyncio.Event()
+        self.um = ThreadPoolExecutor(1)          # mss e a câmera só funcionam na thread que os abriu
+        self._cam = self._mss = self._antes = None
+        self.tarefa = asyncio.create_task(self._rodar())
+
+    def _quadro(self) -> bytes | None:
+        import cv2
+        if self.fonte == "camera":
+            if self._cam is None:
+                self._cam = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+                self._cam.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+                if not self._cam.isOpened():
+                    raise RuntimeError("Não consegui abrir a webcam. Algum programa pode estar usando.")
+            ok, img = self._cam.read()
+            if not ok:
+                raise RuntimeError("A webcam não mandou imagem.")
+        else:
+            import mss
+            if self._mss is None:
+                self._mss = mss.mss()
+            m = self._mss.monitors[1]
+            img = np.asarray(self._mss.grab(m))[:, :, :3]
+            mini = img[::24, ::24].copy()
+            p = _cursor()
+            if self._antes is not None and p == self._antes[1] and np.array_equal(mini, self._antes[0]):
+                return None                      # nada mudou: não gasta internet
+            self._antes = (mini, p)
+            img = img.copy()
+            x, y = p[0] - m["left"], p[1] - m["top"]
+            seta = np.array([[x, y], [x, y + 22], [x + 6, y + 17], [x + 16, y + 16]], np.int32)
+            cv2.fillPoly(img, [seta], (255, 255, 255), cv2.LINE_AA)
+            cv2.polylines(img, [seta], True, (0, 0, 0), 1, cv2.LINE_AA)
+        h, w = img.shape[:2]
+        if w > self.largura:
+            img = cv2.resize(img, (self.largura, h * self.largura // w), interpolation=cv2.INTER_AREA)
+        return cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, self.q])[1].tobytes()
+
+    async def _rodar(self):
+        loop = asyncio.get_running_loop()
+        try:
+            while self.on:
+                if self.fonte == "camera" and self.c.liberado < time.time():
+                    raise PermissionError("Passou o tempo da digital. Abra a webcam de novo.")
+                t0 = time.time()
+                b = await loop.run_in_executor(self.um, self._quadro)
+                if b is None:
+                    await asyncio.sleep(0.07)
+                    continue
+                self.n = (self.n + 1) & 255
+                self.chegou.clear()
+                await self.c.bytes(bytes([5, self.n]) + b)
+                await asyncio.wait_for(self.chegou.wait(), 12)
+                foi = time.time() - t0
+                if foi > 0.45 and self.largura > 640:
+                    self.largura, self.q = max(640, self.largura - 160), max(38, self.q - 6)
+                elif foi < 0.16 and self.largura < 1600:
+                    self.largura, self.q = min(1600, self.largura + 80), min(72, self.q + 2)
+                await asyncio.sleep(max(0.0, 0.075 - foi))
+        except asyncio.CancelledError:
+            pass
+        except Exception as e:  # noqa: BLE001
+            await self.c.json({"t": "vivo", "fim": "" if isinstance(e, asyncio.TimeoutError) else str(e)[:160] or "A imagem parou."})
+        finally:
+            self.on = False
+            if self.c.vivo is self:
+                self.c.vivo = None
+            self.um.submit(self._largar)
+            self.um.shutdown(wait=False)
+
+    def _largar(self):
+        if self._cam is not None:
+            self._cam.release()
+        if self._mss is not None:
+            self._mss.close()
+
+    def parar(self):
+        self.on = False
+        self.tarefa.cancel()
+
+
+def _cursor() -> tuple[int, int]:
+    import ctypes
+    from ctypes import wintypes
+    p = wintypes.POINT()
+    ctypes.windll.user32.GetCursorPos(ctypes.byref(p))
+    return p.x, p.y
+
+
+def _monitor() -> tuple[int, int, int, int]:
+    import mss
+    with mss.mss() as s:
+        m = s.monitors[1]
+        return m["left"], m["top"], m["width"], m["height"]
+
+
+MONITOR = _monitor      # testes trocam
+
+
+def mao(d: dict) -> None:
+    """Um gesto do dedo dele vira mouse ou teclado."""
+    import maos
+    a = d.get("a")
+    if "x" in d and "y" in d:
+        l, t, w, h = MONITOR()
+        x, y = (min(1.0, max(0.0, float(d[k]))) for k in ("x", "y"))
+        maos._sis.mouse(l + round(x * (w - 1)), t + round(y * (h - 1)))
+    if a == "clicar":
+        for _ in range(2 if d.get("vezes") == 2 else 1):
+            maos._sis.botao("dir" if d.get("botao") == "dir" else "esq", True)
+            maos._sis.botao("dir" if d.get("botao") == "dir" else "esq", False)
+    elif a in ("baixo", "cima"):
+        maos._sis.botao("esq", a == "baixo")
+    elif a == "rolar":
+        maos.rolar(int(d.get("v") or 0))
+    elif a == "texto":
+        maos.digitar(str(d.get("texto") or "")[:4000])
+    elif a == "tecla":
+        maos.atalho(str(d.get("tecla") or ""))
+    elif a != "mover":
+        raise ValueError("não conheço esse gesto")
 
 
 def _limpo(nome: str) -> str:
@@ -328,6 +491,9 @@ class Portao:
         self._parar = threading.Event()
         self._esperando = 0
         self._sessao = secrets.token_hex(4)
+        self._ordens: dict[int, dict] = {}       # comando mandado ao celular esperando o "feito"
+        self._num = 0
+        self._dedo = ThreadPoolExecutor(1)       # um gesto de cada vez, na ordem em que chegaram
 
     # ---------- ligar ----------
     def iniciar(self) -> "Portao":
@@ -335,10 +501,15 @@ class Portao:
         if not self.no_ar.wait(10):
             raise RuntimeError("o portão do celular não ligou")
         gerente.ouvintes.append(self.evento)
+        global ATUAL
+        ATUAL = self
         threading.Thread(target=self._ouvir_ilha, daemon=True, name="portao-ilha").start()
         return self
 
     def desligar(self) -> None:
+        global ATUAL
+        if ATUAL is self:
+            ATUAL = None
         self._parar.set()
         self.tunel.desligar()
         if self.evento in gerente.ouvintes:
@@ -391,9 +562,10 @@ class Portao:
                 self._parar.wait(1)
                 continue
             try:
-                with urllib.request.urlopen(ILHA + "/api/eventos", timeout=60) as r:
+                base = _base()
+                with urllib.request.urlopen(base + "/api/eventos", timeout=60) as r:
                     for l in r:
-                        if self._parar.is_set() or not self.clientes:
+                        if self._parar.is_set() or not self.clientes or _base() != base:
                             break
                         if not l.startswith(b"data: "):
                             continue
@@ -402,6 +574,10 @@ class Portao:
                             self.evento("envios", {"lista": self._envios(ev.get("lista") or [])})
                         elif ev.get("tipo") == "conversa":
                             self.evento("conversa", {})
+                        elif ev.get("tipo") in ("funcoes", "lembrete", "clima"):
+                            self.evento(ev.pop("tipo"), ev)
+                        elif ev.get("tipo") == "dados" and ev.get("parte") in ("tarefas", "lembretes"):
+                            self.evento("afazer", {})
             except Exception:
                 self._parar.wait(5)
 
@@ -458,16 +634,40 @@ class Portao:
                 if m.type == WSMsgType.BINARY:
                     if c.voz and len(m.data) > 2 and m.data[0] == 1 and m.data[1] == c.voz.num:
                         c.voz.fila.put_nowait(de_ulaw(m.data[2:]))
+                    elif len(m.data) > 3 and m.data[0] == 4:
+                        o = self._ordens.get(int.from_bytes(m.data[1:3], "big"))
+                        if o and o["c"] is c:
+                            o["jpg"] = bytes(m.data[3:])
                 elif m.type == WSMsgType.TEXT:
                     d = json.loads(m.data)
                     if d.get("t") == "voz":
                         await self._voz(c, d)
                     elif d.get("t") == "pedir":
                         asyncio.create_task(self._pedir(c, d))
+                    elif d.get("t") == "feito":
+                        o = self._ordens.get(d.get("i"))
+                        if o and o["c"] is c:
+                            o.update(feito=d.get("ok") is True, texto=str(d.get("texto") or "")[:6000])
+                            o["fim"].set()
+                    elif d.get("t") == "mao":
+                        self._mao(c, d)
+                    elif d.get("t") == "vivo":
+                        await self._vivo(c, d)
+                    elif d.get("t") == "sobre":
+                        c.sobre = {k: d.get(k) for k in ("bateria", "carregando", "versao", "permissoes")}
+                    elif d.get("t") == "diag":
+                        c.diag = {k: d.get(k) for k in ("fonte", "quadros", "pico", "servico", "tela", "tentativas", "erro")}
+                    elif d.get("t") == "recado":
+                        asyncio.create_task(self._recado(d))
         except Exception as e:  # noqa: BLE001
             registro.anotar("erro", f"celular: {str(e)[:120]}")
         finally:
             self.clientes.discard(c)
+            if c.vivo:
+                c.vivo.parar()
+            for o in list(self._ordens.values()):
+                if o["c"] is c:
+                    o["fim"].set()
             if c.voz:
                 c.voz.fila.put_nowait("calar")
         return ws
@@ -481,6 +681,78 @@ class Portao:
             c.voz = Voz(c, str(d.get("texto") or "")[:4000], d.get("voz") is not False, int(d.get("s") or 0))
         elif c.voz and a in ("fim", "calar"):
             c.voz.fila.put_nowait(a)
+
+    # ---------- mandar no celular ----------
+    def comandar(self, d: dict, espera: float = 25) -> dict:
+        """De qualquer thread: manda a ordem para o celular dele e espera a resposta. {feito, texto, jpg?}"""
+        cs = sorted(self.clientes, key=lambda c: (c.voz is not None, c.entrou), reverse=True)
+        if not cs or not self.loop:
+            raise RuntimeError("O celular não está ligado a mim agora. Abra o app Jarvis nele")
+        c = cs[0]
+        if not c.sobre:
+            raise RuntimeError("O app do celular é antigo. Instale o Jarvis 2.0 nele")
+        d = dict(d)
+        if d.get("arquivo"):
+            arq = Path(d.pop("arquivo"))
+            if not arq.is_file():
+                raise RuntimeError("Não achei esse arquivo no PC")
+            nome = _limpo(arq.name)
+            d.update(acao="baixar", nome=nome, caminho=f"/b/{self._bilhete(tipo='arquivo', arq=str(arq), nome=nome)}")
+        self._num = self._num % 60000 + 1
+        i = self._num
+        o = self._ordens[i] = {"c": c, "fim": threading.Event()}
+        try:
+            asyncio.run_coroutine_threadsafe(c.json({**d, "t": "comando", "i": i}), self.loop)
+            if not o["fim"].wait(espera) or "feito" not in o:
+                raise RuntimeError("O celular não respondeu a tempo")
+            registro.anotar("celular_comando", d.get("acao", ""), ok=o["feito"], por=None if o["feito"] else o["texto"][:160])
+            return {"feito": o["feito"], "texto": o["texto"], **({"jpg": base64.b64encode(o["jpg"]).decode()} if o.get("jpg") else {})}
+        finally:
+            self._ordens.pop(i, None)
+
+    # ---------- o celular manda no PC ----------
+    @staticmethod
+    def _livre(c: Cliente) -> bool:
+        return c.liberado > time.time()
+
+    def _mao(self, c: Cliente, d: dict):
+        if not self._livre(c):
+            asyncio.create_task(c.json({"t": "trancou"}))
+            return
+
+        def fazer():
+            try:
+                mao(d)
+            except Exception as e:  # noqa: BLE001
+                asyncio.run_coroutine_threadsafe(c.json({"t": "aviso", "texto": str(e)[:160]}), self.loop)
+        self._dedo.submit(fazer)
+
+    async def _vivo(self, c: Cliente, d: dict):
+        if "ok" in d:
+            if c.vivo and d["ok"] == c.vivo.n:
+                c.vivo.chegou.set()
+            return
+        if c.vivo:
+            c.vivo.parar()
+            c.vivo = None
+        if not d.get("on"):
+            return
+        fonte = "camera" if d.get("fonte") == "camera" else "tela"
+        if fonte == "camera" and not self._livre(c):
+            return await c.json({"t": "trancou"})
+        c.vivo = Vivo(c, fonte)
+        if fonte == "camera":
+            asyncio.create_task(asyncio.to_thread(self._na_ilha, "Webcam aberta pelo seu celular", c.ap.get("nome") or "", "olho"))
+
+    @staticmethod
+    def _na_ilha(titulo: str, sub: str = "", icone: str = "celular") -> None:
+        try:
+            _ilha("/api/ilha", {"acao": "aviso", "titulo": titulo, "sub": sub, "icone": icone})
+        except Exception:  # noqa: BLE001
+            pass
+
+    async def _recado(self, d: dict):
+        await asyncio.to_thread(self._na_ilha, f"{str(d.get('de') or '')[:60]} no {str(d.get('app') or 'celular')[:30]}", str(d.get("texto") or "")[:160])
 
     async def _pedir(self, c: Cliente, d: dict):
         r = str(d.get("r") or "")
@@ -592,7 +864,43 @@ class Portao:
                 "envios": self._envios((est.get("_") or {}).get("pendentes") or []),
                 "conversa": self._conversa(est), "mascote": est.get("mascote") or {}, "ilha": bool(est),
                 "perfil": {k: (est.get("perfil") or {}).get(k, "") for k in ("nome", "assistente")},
-                "pc": os.environ.get("COMPUTERNAME", "PC")}
+                "pc": os.environ.get("COMPUTERNAME", "PC"), "funcoes": (est.get("_") or {}).get("funcoes") or [],
+                "clima": (est.get("_") or {}).get("clima") or {}, "liberado": max(0, round(c.liberado - time.time())), **self._afazer(est)}
+
+    @staticmethod
+    def _afazer(est: dict) -> dict:
+        return {"afazer": [{k: t.get(k) for k in ("id", "texto", "feita")} for t in est.get("tarefas") or []][:80],
+                "lembretes": [{k: l.get(k) for k in ("id", "texto", "quando")} for l in est.get("lembretes") or [] if not l.get("avisado")][:40]}
+
+    def r_afazer(self, d, c):
+        a, o = d.get("acao"), d.get("o")
+        if a in ("nova", "alternar", "apagar") and o == "tarefa":
+            _ilha("/api/tarefas", {"acao": a, "id": d.get("id"), "texto": str(d.get("texto") or "")[:300]})
+        elif a in ("novo", "apagar") and o == "lembrete":
+            _ilha("/api/lembretes", {"acao": a, "id": d.get("id"), "texto": str(d.get("texto") or "")[:300], "quando": d.get("quando")})
+        return self._afazer(_ilha_estado())
+
+    def r_funcoes(self, d, c):
+        r = _ilha("/api/funcoes", d, 70)
+        if not r.get("ok"):
+            raise ValueError(r.get("erro") or "não deu certo")
+        return r
+
+    def r_liberar(self, d, c):
+        if d.get("digital") is not True:
+            raise PermissionError("Mexer no PC e ver a webcam precisam da sua digital.")
+        c.liberado = time.time() + LIBERADO_VALE
+        registro.anotar("celular_liberado", c.ap.get("nome") or "")
+        threading.Thread(target=self._na_ilha, args=("Seu celular pode mexer no PC", "por 30 minutos"), daemon=True).start()
+        return {"vale": LIBERADO_VALE}
+
+    def r_mao(self, d, c):
+        if d.get("soltar"):
+            c.liberado = 0.0
+            return {}
+        if not self._livre(c):
+            raise PermissionError("Passou o tempo da digital.")
+        return {"vale": round(c.liberado - time.time())}
 
     @staticmethod
     def _perguntas() -> list[dict]:
@@ -720,11 +1028,17 @@ class Portao:
         arq = Path(self._anexos([d.get("arquivo")])[0])
         if arq.suffix.lower() not in FOTOS:
             raise ValueError("isso não é uma foto")
-        return {"texto": visao.olhar(str(d.get("texto") or ""), imagem=arq.read_bytes())}
+        import celular_mao
+        b = arq.read_bytes()
+        celular_mao.PASTA_FOTOS.mkdir(parents=True, exist_ok=True)
+        (celular_mao.PASTA_FOTOS / time.strftime("celular-%Y-%m-%d-%H%M%S.jpg")).write_bytes(b)
+        return {"texto": visao.olhar(str(d.get("texto") or ""), imagem=b)}
 
     ROTAS = {
         "inicio": r_inicio, "tarefa": r_tarefa, "nova": r_nova, "aprovar": r_aprovar, "arquivo": r_arquivo,
         "cofre": r_cofre, "ias": r_ias, "pc": r_pc, "pc_acao": r_pc_acao, "tela": r_tela, "olhar": r_olhar,
+        "afazer": r_afazer, "funcoes": r_funcoes, "liberar": r_liberar, "mao": r_mao,
+        "vivo": lambda s, d, c: {"livre": s._livre(c)}, "eu": lambda s, d, c: _ilha("/api/eu", timeout=40),
         "conversa": lambda s, d, c: {"conversa": s._conversa(_ilha_estado())},
         "responder": lambda s, d, c: s._ok(gerente.responder(str(d.get("id")), str(d.get("texto") or "")[:4000])),
         "cancelar": lambda s, d, c: s._ok(gerente.cancelar(str(d.get("id")))),
@@ -737,9 +1051,10 @@ class Portao:
     # ---------- tela do PC ----------
     def situacao(self) -> dict:
         d = ler()
-        on = {c.ap["id"] for c in self.clientes}
+        on = {c.ap["id"]: c for c in self.clientes}
         return {"ligado": d["ligado"], "tunel": self.tunel.estado, "erro": self.tunel.erro,
-                "aparelhos": [{"id": a["id"], "nome": a["nome"], "visto": a["visto"], "online": a["id"] in on}
+                "aparelhos": [{"id": a["id"], "nome": a["nome"], "visto": a["visto"], "online": a["id"] in on,
+                               "sobre": on[a["id"]].sobre if a["id"] in on else {}}
                               for a in d["aparelhos"] if a.get("visto")]}
 
     def acao(self, c: dict) -> dict:

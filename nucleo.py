@@ -7,6 +7,7 @@ Escuta só em 127.0.0.1:8795. Tudo pede o token de dados/nucleo.token (header X-
     POST /portao {texto, origem, pasta} · /tarefa/<id>/{responder,cancelar,retomar} · /aprovacao/<id> {sim, resposta}
          /orcamento {limite, aviso_pct, contar_claude_code} · /config {…} · /aprovar (MCP) · /desligar
          /cofre {acao: guardar|nivel|apagar|revogar} · /ias {acao: aprender|entrar} · /parar (tudo) · /celular {acao}
+         /celular/comando {d, espera}   (manda no celular)
     GET  /cofre · /ias · /celular
 """
 from __future__ import annotations
@@ -35,7 +36,8 @@ import registro  # noqa: E402
 import cofre  # noqa: E402
 
 PORTA = 8795
-VERSAO = "5.0"
+VERSAO = "6.0"
+PORTA_RESERVA = 8798     # a conversa do celular quando a ilha está fechada
 PASTA = BASE / "dados"
 _clientes: list[queue.Queue] = []
 _cli_trava = threading.Lock()
@@ -236,6 +238,10 @@ class Tratador(BaseHTTPRequestHandler):
             if c.get("acao") == "entrar":
                 f = ias_web.achar(str(c.get("id") or "")) if c.get("id") else None
                 return {"ok": True, "texto": navegador.nav.entrar((f or {}).get("endereco") or str(c.get("url") or ""))}
+        if p == "/celular/comando":
+            if not CELULAR:
+                return {"ok": False, "erro": "o portão do celular não ligou"}
+            return {"ok": True, **CELULAR.comandar(c.get("d") or {}, min(60, float(c.get("espera") or 25)))}
         if p == "/celular":
             return CELULAR.acao(c) if CELULAR else {"ok": False, "erro": "o portão do celular não ligou"}
         if p == "/batimento":
@@ -297,6 +303,15 @@ def ligar_celular() -> None:
         registro.anotar("erro", f"portão do celular: {e}")
 
 
+def ligar_reserva() -> None:
+    try:
+        import celular_portao
+        import servidor
+        servidor.iniciar_reserva(PORTA_RESERVA, lambda: not celular_portao.ilha_viva())
+    except Exception as e:  # noqa: BLE001
+        registro.anotar("erro", f"conversa de reserva: {e}")
+
+
 def desligar() -> None:
     registro.anotar("nucleo_desligado", "pedido de desligar")
     gerente.desligar()
@@ -323,6 +338,7 @@ def main() -> None:
         return
     iniciar()
     ligar_celular()
+    ligar_reserva()
     print(time.strftime("%H:%M:%S"), f"núcleo ligado em 127.0.0.1:{PORTA}")
     while True:
         time.sleep(3600)

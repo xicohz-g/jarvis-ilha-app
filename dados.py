@@ -25,13 +25,11 @@ PADRAO = {
     },
     "ajustes": {
         "tema": "escuro", "voz": "pt-BR-AntonioNeural", "falar": True,
-        "atalho": "ctrl+space", "modo_voz": "apertar", "iniciativa": True, "copiados": True, "cidade": "São Paulo", "volume": 100, "microfone": "",
+        "atalho": "ctrl+space", "modo_voz": "apertar", "iniciativa": True, "cidade": "São Paulo", "volume": 100, "microfone": "",
     },
     "conversar": {"tom": "amigo", "tamanho": "curto", "apelido": "", "regras": "", "usar_memoria": True},
     "cerebro": {"modelo": "auto", "velocidade": "esperto", "principal": "gemini_live"},
     "contas": [],
-    "funcoes": {"memoria": True, "tarefas": True, "lembretes": True,
-                "copiados": True, "rotinas": True, "meupc": True, "gravar": True},
     "entalho": {"hora": True, "clique": "abrir", "esconder_tela_cheia": True, "tamanho": "normal"},
     "conexoes_on": {"whatsapp": True, "email": True, "agenda": True, "clima": True, "obsidian": True,
                     "arquivos": True, "pc": True},
@@ -47,16 +45,23 @@ PADRAO = {
     "tarefas": [],
     "lembretes": [],
     "memorias": [],
-    "copiados": [],
-    "gaveta": [],
 }
 
 _cache: dict | None = None
+_visto = 0          # data do arquivo quando foi lido: se o outro processo gravou, lê de novo
+
+
+def _data() -> int:
+    try:
+        return ARQ.stat().st_mtime_ns
+    except OSError:
+        return 0
 
 
 def _carregar() -> dict:
-    global _cache
-    if _cache is None:
+    global _cache, _visto
+    if _cache is None or _data() != _visto:
+        _visto = _data()
         d = copy.deepcopy(PADRAO)
         if ARQ.exists():
             try:
@@ -84,9 +89,18 @@ def ler() -> dict:
 def salvar() -> None:
     with _trava:
         PASTA.mkdir(parents=True, exist_ok=True)
-        tmp = ARQ.with_suffix(".tmp")
-        tmp.write_text(json.dumps(_carregar(), ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, ARQ)
+        tmp = ARQ.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(_cache if _cache is not None else _carregar(), ensure_ascii=False, indent=1), encoding="utf-8")
+        for i in range(6):
+            try:
+                os.replace(tmp, ARQ)
+                break
+            except PermissionError:      # o outro processo está lendo neste instante
+                if i == 5:
+                    raise
+                time.sleep(0.05)
+        global _visto
+        _visto = _data()
 
 
 def mudar(fn):

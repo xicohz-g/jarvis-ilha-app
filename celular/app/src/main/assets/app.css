@@ -5,7 +5,7 @@
   --fundo: #0A0A0C; --cartao: #141518; --cartao-2: #1D1F24; --linha: rgba(255, 255, 255, .08);
   --texto: #ECEDF0; --texto-2: #A9ACB5; --texto-3: #7F828C;
   --ambar: #FFB547; --vermelho: #FF6B70; --verde: #5BE38A;
-  --cima: 24px; --baixo: 12px; --teclado: 0px; --barra: 76px;
+  --esq: 0px; --dir: 0px; --cima: 24px; --baixo: 12px; --teclado: 0px; --barra: 76px;
   --sai: cubic-bezier(.2, .9, .25, 1);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -21,7 +21,7 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
 .ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 /* ── a ilha: o mesmo papel da que fica no topo do PC ── */
-#ilha { position: fixed; z-index: 20; top: calc(var(--cima) + 6px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; max-width: 86vw; height: 36px; padding: 0 16px; border-radius: 18px; background: #000; color: var(--texto-2); font-size: 14px; white-space: nowrap; transition: background .25s, color .25s; }
+#ilha { position: fixed; z-index: 20; top: calc(var(--cima) + 6px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; max-width: calc(100vw - 132px); height: 36px; padding: 0 16px; border-radius: 18px; background: #000; color: var(--texto-2); font-size: 14px; white-space: nowrap; transition: background .25s, color .25s; }
 #ilha span { overflow: hidden; text-overflow: ellipsis; }
 #ilha i { width: 8px; height: 8px; border-radius: 50%; background: var(--texto-3); flex: none; }
 #ilha.ligado i { background: var(--verde); }
@@ -63,22 +63,27 @@ input:focus-visible, textarea:focus-visible { outline: 0; }
 @keyframes olha { from { transform: translate(-6px, -4px); } to { transform: translate(6px, -4px); } }
 .digitando #barra { transform: translateY(110%); }
 
-/* ── Jarvis ── */
-#p-jarvis { display: flex; flex-direction: column; padding-bottom: calc(max(var(--teclado), var(--barra) + 18px) + var(--baixo) + 8px); }
-#palco { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; }
-#mascote { width: min(58vw, 30vh); aspect-ratio: 1; flex: none; transition: width .3s var(--sai); }
-.digitando #mascote { width: 92px; }
-#mascote.voz .m-rosto { transform: scale(calc(1 + var(--n, 0) * .07)); }
-#fala { width: 100%; max-height: 34vh; overflow-y: auto; text-align: center; scrollbar-width: none; -webkit-user-select: text; user-select: text; }
-#fala .eu { color: var(--texto-3); font-size: 16px; margin-bottom: 8px; }
-#fala .ele { font-size: 23px; line-height: 1.32; font-weight: 400; text-wrap: balance; }
+/* ── a ilha: a tela inteira é o lugar. O texto mora no céu ── */
+#p-jarvis { display: flex; flex-direction: column; overflow: hidden; padding-bottom: calc(max(var(--teclado), var(--barra) + 18px) + var(--baixo) + 8px); }
+#lugar { position: absolute; inset: 0; }
+#p-jarvis > :not(#lugar) { position: relative; z-index: 5; }
+#fala { max-height: 31vh; overflow-y: auto; text-align: center; scrollbar-width: none; -webkit-user-select: text; user-select: text; color: #fff; }
+#fala .eu { font-size: 16px; opacity: .86; margin: 2px 0 6px; }
+#fala .ele { font-size: 23px; line-height: 1.32; text-wrap: balance; }
+#fala .ele.oi { font-size: 34px; line-height: 1.12; font-weight: 700; letter-spacing: -.02em; }
 #fala .ele.longa { font-size: 18px; text-align: left; text-wrap: wrap; }
-#agora { display: grid; gap: 8px; margin-bottom: 12px; }
-.digitando #agora { display: none; }
-.linha-topo { display: flex; justify-content: center; }
-.fino { height: 40px; padding: 0 14px; color: var(--texto-2); font-size: 15px; display: inline-flex; align-items: center; gap: 8px; }
+.dia #fala { color: #07202F; }
+.tirada { display: block; width: 116px; height: 116px; object-fit: cover; margin: 0 auto 10px; border-radius: 22px; border: 3px solid #fff; animation: revela .5s var(--sai); }
+@keyframes revela { from { transform: scale(1.5); opacity: 0; } }
+#vao { flex: 1; pointer-events: none; }
+.digitando #fala { max-height: 20vh; }
+.linha-topo { display: flex; justify-content: center; gap: 10px; margin-bottom: 12px; }
+#ajustes { position: fixed; z-index: 21; top: calc(var(--cima) + 2px); right: 14px; width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; background: #000; color: var(--texto-2); }
+#ajustes.tem::after { content: ""; position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--ambar); }
+[data-aba=mais] #ajustes { color: var(--acento); }
+.fino { height: 44px; padding: 0 17px; border-radius: 22px; background: rgba(6, 12, 24, .74); color: #fff; font-size: 15.500px; display: inline-flex; align-items: center; gap: 8px; }
 .fino .ic { width: 18px; height: 18px; }
-#escrever { display: flex; align-items: flex-end; gap: 4px; padding: 5px; border-radius: 26px; background: var(--cartao); }
+#escrever { display: flex; align-items: flex-end; gap: 4px; padding: 5px; border-radius: 27px; background: rgba(6, 12, 24, .82); }
 #escrever textarea { flex: 1; min-width: 0; max-height: 120px; padding: 11px 4px; resize: none; line-height: 22px; user-select: text; -webkit-user-select: text; }
 ::placeholder { color: var(--texto-3); opacity: 1; }
 .redondo { width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; flex: none; color: var(--texto-2); }
@@ -154,6 +159,7 @@ details p { padding: 4px 0; overflow-wrap: anywhere; }
 .folha.pedido .depois { width: 100%; min-height: 44px; margin-top: 8px; color: #4A4E58; }
 
 /* ── PC ── */
+.vista .bt { position: absolute; }
 .vista { position: relative; width: 100%; aspect-ratio: 16/9; border-radius: 20px; background: var(--cartao) center/contain no-repeat; display: grid; place-items: center; overflow: hidden; color: var(--texto-2); }
 .vista img { width: 100%; height: 100%; object-fit: contain; }
 .vista .aovivo { position: absolute; left: 12px; bottom: 12px; padding: 5px 12px; border-radius: 14px; background: rgba(0, 0, 0, .75); color: var(--texto); font-size: 13.5px; }
@@ -168,6 +174,21 @@ details p { padding: 4px 0; overflow-wrap: anywhere; }
 .segura::before { content: ""; position: absolute; inset: 0; width: 0; background: rgba(255, 107, 112, .3); }
 .segura.vai::before { width: 100%; transition: width .9s linear; }
 .segura span { position: relative; }
+
+/* ── controle do PC: a tela inteira é o PC ── */
+#remoto { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; flex-direction: column; padding: 0 var(--dir) var(--teclado) var(--esq); }
+.rm-tela { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; display: grid; place-items: center; color: var(--texto-2); }
+.rm-tela img { position: absolute; transform-origin: center; will-change: transform; pointer-events: none; }
+.rm-barra { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 7px 10px calc(7px + var(--baixo) / 2); background: var(--cartao); }
+.rm-barra button { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 42px; min-width: 46px; padding: 0 14px; justify-content: center; border-radius: 14px; background: var(--cartao-2); font-size: 15px; }
+.rm-barra button:active { background: var(--casca); color: var(--visor); }
+.rm-barra .ic { width: 19px; height: 19px; }
+.rm-escreve { display: flex; gap: 8px; padding: 8px 10px 2px; background: var(--cartao); }
+.rm-escreve input { flex: 1; min-width: 0; height: 44px; padding: 0 16px; border-radius: 22px; background: var(--cartao-2); user-select: text; -webkit-user-select: text; }
+.rm-marca { position: fixed; width: 34px; height: 34px; margin: -17px; border-radius: 50%; border: 3px solid var(--acento); pointer-events: none; animation: rm-toque .4s ease-out forwards; }
+@keyframes rm-toque { from { transform: scale(.3); } to { transform: scale(1.3); opacity: 0; } }
+.ok-lib { color: var(--verde); }
+.item:disabled { opacity: 1; }
 
 /* ── mais ── */
 .item { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 62px; padding: 10px 0; text-align: left; border-bottom: 1px solid var(--linha); }

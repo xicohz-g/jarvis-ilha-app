@@ -3,27 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://localhost:* ws://127.0.0.1:*">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://localhost:* ws://127.0.0.1:*">
 <title>Jarvis Ilha</title>
 <link rel="stylesheet" href="mascote.css">
+<link rel="stylesheet" href="partes.css">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<button id="ajustes" aria-label="Ajustes e celular"></button>
 <button id="ilha" aria-live="polite"><i></i><span></span><b></b></button>
 <main id="paginas">
   <section id="p-jarvis" class="pagina"></section>
-  <section id="p-trabalhos" class="pagina" hidden></section>
+  <section id="p-funcoes" class="pagina" hidden></section>
+  <section id="p-fazer" class="pagina" hidden></section>
   <section id="p-pc" class="pagina" hidden></section>
   <section id="p-mais" class="pagina" hidden></section>
 </main>
 <nav id="barra">
-  <button data-aba="jarvis"></button><button data-aba="trabalhos"></button>
+  <button data-aba="jarvis"></button><button data-aba="funcoes"></button>
   <button id="olhos" aria-label="Falar com o Jarvis"><span class="visor"><i></i><i></i><i></i><i></i><i></i></span></button>
-  <button data-aba="pc"></button><button data-aba="mais"></button>
+  <button data-aba="fazer"></button><button data-aba="pc"></button>
 </nav>
 <div id="folhas"></div>
 <div id="recado" role="status"></div>
 <script src="mascote.js"></script>
+<script src="cena.js"></script>
+<script src="partes.js"></script>
 <script src="ponte.js"></script>
 <script src="app.js"></script>
 </body>

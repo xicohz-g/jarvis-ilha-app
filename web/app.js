@@ -6,20 +6,19 @@
   const noQt = !/QtWebEngine/.test(navigator.userAgent);
   if (noQt) document.body.classList.add("navegador");
 
-  const S = { d: null, pagina: "inicio", ilha: { modo: "repouso" }, trab: [], pc: { etapa: -1, pct: 0, arquivo: "" }, grav: {}, mics: null, resumo: {}, desbloqueio: 0 };
+  const S = { d: null, pagina: "inicio", ilha: { modo: "repouso" }, trab: [], resumo: {}, desbloqueio: 0 };
 
   const PAGINAS = [
     { id: "inicio", nome: "Início", icone: "casa" },
+    { id: "funcoes", nome: "Funções", icone: "funcoes", desc: "triatlo estudo treino dinheiro acompanhar criar função nova" },
     { id: "conversa", nome: "Conversa", icone: "chat", desc: "Escreva ou fale. Eu respondo aqui, na ilha e no celular.", fala: "qual a previsão pra amanhã?" },
     { id: "trabalhos", nome: "Trabalhos", icone: "foguete", desc: "Tudo que está sendo feito por mim ou por outra IA: andamento, perguntas, aprovações e entregas.", fala: "faz um site pra uma pizzaria, escuro e com WhatsApp" },
     { id: "cofre", nome: "Cofre", icone: "cadeado", desc: "Suas senhas ficam no Windows. Eu preencho no site, mas nunca vejo nem repito.", fala: "entra no meu Instagram e vê se tem mensagem" },
     { id: "memoria", nome: "Memória", icone: "rede", desc: "O que eu sei sobre você, ligado como um mapa.", fala: "lembra que meu treino é às 18h" },
-    { id: "tarefas", nome: "Tarefas", icone: "lista", desc: "Toque no círculo para concluir.", fala: "cria a tarefa comprar óculos de natação" },
-    { id: "lembretes", nome: "Lembretes", icone: "sino", desc: "Eu aviso na ilha e falo na hora certa.", fala: "me lembra de beber água em 20 minutos" },
-    { id: "copiados", nome: "Copiados", icone: "prancheta", desc: "Sua gaveta de arquivos e tudo que você copiou.", fala: "abre o que eu copiei" },
+    { id: "afazer", nome: "A fazer", icone: "lista", desc: "Suas tarefas e o que eu vou te lembrar.", fala: "me lembra de beber água em 20 minutos" },
     { id: "rotinas", nome: "Rotinas", icone: "raio", desc: "Uma frase ou um horário e eu faço várias coisas de uma vez.", fala: "bom dia (roda a rotina)" },
-    { id: "meupc", nome: "Meu PC", icone: "monitor", desc: "Vejo o que pesa no seu PC e limpo o que sobra.", fala: "meu PC tá lento, dá uma olhada" },
-    { id: "gravar", nome: "Gravar tela", icone: "video", desc: "Grava o que aparece no monitor, direto em Vídeos.", fala: "abre a gravação de tela" },
+    { id: "celular", nome: "Celular", icone: "celular", desc: "Seu celular daqui: câmera, tela, mensagens e arquivos.", fala: "olha isso pelo celular" },
+    { id: "eu", nome: "Tudo que eu faço", icone: "olho", desc: "O que você pode pedir, o que ainda falta ligar e o que falhou.", fala: "o que você sabe fazer?" },
   ];
   const P = Object.fromEntries(PAGINAS.map((p) => [p.id, p]));
 
@@ -106,11 +105,10 @@
   }
 
   // ---------------- lado ----------------
-  const ativa = (id) => !S.d.funcoes || S.d.funcoes[id] !== false;
+  const recado = (t) => { let x = $("#recado"); if (!x) { x = document.createElement("div"); x.id = "recado"; x.setAttribute("role", "status"); janela.appendChild(x); } x.textContent = t; x.classList.add("on"); clearTimeout(S.tr); S.tr = setTimeout(() => x.classList.remove("on"), 3200); };
   function montarNav() {
     let html = '<div class="marcador" id="marcador"></div>';
     for (const p of PAGINAS) {
-      if (!ativa(p.id)) continue;
       html += `<button class="item" data-p="${p.id}">${ic(p.icone)}<span>${h(p.nome)}</span><b class="contador" data-cont="${p.id}" hidden></b></button>`;
     }
     $("#nav").innerHTML = html;
@@ -128,7 +126,7 @@
   function atualizarLado() {
     const d = S.d;
     $("#eu-nome").textContent = d.perfil.assistente || "Jarvis";
-    const cont = { tarefas: abertas().length, lembretes: d.lembretes.filter((l) => !l.avisado).length,
+    const cont = { afazer: abertas().length + d.lembretes.filter((l) => !l.avisado).length,
       trabalhos: S.trab.filter((t) => !FIM.includes(t.estado)).length };
     $$("[data-cont]").forEach((el) => { const v = cont[el.dataset.cont]; el.hidden = !v || v === 0; el.textContent = v; });
     $("#dica").innerHTML = `Dica: <kbd>${atalhoTxt()}</kbd> para falar com o ${h(d.perfil.assistente || "Jarvis")}`;
@@ -146,16 +144,17 @@
   // ---------------- navegação ----------------
   let paginaAtual = null;
   function ir(id, extra = {}) {
-    if (!P[id] || !ativa(id)) id = "inicio";
+    if (id === "tarefas" || id === "lembretes") id = "afazer";
+    if (!P[id]) id = "inicio";
     S.pagina = id;
     $$(".item").forEach((b) => b.classList.toggle("ativo", b.dataset.p === id));
     posicionarMarcador();
     if (paginaAtual && paginaAtual.sair) paginaAtual.sair();
     const el = $("#pagina");
-    el.className = "pagina entrando" + (PG[id].cheia ? " cheia" : "");
+    el.className = "pagina entrando" + (PG[id].cheia ? " cheia" : ""); $(".miolo").classList.toggle("lugar", !!PG[id].lugar);
     el.scrollTop = 0;
     paginaAtual = PG[id];
-    el.innerHTML = (id === "inicio" ? "" : cab(P[id], PG[id].acoes ? PG[id].acoes() : "")) + PG[id].html(extra);
+    el.innerHTML = (id === "inicio" || PG[id].semCab ? "" : cab(P[id], PG[id].acoes ? PG[id].acoes() : "")) + PG[id].html(extra);
     PG[id].montar && PG[id].montar(el, extra);
     setTimeout(() => el.classList.remove("entrando"), 340);
   }
@@ -206,69 +205,113 @@
   // ================= PÁGINAS =================
   const PG = {};
 
-  // ---------- Início ----------
+  // ---------- Início: a ilha ----------
   PG.inicio = {
+    cheia: true, lugar: true,
     html() {
-      const d = S.d, ult = d.conversa.slice(-6);
-      return `
-      <div class="ola2"><div><h1>Olá, ${h(d.perfil.nome)}!</h1><p>Escreva, fale ou aperte ${atalhoTxt()} para falar com o ${h(d.perfil.assistente)}</p></div>
-        <div class="clima-chip" id="clima" hidden></div></div>
-      ${d._.tem_chave ? "" : `<div class="aviso-chave">${ic("alerta")} Não achei a chave do Gemini. Coloque a chave grátis (aistudio.google.com/apikey) em <b>dados/chave.txt</b> e eu passo a responder.</div>`}
-      ${caixaPergunta(`Escreva ou fale com o ${d.perfil.assistente}…`)}
-      <div data-pendentes>${pendentesHtml()}</div>
-      <div class="inicio-grade">
-        <div class="cartao conv-mini" data-ir="conversa">
-          ${ult.length ? `<div class="bolhas">${ult.map((m) => `<div class="bolha ${m.de === "eu" ? "eu" : ""}">${h(m.texto)}</div>`).join("")}</div>`
-            : `<div class="vazio">Pergunte qualquer coisa. Por exemplo: “quem me mandou mensagem hoje?” ou “me lembra de beber água em 20 minutos”.</div>`}</div>
-        <div class="cartao" id="inicio-trab">${this.trabalhos()}</div>
-      </div>
-      <div class="mini-grade" id="mini-cards">${this.cards()}</div>`;
-    },
-    trabalhos() {
-      const vivos = S.trab.filter((t) => !FIM.includes(t.estado)), ts = [...vivos, ...S.trab.filter((t) => FIM.includes(t.estado))].slice(0, Math.max(3, Math.min(5, vivos.length)));
-      return `<h3>${ic("foguete")} ${vivos.length > 1 ? vivos.length + " trabalhos ao mesmo tempo" : vivos.length ? "Trabalhando agora" : "Trabalhos"}</h3>${ts.map((t) => PG.trabalhos.linha(t)).join("") || `<div class="vazio">Peça um site, uma pesquisa, um documento. Dá para pedir vários: faço todos juntos.</div>`}`;
-    },
-    async verTrabalhos() {
-      try { S.trab = (await J.api.get("/api/nucleo/estado")).tarefas || []; } catch (_) { return; }
-      const el = $("#inicio-trab"); if (el) el.innerHTML = this.trabalhos();
-      atualizarLado();
-    },
-    cards() {
-      const d = S.d, r = S.resumo || {};
-      const prox = d.lembretes.filter((l) => !l.avisado).sort((a, b) => a.quando - b.quando);
-      const ab = abertas();
-      const c = (ir_, cor, icone, n, rot, sub) => `<button class="mini-card" ${ir_}><span class="mini-ic" style="--c:${cor}">${ic(icone)}</span><b class="num">${n}</b><span>${rot}</span>${sub ? `<small>${sub}</small>` : ""}</button>`;
-      let html = c('data-ir="lembretes"', "#FF5D62", "sino", prox.length, prox.length === 1 ? "lembrete" : "lembretes", prox[0] ? h(prox[0].texto) + " · " + quandoTxt(prox[0].quando) : "");
-      html += c('data-ir="tarefas"', "#FFC44D", "lista", ab.length, ab.length === 1 ? "tarefa" : "tarefas", ab[0] ? h(ab[0].texto) : "");
-      if (r.email) html += c('data-config="conexoes"', "#7AA2FF", "email", r.email.erro ? "!" : r.email.n, "e-mails não lidos", r.email.itens && r.email.itens[0] ? h(r.email.itens[0].de + ": " + r.email.itens[0].assunto) : "");
-      if (r.whatsapp && r.whatsapp.instalado) html += c('data-config="conexoes"', "#4BE38B", "chat", r.whatsapp.rodando ? "on" : "off", "WhatsApp", r.whatsapp.esperando ? h(r.whatsapp.esperando.split("\n")[0]) : r.whatsapp.rodando ? "conectado" : "toque para ligar");
-      if (r.agenda) html += c('data-config="celular"', "#D58BFF", "calendario", r.agenda.length, "na agenda", r.agenda[0] ? h(r.agenda[0].titulo) + " · " + quandoTxt(r.agenda[0].inicio) : "");
-      if (d._.pc) html += c('data-ir="meupc"', "#8D9BFF", "monitor", d._.pc.nota, "saúde do PC", "");
-      return html;
-    },
-    async carregarResumo() {
-      try { S.resumo = await J.api.get("/api/resumo"); } catch (_) { return; }
-      if (S.pagina !== "inicio") return;
-      const m = $("#mini-cards"); if (m) m.innerHTML = this.cards();
-      const cl = S.resumo.clima, el = $("#clima");
-      if (el && cl && !cl.erro) { el.hidden = false; el.innerHTML = `${ic("sol")}<b class="num">${cl.temp}°</b><span>${h(cl.cidade)} · ${h(cl.ceu)}</span>`; }
+      return `<div id="lugar"></div><div class="ceu"><h1 id="oi"></h1><p id="oi-2"></p></div>
+        <div class="praia"><div data-pendentes>${pendentesHtml()}</div>${S.d._.tem_chave ? "" : `<div class="aviso-chave">${ic("alerta")} Falta a chave do Gemini. É grátis em aistudio.google.com/apikey: cole em <b>dados/chave.txt</b>.</div>`}${caixaPergunta(`Peça qualquer coisa ou aperte ${atalhoTxt()}`)}</div>`;
     },
     montar(el) {
       ligarPergunta(el); ligarPendentes(el);
-      el.addEventListener("click", (e) => {
-        const t = e.target.closest("[data-tr]"); if (t) { PG.trabalhos.sel = t.dataset.tr; return ir("trabalhos"); }
-        const b = e.target.closest("[data-ir]"); if (b) return ir(b.dataset.ir);
-        const c = e.target.closest("[data-config]"); if (c) abrirConfig(c.dataset.config);
-      });
-      const m = $("#mini-cards"); if (m && S.resumo) m.innerHTML = this.cards();
-      this.carregarResumo(); this.verTrabalhos();
+      this.cena = Cena.montar($("#lugar"), { falar: () => J.api.post("/api/ouvir", { acao: S.ilha.modo === "ouvindo" ? "parar" : "comecar" }), funcao: (id) => ir("funcoes", { id }), barco: (id) => { PG.trabalhos.sel = id; ir("trabalhos"); },
+        texto: (claro) => $("#pagina").classList.toggle("dia", !claro) });
+      this.cena.dados({ x: .6, chao: .7, largura: .74, barcoY: .16, icone: Partes.icone, mascote: S.d.mascote });
+      this.pintar(); this.verTrabalhos();
+      $(".ceu", el).onclick = (e) => { const b = e.target.closest("[data-ir]"), c = e.target.closest("[data-config]"); if (b) ir(b.dataset.ir); else if (c) abrirConfig(c.dataset.config); };
+      this.rel = setInterval(() => this.texto(), 30000); this.carregarResumo();
     },
-    atualizar(parte) {
-      if (["tarefas", "lembretes", "conversa"].includes(parte)) {
-        if (document.activeElement && document.activeElement.matches(".pergunta input")) { const m = $("#mini-cards"); if (m) m.innerHTML = this.cards(); return; }
-        const el = $("#pagina"); el.innerHTML = this.html(); this.montar(el);
-      }
+    sair() { clearInterval(this.rel); this.cena = null; },
+    texto() {
+      const a = $("#oi"), b = $("#oi-2"); if (!a) return;
+      const d = S.d, hr = new Date().getHours(), c = d._.clima || {}, r = S.resumo || {}, ult = d.conversa[d.conversa.length - 1], falou = ult && ult.de !== "eu" && Date.now() / 1000 - (ult.t || ult.quando || 0) < 240;
+      const txt = falou ? ult.texto : `${hr < 5 ? "Boa noite" : hr < 12 ? "Bom dia" : hr < 18 ? "Boa tarde" : "Boa noite"}, ${d.perfil.nome}.`;
+      a.textContent = txt; a.className = txt.length > 170 ? "longo" : txt.length > 60 ? "medio" : "";
+      const prox = d.lembretes.filter((l) => !l.avisado).sort((x, y) => x.quando - y.quando)[0], ab = abertas().length, em = r.email && !r.email.erro ? r.email.n : 0, ag = (r.agenda || [])[0], f = [];
+      if (c.temp != null) f.push(`${c.temp}° e ${h(c.ceu)} em ${h(c.cidade)}.`);
+      if (prox) f.push(`<button data-ir="afazer">${h(prox.texto)}</button>, ${quandoTxt(prox.quando)}.`);
+      if (ag) f.push(`Na agenda: ${h(ag.titulo)}, ${quandoTxt(ag.inicio)}.`);
+      const tem = [ab && `<button data-ir="afazer">${ab} ${ab === 1 ? "coisa" : "coisas"} a fazer</button>`, em && `<button data-config="conexoes">${em} ${em === 1 ? "e-mail novo" : "e-mails novos"}</button>`].filter(Boolean);
+      if (tem.length) f.push(`Você tem ${tem.join(" e ")}.`);
+      b.innerHTML = falou ? "" : f.join(" ");
     },
+    pintar() {
+      this.texto(); if (!this.cena) return;
+      this.cena.dados({ funcoes: S.d._.funcoes || [], clima: S.d._.clima || {}, barcos: S.trab.filter((t) => !FIM.includes(t.estado)).map((t) => ({ id: t.id, p: t.progresso })) });
+      this.cena.cara({ ouvindo: "ouvindo", pensando: "pensando", falando: "falando" }[S.ilha.modo] || "repouso");
+    },
+    async verTrabalhos() { try { S.trab = (await J.api.get("/api/nucleo/estado")).tarefas || []; } catch (_) { return; } this.pintar(); atualizarLado(); },
+    async carregarResumo() { try { S.resumo = await J.api.get("/api/resumo"); } catch (_) { return; } if (S.pagina === "inicio") this.texto(); },
+    atualizar() { this.pintar(); },
+  };
+
+  // ---------- Funções que nasceram na conversa ----------
+  PG.funcoes = {
+    semCab: true, html: () => `<div id="fn"></div>`,
+    ops: () => ({ pedir: async (d) => { const r = await J.api.post("/api/funcoes", d); if (!r.ok) throw Error(r.erro || "Não deu certo."); return r; }, aviso: recado, lista: () => S.d._.funcoes || [], abrir: (id) => ir("funcoes", { id }), confirmar: (a, b, c) => confirmar(a, h(b), c, false), saiu: () => ir("funcoes") }),
+    montar(el, extra) {
+      this.id = extra.id || null;
+      $("#fn").innerHTML = this.id ? `<button class="volta" id="fn-volta">${ic("voltar")} Funções</button><div id="fn-corpo"></div>` : `<div class="cab"><div><h1>Funções</h1><p>Cada coisa que você acompanha ganha uma parte só dela, aqui, na ilha e no celular.</p></div></div><div id="fn-corpo"></div>`;
+      if (this.id) $("#fn-volta").onclick = () => ir("funcoes");
+      this.p = this.id ? Partes.funcao($("#fn-corpo"), this.id, this.ops()) : Partes.funcoes($("#fn-corpo"), this.ops());
+    },
+    sair() { this.p?.sair(); this.p = null; },
+    atualizar(parte) { if (parte === "funcoes") this.p?.ver(); },
+  };
+
+  // ---------- Celular ----------
+  const LIB = { camera: "Câmera", recados: "Ler mensagens", tela: "Mexer na tela", abrir: "Abrir apps sozinho", contatos: "Contatos e ligações", lugar: "Localização", agenda: "Agenda", silencio: "Não perturbe" };
+  const MAO = [["lanterna", "raio", "Lanterna", { valor: "sim" }], ["achar", "sino", "Fazer tocar"], ["bateria", "relogio", "Bateria"], ["onde", "pino", "Onde está"], ["mensagens", "chat", "O que chegou", { valor: 180 }], ["agenda", "calendario", "Agenda dele", { valor: 3 }]];
+  PG.celular = {
+    html: () => `<div id="cel-corpo"><div class="vazio">Procurando o celular…</div></div>`,
+    montar(el) {
+      this.luz = false; this.ver(); this.rel = setInterval(() => this.ver(), 5000);
+      el.onclick = async (e) => {
+        const b = e.target.closest("[data-mao],[data-tira],[data-foto],#cel-par"); if (!b) return;
+        if (b.id === "cel-par") return abrirConfig("celular");
+        if (b.dataset.foto) return this.mostra(b.dataset.foto);
+        if (b.disabled) return; b.disabled = true;
+        const q = b.dataset.tira, m = MAO[b.dataset.mao]; let v = m && m[3];
+        if (m && m[0] === "lanterna") { this.luz = !this.luz; v = { valor: this.luz ? "sim" : "nao" }; }
+        if (q) this.resp(q === "foto" ? "Abrindo a câmera do celular…" : "Pegando a tela do celular…");
+        const r = await J.api.post("/api/celular_mao", q ? { acao: q } : { acao: m[0], ...v }).catch(() => ({}));
+        b.disabled = false; if (!r.ok) return this.resp(r.erro || "O celular não respondeu.");
+        if (r.foto) { this.resp(""); await this.fotos(); this.mostra(r.foto); } else this.resp(r.texto);
+      };
+      el.onsubmit = async (e) => {
+        if (e.target.id !== "cel-manda") return; e.preventDefault(); const i = $("input", e.target), x = i.value.trim(); if (!x) return;
+        const link = /^(https?:\/\/|www\.)\S+$/i.test(x), arq = /^[a-z]:\\|\.\w{2,5}$/i.test(x) && !link;
+        const r = await J.api.post("/api/celular_mao", link ? { acao: "mandar_link", alvo: x } : arq ? { acao: "mandar_arquivo", alvo: x } : { acao: "mandar_texto", texto: x }).catch(() => ({}));
+        if (r.ok) i.value = ""; this.resp(r.ok ? r.texto : r.erro || "O celular não respondeu.");
+      };
+      this.fotos();
+    },
+    sair() { clearInterval(this.rel); this.tem = null; const el = $("#pagina"); el.onclick = el.onsubmit = null; },
+    resp(t) { const x = $("#cel-resp"); if (x) x.textContent = t || ""; },
+    mostra(n) { const f = document.createElement("div"); f.className = "dialogo-fundo"; f.innerHTML = `<img class="foto-grande" src="/fotos/${encodeURIComponent(n)}" alt="Foto do celular">`; f.onclick = () => f.remove(); $("#janela").appendChild(f); },
+    async fotos() { const r = await J.api.get("/api/fotos").catch(() => ({})), x = $("#cel-fotos"); this.fs = r.fotos || this.fs || []; if (x) x.innerHTML = this.fs.map((f) => `<button data-foto="${h(f.nome)}" aria-label="Abrir foto"><img loading="lazy" src="/fotos/${encodeURIComponent(f.nome)}" alt=""></button>`).join("") || `<p class="sub">As fotos do “Jarvis, olha isso” aparecem aqui. Elas ficam em Imagens\\Jarvis e nunca na galeria do celular.</p>`; },
+    async ver() {
+      const n = await J.api.get("/api/nucleo/celular").catch(() => null), el = $("#cel-corpo"); if (!el || !n) return;
+      const a = (n.aparelhos || []).find((x) => x.online) || (n.aparelhos || [])[0], s = (a && a.sobre) || {}, falta = Object.keys(LIB).filter((k) => s.permissoes && s.permissoes[k] === false), chave = JSON.stringify([a && a.id, a && a.online, s.bateria, s.carregando, falta]);
+      if (chave === this.tem) return; this.tem = chave;
+      if (!a) { el.innerHTML = `<div class="vazio">Nenhum celular pareado ainda.</div><button class="botao" id="cel-par">Parear o celular</button>`; return; }
+      const era = $("#cel-manda input")?.value || "";
+      el.innerHTML = `<div class="cel-topo"><div class="cel-tela ${a.online ? "on" : ""}"><b>${s.bateria != null && a.online ? s.bateria + "%" : "–"}</b><span>${a.online ? (s.carregando ? "carregando" : "de bateria") : "longe"}</span></div><div><h2>${h(a.nome || "Celular")}</h2><p class="sub">${a.online ? "Ligado comigo agora." : "Sem ligação agora. Abra o app no celular."}</p>
+          <div class="chips" style="margin-top:12px"><button class="botao" data-tira="foto" ${a.online ? "" : "disabled"}>${ic("olho")} Ver pela câmera</button><button class="botao sec" data-tira="print" ${a.online && !falta.includes("tela") ? "" : "disabled"}>${ic("celular")} Ver a tela dele</button></div></div></div>
+        <div class="chips" style="margin:20px 0 0">${MAO.map(([, i, t], k) => `<button class="botao sec" data-mao="${k}" ${a.online ? "" : "disabled"}>${ic(i)} ${t}</button>`).join("")}</div>
+        <form id="cel-manda" class="linha-campo" style="margin-top:14px"><input class="campo" placeholder="Mande um texto, um link ou o nome de um arquivo" aria-label="Mandar para o celular" value="${h(era)}"><button class="botao sec" ${a.online ? "" : "disabled"}>${ic("enviar")} Mandar</button></form>
+        <p class="cel-resp" id="cel-resp"></p>
+        ${falta.length ? `<p class="sub">Falta ligar no celular: ${falta.map((k) => LIB[k].toLowerCase()).join(", ")}. No app, toque na engrenagem e em “Este celular”.</p>` : ""}
+        <h3 class="tit">Fotos que ele me mandou</h3><div id="cel-fotos" class="cel-fotos"></div>`;
+      this.fotos();
+    },
+  };
+
+  // ---------- Tudo que eu faço ----------
+  PG.eu = {
+    html: () => `<div id="eu-lista" class="colunas"><div class="vazio">Conferindo o que está ligado…</div></div>`,
+    async montar() { const r = await J.api.get("/api/eu").catch(() => null), el = $("#eu-lista"); if (el && r) el.innerHTML = Partes.eu(r); },
+    atualizar() {},
   };
 
   // ---------- Rotinas ----------
@@ -561,88 +604,41 @@
     atualizar(parte) { if (parte === "nucleo") this.carregar(); },
   };
 
-  // ---------- Tarefas ----------
-  PG.tarefas = {
-    acoes: () => `<button class="botao sec" id="limpar-feitas">${ic("lixo")} Tirar concluídas</button>`,
+  // ---------- A fazer ----------
+  PG.afazer = {
     html() {
-      return `<div class="cartao" style="padding:10px 18px 8px"><form id="nova-tarefa" class="linha-campo" style="padding:6px 0 10px">
-        <input class="campo" placeholder="Nova tarefa… (Enter para adicionar)" maxlength="200"><button class="botao">${ic("mais")} Adicionar</button></form>
-        <div class="lista" id="lista-t"></div></div>
-        <button class="recolher" id="ver-feitas"></button><div class="cartao" id="lista-feitas" hidden style="padding:6px 18px;margin-top:8px"></div>`;
+      const rap = [["Só anotar", ""], ["Em 10 min", 10], ["Em 1 hora", 60], ["Hoje 20h", "20"], ["Amanhã 9h", "a9"]];
+      return `<form id="novo" class="af-novo"><div class="linha-campo"><input class="campo" id="af-txt" placeholder="O que é? (ex.: comprar óculos de natação)" maxlength="200" aria-label="O que anotar"><button class="botao">Anotar</button></div>
+        <div class="chips">${rap.map(([n, v], k) => `<button type="button" class="chip ${k ? "" : "on"}" data-r="${v}">${n}</button>`).join("")}<input class="campo" id="af-quando" type="datetime-local" aria-label="Outro horário" style="width:204px;height:30px"></div></form>
+        <div class="duas"><div><h3 class="tit">A fazer</h3><div id="lista-t"></div><button class="recolher" id="ver-feitas"></button><div id="lista-feitas" hidden></div></div><div><h3 class="tit">Vou te lembrar</h3><div id="lemb-prox"></div></div></div>`;
     },
-    linha(t) {
-      const velho = !t.feita && t.criada && (Date.now() / 1000 - t.criada) > 7 * 86400;
-      return `<div class="linha ${t.feita ? "feita" : ""}" data-id="${t.id}">
-        <button class="circ ${t.feita ? "on" : ""}" data-alt aria-label="Concluir"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
-        <div class="t"><div>${h(t.texto)}</div><div class="mini-t ${velho ? "atrasado" : ""}">${velho ? "parada há mais de uma semana" : "criada " + quandoTxt(t.criada).replace("em ", "")}</div></div>
-        <div class="acoes-l"><button class="icone-bt" data-apagar title="Apagar">${ic("lixo")}</button></div></div>`;
-    },
+    linha: (t) => `<div class="linha ${t.feita ? "feita" : ""}" data-id="${t.id}"><button class="circ ${t.feita ? "on" : ""}" data-alt aria-label="Concluir"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button><div class="t"><div>${h(t.texto)}</div></div><div class="acoes-l"><button class="icone-bt" data-apagar title="Apagar">${ic("lixo")}</button></div></div>`,
     preencher() {
-      const ab = abertas(), fe = S.d.tarefas.filter((t) => t.feita);
-      $("#lista-t").innerHTML = ab.length ? ab.map(this.linha).join("") : `<div class="vazio">Tudo feito. Escreva acima ou diga “Jarvis, anota comprar pão”.</div>`;
-      $("#ver-feitas").innerHTML = fe.length ? `${ic(this.verFeitas ? "menos" : "mais")} Concluídas (${fe.length})` : "";
-      $("#lista-feitas").hidden = !this.verFeitas || !fe.length;
-      $("#lista-feitas").innerHTML = fe.slice(0, 50).map(this.linha).join("");
+      const ab = abertas(), fe = S.d.tarefas.filter((t) => t.feita), prox = S.d.lembretes.filter((l) => !l.avisado).sort((a, b) => a.quando - b.quando);
+      $("#lista-t").innerHTML = ab.map(this.linha).join("") || `<div class="vazio">Tudo feito. Escreva acima ou diga “anota comprar pão”.</div>`;
+      $("#ver-feitas").innerHTML = fe.length ? `${ic(this.verFeitas ? "menos" : "mais")} Feitas (${fe.length})` : "";
+      $("#lista-feitas").hidden = !this.verFeitas || !fe.length; $("#lista-feitas").innerHTML = fe.slice(0, 50).map(this.linha).join("");
+      $("#lemb-prox").innerHTML = prox.map((l) => `<div class="linha" data-lid="${l.id}"><div class="t"><div>${h(l.texto)}</div><div class="mini-t">${quandoTxt(l.quando)}</div></div><div class="acoes-l"><button class="icone-bt" data-apagar title="Apagar">${ic("lixo")}</button></div></div>`).join("") || `<div class="vazio">Nada marcado. Escolha um horário acima e eu aviso na ilha e no celular.</div>`;
     },
     montar(el) {
-      this.preencher();
-      $("#nova-tarefa").onsubmit = (e) => { e.preventDefault(); const i = $("input", e.target); if (i.value.trim()) J.api.post("/api/tarefas", { acao: "nova", texto: i.value.trim() }); i.value = ""; };
-      $("#ver-feitas").onclick = () => { this.verFeitas = !this.verFeitas; this.preencher(); };
-      $("#limpar-feitas").onclick = () => J.api.post("/api/tarefas", { acao: "limpar_feitas" });
-      el.addEventListener("click", (e) => {
-        const l = e.target.closest(".linha"); if (!l) return;
-        if (e.target.closest("[data-alt]")) {
-          const b = e.target.closest("[data-alt]"); const vira = !b.classList.contains("on");
-          b.classList.toggle("on", vira); l.classList.toggle("feita", vira);
-          setTimeout(() => J.api.post("/api/tarefas", { acao: "alternar", id: l.dataset.id }), vira ? 420 : 0);
-        }
-        if (e.target.closest("[data-apagar]")) { l.style.opacity = .3; J.api.post("/api/tarefas", { acao: "apagar", id: l.dataset.id }); }
-      });
-    },
-    atualizar(parte) { if (parte === "tarefas") this.preencher(); },
-  };
-
-  // ---------- Lembretes ----------
-  PG.lembretes = {
-    html() {
-      const rapidos = [["Em 10 min", 10], ["Em 30 min", 30], ["Em 1 hora", 60], ["Hoje 20h", "20"], ["Amanhã 9h", "a9"]];
-      return `<div class="cartao"><form id="novo-lemb" class="grade">
-        <div class="linha-campo"><input class="campo" id="lemb-txt" placeholder="Do que eu te lembro? (ex.: tomar o remédio)" maxlength="160">
-          <input class="campo" id="lemb-quando" type="datetime-local" style="width:230px"></div>
-        <div class="linha-campo" style="justify-content:space-between"><div class="chips">${rapidos.map(([n, v]) => `<button type="button" class="chip" data-r="${v}">${n}</button>`).join("")}</div>
-          <button class="botao">${ic("sino")} Lembrar</button></div></form></div>
-        <h3 style="font:600 14px var(--titulo);margin:22px 0 6px">Próximos</h3><div class="lista" id="lemb-prox"></div>
-        <h3 style="font:600 14px var(--titulo);margin:22px 0 6px;color:var(--texto-3)">Já avisados</h3><div class="lista" id="lemb-velhos"></div>`;
-    },
-    preencher() {
-      const ls = S.d.lembretes.slice().sort((a, b) => a.quando - b.quando);
-      const linha = (l) => `<div class="linha" data-id="${l.id}"><span class="tile" style="--c1:${l.avisado ? "#5d6370" : "#FF7FA0"};--c2:${l.avisado ? "#3a3f48" : "#E0245E"}">${ic("sino")}</span>
-        <div class="t"><div>${h(l.texto)}</div><div class="mini-t">${quandoTxt(l.quando)}</div></div>
-        <div class="acoes-l"><button class="icone-bt" data-apagar title="Apagar">${ic("lixo")}</button></div></div>`;
-      const prox = ls.filter((l) => !l.avisado), velhos = ls.filter((l) => l.avisado).reverse().slice(0, 20);
-      $("#lemb-prox").innerHTML = prox.map(linha).join("") || `<div class="vazio">Nenhum lembrete marcado.</div>`;
-      $("#lemb-velhos").innerHTML = velhos.map(linha).join("") || `<div class="vazio">—</div>`;
-    },
-    montar(el) {
-      this.preencher();
-      let escolhido = null;
-      $$("[data-r]", el).forEach((b) => b.onclick = () => {
-        $$("[data-r]", el).forEach((x) => x.classList.toggle("on", x === b));
-        const v = b.dataset.r, d = new Date();
-        if (v === "20") d.setHours(20, 0, 0, 0); else if (v === "a9") { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); } else d.setMinutes(d.getMinutes() + Number(v));
-        escolhido = d; const loc = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); $("#lemb-quando").value = loc;
-      });
-      $("#novo-lemb").onsubmit = (e) => {
-        e.preventDefault(); const t = $("#lemb-txt").value.trim(); if (!t) return $("#lemb-txt").focus();
-        const v = $("#lemb-quando").value; const q = v ? new Date(v) : escolhido || new Date(Date.now() + 600000);
-        J.api.post("/api/lembretes", { acao: "novo", texto: t, quando: q.getTime() / 1000 });
-        $("#lemb-txt").value = ""; $("#lemb-quando").value = ""; $$("[data-r]", el).forEach((x) => x.classList.remove("on"));
+      this.preencher(); let esc = ""; const q = $("#af-quando"), bt = $("#novo .botao"), marca = (v) => { esc = v; $$("[data-r]", el).forEach((x) => x.classList.toggle("on", x.dataset.r === v)); bt.textContent = v === "" ? "Anotar" : "Me lembrar"; };
+      $$("[data-r]", el).forEach((b) => b.onclick = () => { q.value = ""; marca(b.dataset.r); }); q.oninput = () => marca(q.value ? "data" : "");
+      $("#novo").onsubmit = (e) => {
+        e.preventDefault(); const i = $("#af-txt"), x = i.value.trim(); if (!x) return i.focus(); let d = new Date();
+        if (esc === "data") d = new Date(q.value); else if (esc === "20") { d.setHours(20, 0, 0, 0); if (d < Date.now()) d.setDate(d.getDate() + 1); } else if (esc === "a9") { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); } else d.setMinutes(d.getMinutes() + Number(esc));
+        if (esc === "") J.api.post("/api/tarefas", { acao: "nova", texto: x }); else J.api.post("/api/lembretes", { acao: "novo", texto: x, quando: d.getTime() / 1000 });
+        i.value = ""; q.value = ""; marca("");
       };
-      el.addEventListener("click", (e) => { const b = e.target.closest("[data-apagar]"); if (b) J.api.post("/api/lembretes", { acao: "apagar", id: b.closest(".linha").dataset.id }); });
-      clearInterval(this.t); this.t = setInterval(() => this.preencher(), 30000);
+      $("#ver-feitas").onclick = () => { this.verFeitas = !this.verFeitas; this.preencher(); };
+      $(".duas", el).onclick = (e) => {
+        const l = e.target.closest(".linha"); if (!l) return; const lemb = l.dataset.lid;
+        if (e.target.closest("[data-alt]")) { const b = e.target.closest("[data-alt]"), vira = !b.classList.contains("on"); b.classList.toggle("on", vira); l.classList.toggle("feita", vira); setTimeout(() => J.api.post("/api/tarefas", { acao: "alternar", id: l.dataset.id }), vira ? 420 : 0); }
+        if (e.target.closest("[data-apagar]")) { l.style.opacity = .3; J.api.post(lemb ? "/api/lembretes" : "/api/tarefas", { acao: "apagar", id: lemb || l.dataset.id }); }
+      };
+      this.t = setInterval(() => this.preencher(), 30000);
     },
     sair() { clearInterval(this.t); },
-    atualizar(parte) { if (parte === "lembretes") this.preencher(); },
+    atualizar(parte) { if (parte === "tarefas" || parte === "lembretes") this.preencher(); },
   };
 
   // ---------- Memória (mapa) ----------
@@ -765,196 +761,9 @@
     },
   };
 
-  // ---------- Copiados ----------
-  PG.copiados = {
-    acoes: () => `<span class="sub" style="display:flex;align-items:center;gap:10px">Guardar o que eu copiar <button class="alternar ${S.d.ajustes.copiados ? "on" : ""}" id="cop-on" aria-label="Guardar o que eu copiar"></button></span>`,
-    html() {
-      return `<div class="gaveta" id="gaveta"><div class="ic-g">${ic("baixar")}</div><b>Solte aqui o que quiser guardar</b>
-        <div class="sub" style="max-width:520px;margin:6px auto 0">Arraste arquivos do PC, imagens de sites ou links do YouTube e do Instagram. Depois é só abrir ou baixar daqui.</div>
-        <div class="tipos"><span>${ic("pasta")} Arquivos e pastas</span><span>${ic("imagem")} Imagens de sites</span><span>${ic("youtube")} YouTube: vídeo ou música</span><span>${ic("video")} Reels do Instagram</span></div></div>
-        <div class="lista" id="gaveta-lista" style="margin-top:8px"></div>
-        <div class="cab" style="margin:26px 0 8px"><div><h1 style="font-size:17px">Textos copiados</h1><p>Clique para copiar de novo. Senhas e chaves eu não guardo.</p></div>
-          <div class="acoes"><button class="botao sec" id="cop-limpar">${ic("lixo")} Limpar</button></div></div>
-        <div class="cartao" style="padding:6px 12px"><div class="lista" id="cop-lista"></div></div>`;
-    },
-    preencher() {
-      const g = S.d.gaveta;
-      const icG = { arquivo: "arquivo", youtube: "youtube", instagram: "video", link: "link" };
-      $("#gaveta-lista").innerHTML = g.map((x) => `<div class="linha" data-id="${x.id}"><span class="tile" style="--c1:#9BB1D6;--c2:#4F6A9A">${ic(icG[x.tipo] || "arquivo")}</span>
-        <div class="t"><div>${h(x.nome)}</div><div class="mini-t">${x.tipo === "arquivo" ? J.bytes(x.bytes) : x.tipo === "youtube" ? "YouTube" : x.tipo === "instagram" ? "Instagram" : "Link"} · ${quandoTxt(x.t)}</div></div>
-        <div class="acoes-l" style="opacity:1">${x.tipo === "youtube" || x.tipo === "instagram" ? `<button class="chip" data-baixar="video">Baixar vídeo</button><button class="chip" data-baixar="musica">Baixar música</button>` : ""}
-          <button class="icone-bt" data-abrir title="Abrir">${ic(x.tipo === "arquivo" ? "pasta" : "link")}</button><button class="icone-bt" data-apagar title="Tirar da gaveta">${ic("lixo")}</button></div></div>`).join("");
-      const c = S.d.copiados;
-      $("#cop-lista").innerHTML = c.map((x) => `<div class="linha copiado ${x.fixo ? "fixo" : ""}" data-id="${x.id}"><div class="t" style="flex:1"><div>${h(x.texto.slice(0, 180))}</div><div class="mini-t">${quandoTxt(x.t)}${x.texto.length > 180 ? ` · ${x.texto.length} letras` : ""}</div></div>
-        <div class="acoes-l"><button class="icone-bt ${x.fixo ? "pin-on" : ""}" data-fixar title="Fixar">${ic("pino")}</button><button class="icone-bt" data-apagar title="Apagar">${ic("lixo")}</button></div></div>`).join("")
-        || `<div class="vazio">Copie algum texto (Ctrl+C) e ele aparece aqui.</div>`;
-    },
-    montar(el) {
-      this.preencher();
-      $("#cop-on").onclick = (e) => { const on = !e.currentTarget.classList.contains("on"); e.currentTarget.classList.toggle("on", on); J.api.post("/api/ajustes", { copiados: on }); };
-      $("#cop-limpar").onclick = () => J.api.post("/api/copiados", { acao: "limpar" });
-      const gv = $("#gaveta");
-      ["dragenter", "dragover"].forEach((ev) => gv.addEventListener(ev, (e) => { e.preventDefault(); gv.classList.add("sobre"); }));
-      ["dragleave", "drop"].forEach((ev) => gv.addEventListener(ev, () => gv.classList.remove("sobre")));
-      gv.addEventListener("drop", async (e) => {
-        e.preventDefault();
-        const fs = [...(e.dataTransfer.files || [])];
-        for (const f of fs) {
-          if (f.size > 300 * 1024 * 1024) continue;
-          const b64 = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.readAsDataURL(f); });
-          await J.api.post("/api/gaveta", { acao: "arquivo", nome: f.name, b64 });
-        }
-        if (!fs.length) {
-          const url = e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain");
-          if (url && /^https?:\/\//.test(url.trim())) J.api.post("/api/gaveta", { acao: "link", url: url.trim().split("\n")[0] });
-        }
-      });
-      el.addEventListener("click", (e) => {
-        const l = e.target.closest(".linha"); if (!l) return; const id = l.dataset.id;
-        if (l.closest("#gaveta-lista")) {
-          if (e.target.closest("[data-baixar]")) { const b = e.target.closest("[data-baixar]"); b.textContent = "Baixando…"; J.api.post("/api/gaveta", { acao: "baixar", id, como: b.dataset.baixar }); }
-          if (e.target.closest("[data-abrir]")) J.api.post("/api/gaveta", { acao: "abrir", id });
-          if (e.target.closest("[data-apagar]")) J.api.post("/api/gaveta", { acao: "apagar", id });
-          return;
-        }
-        if (e.target.closest("[data-fixar]")) return J.api.post("/api/copiados", { acao: "fixar", id });
-        if (e.target.closest("[data-apagar]")) return J.api.post("/api/copiados", { acao: "apagar", id });
-        const x = S.d.copiados.find((c) => c.id === id); if (!x) return;
-        if (S.d._.host) J.api.post("/api/copiados", { acao: "copiar", texto: x.texto }); else navigator.clipboard?.writeText(x.texto);
-        const m = $(".mini-t", l); const antes = m.textContent; m.textContent = "Copiado!"; m.classList.add("confirmou");
-        setTimeout(() => { m.textContent = antes; m.classList.remove("confirmou"); }, 1200);
-      });
-    },
-    atualizar(parte) { if (parte === "copiados" || parte === "gaveta") this.preencher(); },
-  };
-
-
-  // ---------- Meu PC ----------
-  const ETAPAS = ["Olhando a memória", "Vendo quem usa o processador", "Programas que abrem com o PC", "Procurando arquivos temporários", "Medindo o disco", "Conferindo a lixeira"];
-  PG.meupc = {
-    html() { return `<div id="pc"></div>`; },
-    desenhar() {
-      const el = $("#pc"); if (!el) return;
-      const rel = S.d._.pc, rodando = S.d._.pc_rodando || S.pc.rodando;
-      if (rodando) {
-        el.innerHTML = `<div class="cartao pc-hero"><div class="pc-anel girando" id="pc-anel" style="--p:${S.pc.pct}"><div class="m">${Mascote.svg(S.d.mascote, "pensando", { lupa: true, acessorio: "nenhum" })}</div><div class="pctn" id="pc-pct">${S.pc.pct}%</div></div>
-          <div><h2>Verificando seu PC…</h2><ul class="etapas" id="etapas">${ETAPAS.map((t) => `<li>${ic("ok")}<span>${t}</span></li>`).join("")}</ul>
-          <div class="varrendo">${ic("arquivo")}<span id="pc-arq"></span></div><div class="barrinha"><i id="pc-barra" style="width:0"></i></div></div></div>`;
-        this.progresso(); return;
-      }
-      if (!rel) {
-        el.innerHTML = `<div class="cartao pc-hero"><div class="pc-anel" style="--p:0"><div class="m">${Mascote.svg(S.d.mascote, "feliz", { lupa: true })}</div></div>
-          <div><h2>Vamos dar uma olhada no seu PC?</h2><p class="sub" style="max-width:440px">Vejo a memória, quem está pesando no processador, o que abre junto com o Windows, os arquivos temporários, o disco e a lixeira. Nada é apagado sem você mandar.</p>
-          <button class="botao grande" data-verificar style="margin-top:14px">${ic("lupa")} Verificar agora</button></div></div>`; return;
-      }
-      const mem = rel.memoria, cpu = rel.cpu, nivel = (p) => (p > 90 ? "critico" : p > 75 ? "alto" : "");
-      const cara = rel.nota >= 80 ? "conseguiu" : rel.nota >= 55 ? "feliz" : "surpreso";
-      const frase = rel.nota >= 80 ? "Seu PC está tranquilo." : rel.nota >= 55 ? "Dá para dar uma aliviada." : "Seu PC está pedindo uma limpeza.";
-      el.innerHTML = `<div class="cartao pc-hero"><div class="pc-anel" style="--p:${rel.nota}"><div class="m">${Mascote.svg(S.d.mascote, cara)}</div></div>
-        <div><div class="nota">${rel.nota}<span class="mini-t" style="font-size:18px">/100</span></div><h2 style="margin-top:6px">${frase}</h2>
-        <div style="display:flex;gap:8px;margin-top:8px"><button class="botao sec" data-verificar>${ic("lupa")} Verificar de novo</button></div></div></div>
-        <div class="pc-grade">
-          <div class="cartao"><h3>${ic("memoria")} Memória</h3><div class="num" style="font-size:22px">${Math.round(mem.pct)}%</div>
-            <div class="medidor"><i class="${nivel(mem.pct)}" style="width:${mem.pct}%"></i></div><div class="mini-t">${J.bytes(mem.usada)} de ${J.bytes(mem.total)}</div>
-            <div class="top-lista">${mem.top.slice(0, 4).map((p) => `<div><span>${h(p.nome)}</span><span>${J.bytes(p.bytes)}</span></div>`).join("")}</div></div>
-          <div class="cartao"><h3>${ic("chip")} Processador</h3><div class="num" style="font-size:22px">${Math.round(cpu.pct)}%</div>
-            <div class="medidor"><i class="${nivel(cpu.pct)}" style="width:${cpu.pct}%"></i></div><div class="mini-t">${cpu.nucleos} núcleos</div>
-            <div class="top-lista">${cpu.top.slice(0, 4).map((p) => `<div><span>${h(p.nome)}</span><span>${String(p.pct).replace(".", ",")}%</span></div>`).join("")}</div></div>
-          <div class="cartao"><h3>${ic("disco")} Disco</h3>${rel.discos.map((d) => `<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between"><b class="num">${h(d.letra)}</b><span class="mini-t">${J.bytes(d.livre)} livres</span></div>
-            <div class="medidor"><i class="${nivel(d.pct)}" style="width:${d.pct}%"></i></div></div>`).join("")}</div>
-          <div class="cartao"><h3>${ic("arquivo")} Temporários</h3><div class="num" style="font-size:22px">${J.bytes(rel.temp.bytes)}</div>
-            <div class="mini-t">${rel.temp.arquivos} arquivos com mais de 1 dia</div>
-            <button class="botao" style="margin-top:14px" data-limpar ${rel.temp.arquivos ? "" : "disabled"}>${ic("raio")} Limpar temporários</button></div>
-          <div class="cartao"><h3>${ic("lixo")} Lixeira</h3><div class="num" style="font-size:22px">${J.bytes(rel.lixeira.bytes)}</div>
-            <div class="mini-t">${rel.lixeira.itens} itens</div>
-            <button class="botao perigo" style="margin-top:14px" data-lixeira ${rel.lixeira.itens ? "" : "disabled"}>Esvaziar lixeira</button></div>
-          <div class="cartao"><h3>${ic("foguete")} Abrem com o PC</h3><div class="num" style="font-size:22px">${rel.inicio.length}</div>
-            <div class="top-lista">${rel.inicio.slice(0, 5).map((p) => `<div><span>${h(p.nome)}</span><span class="mini-t">${h(p.origem)}</span></div>`).join("")}</div>
-            <button class="botao sec" style="margin-top:12px" data-inicializacao>Escolher no Windows</button></div>
-        </div>`;
-    },
-    progresso() {
-      const a = $("#pc-anel"); if (!a) return;
-      a.style.setProperty("--p", S.pc.pct); $("#pc-pct").textContent = S.pc.pct + "%"; $("#pc-barra").style.width = S.pc.pct + "%";
-      $("#pc-arq").textContent = S.pc.arquivo || "";
-      $$("#etapas li").forEach((li, i) => {
-        li.className = i < S.pc.etapa ? "feita" : i === S.pc.etapa ? "agora" : "";
-        const icEl = li.firstElementChild;
-        if (i === S.pc.etapa && !icEl.classList.contains("gira")) icEl.outerHTML = '<i class="gira"></i>';
-        if (i < S.pc.etapa && icEl.classList.contains("gira")) icEl.outerHTML = ic("ok");
-      });
-    },
-    montar(el, extra) {
-      this.desenhar();
-      el.addEventListener("click", async (e) => {
-        if (e.target.closest("[data-verificar]")) { S.pc = { rodando: true, etapa: 0, pct: 0, arquivo: "" }; this.desenhar(); J.api.post("/api/meupc", { acao: "verificar" }); }
-        if (e.target.closest("[data-limpar]")) {
-          const b = e.target.closest("[data-limpar]"); b.disabled = true; b.textContent = "Limpando…";
-          const r = await J.api.post("/api/meupc", { acao: "limpar_temp" });
-          b.textContent = `${J.bytes(r.liberado)} liberados`;
-        }
-        if (e.target.closest("[data-lixeira]")) {
-          const rel = S.d._.pc;
-          if (await confirmar("Esvaziar a lixeira?", `São ${rel.lixeira.itens} itens (${J.bytes(rel.lixeira.bytes)}). Depois de esvaziar não tem como recuperar.`, "Esvaziar")) {
-            const b = e.target.closest("[data-lixeira]"); b.disabled = true;
-            await J.api.post("/api/meupc", { acao: "esvaziar_lixeira" }); b.textContent = "Lixeira vazia";
-          }
-        }
-        if (e.target.closest("[data-inicializacao]")) J.api.post("/api/meupc", { acao: "abrir_inicializacao" });
-      });
-      if (extra.verificar && !S.d._.pc_rodando) $("[data-verificar]", el)?.click();
-    },
-  };
-
-  // ---------- Gravar tela ----------
-  PG.gravar = {
-    opc: { area: "tudo", fps: 30, formato: "mp4", microfone: "", esconder: true },
-    html() {
-      const o = this.opc, g = S.grav;
-      return `<div class="modos-grav">
-          <button class="modo-grav ${o.area === "tudo" ? "on" : ""}" data-area="tudo"><span class="tela"></span><span><b>Tela toda</b><div class="mini-t">tudo que aparece nos monitores</div></span></button>
-          <button class="modo-grav ${o.area === "principal" ? "on" : ""}" data-area="principal"><span class="tela area"></span><span><b>Monitor principal</b><div class="mini-t">só a tela onde fica a ilha</div></span></button></div>
-        <div class="cartao" style="margin-top:14px"><div class="opcoes-grav">
-          <span class="sub">Microfone</span><select class="campo" id="g-mic" style="max-width:360px"><option value="">Sem som</option>${(S.mics || []).map((m) => `<option ${o.microfone === m ? "selected" : ""}>${h(m)}</option>`).join("")}</select>
-          <span class="sub">Quadros por segundo</span><div class="chips">${[24, 30, 60].map((f) => `<button class="chip ${o.fps === f ? "on" : ""}" data-fps="${f}">${f} FPS</button>`).join("")}</div>
-          <span class="sub">Formato</span><div class="chips">${["mp4", "webm"].map((f) => `<button class="chip ${o.formato === f ? "on" : ""}" data-fmt="${f}">${f.toUpperCase()}</button>`).join("")}</div>
-          <span class="sub">Guardar o Jarvis na ilha</span><button class="alternar ${o.esconder ? "on" : ""}" id="g-esconder" aria-label="Guardar o Jarvis ao começar"></button></div>
-          ${g.tem_ffmpeg === false ? `<div class="aviso-chave" style="margin:14px 0 0">${ic("alerta")} Falta o ffmpeg no PC para gravar.</div>` : ""}
-          <button class="gravar-bt ${g.gravando ? "gravando" : ""}" id="g-bt"><i></i><span id="g-txt">${g.gravando ? "Parar gravação" : "Gravar " + (o.area === "tudo" ? "a tela toda" : "o monitor principal")}</span></button></div>
-        <div class="cab" style="margin:26px 0 8px"><div><h1 style="font-size:17px">Últimas gravações</h1><p>Ficam em Vídeos\\Jarvis.</p></div><div class="acoes"><button class="botao sec" id="g-pasta">${ic("pasta")} Abrir pasta</button></div></div>
-        <div class="cartao" style="padding:6px 18px"><div class="lista">${(g.ultimas || []).map((v) => `<div class="linha" data-v="${h(v.caminho)}" style="cursor:pointer"><span class="tile" style="--c1:#FF6B6B;--c2:#D7263D">${ic("play")}</span>
-          <div class="t"><div>${h(v.nome)}</div><div class="mini-t">${J.bytes(v.bytes)} · ${quandoTxt(v.quando)}</div></div></div>`).join("") || `<div class="vazio">Nenhuma gravação ainda.</div>`}</div></div>`;
-    },
-    async carregar() {
-      S.grav = await J.api.get("/api/gravar");
-      if (!S.mics) S.mics = (await J.api.get("/api/microfones")).lista || [];
-      if (S.pagina === "gravar") redesenhar("gravar");
-    },
-    montar(el) {
-      if (!this.carregou) { this.carregou = true; this.carregar(); }
-      el.onclick = async (e) => {
-        const o = this.opc, t = e.target;
-        if (t.closest("[data-area]")) { o.area = t.closest("[data-area]").dataset.area; redesenhar("gravar"); }
-        if (t.closest("[data-fps]")) { o.fps = Number(t.closest("[data-fps]").dataset.fps); redesenhar("gravar"); }
-        if (t.closest("[data-fmt]")) { o.formato = t.closest("[data-fmt]").dataset.fmt; redesenhar("gravar"); }
-        if (t.closest("#g-esconder")) { o.esconder = !o.esconder; redesenhar("gravar"); }
-        if (t.closest("#g-pasta")) J.api.post("/api/gravar", { acao: "abrir_pasta" });
-        if (t.closest("[data-v]")) J.api.post("/api/gravar", { acao: "abrir", caminho: t.closest("[data-v]").dataset.v });
-        if (t.closest("#g-bt")) {
-          if (S.grav.gravando) await J.api.post("/api/gravar", { acao: "parar" });
-          else { const r = await J.api.post("/api/gravar", { acao: "comecar", ...o, microfone: $("#g-mic").value }); if (!r.ok) alert(r.erro || "Não deu para gravar."); }
-          this.carregar();
-        }
-      };
-      $("#g-mic")?.addEventListener("change", (e) => { this.opc.microfone = e.target.value; });
-    },
-    atualizar(parte) { if (parte === "gravar") { const el = $("#pagina"); el.innerHTML = cab(P.gravar) + this.html(); this.montar(el); } },
-  };
-
-
   // ---------------- busca (Ctrl K): páginas e, pelas Configurações, os ajustes ----------------
   const INDICE = () => [
-    ...PAGINAS.filter((p) => ativa(p.id)).map((p) => ({ nome: p.nome, onde: "Página", p: p.id, ic: p.icone, chave: p.nome + " " + (p.desc || "") })),
+    ...PAGINAS.map((p) => ({ nome: p.nome, onde: "Página", p: p.id, ic: p.icone, chave: p.nome + " " + (p.desc || "") })),
     ...[["Cérebro (IA)", "cerebro", "chip", "ia gemini modelo"], ["Voz", "voz", "som", "voz falar antonio"], ["Personalizar o mascote", "personalizar", "pincel", "mascote cor olhos gorro"],
       ["Conexões: WhatsApp e e-mail", "conexoes", "link", "whatsapp email gmail conectar"], ["Celular e agendas", "celular", "celular", "celular app agenda google qr"],
       ["Proteção com rosto", "rosto", "olho", "rosto camera trancar"], ["Atalhos", "atalhos", "teclado", "tecla atalho"], ["Entalho (a ilha)", "entalho", "ilha", "ilha entalho topo"]]
@@ -992,35 +801,35 @@
   J.eventos(async (ev) => {
     if (!S.d) return;
     if (ev.tipo === "ilha") {
-      S.ilha = ev; atualizarStatus();
+      S.ilha = ev; atualizarStatus(); if (S.pagina === "inicio") PG.inicio.pintar();
       if (ev.modo === "repouso" && S.pagina === "conversa") $("#digitando")?.remove();
     } else if (ev.tipo === "dados" || ev.tipo === "conversa") {
       await recarregar(); redesenhar(ev.tipo === "conversa" ? "conversa" : ev.parte);
     } else if (ev.tipo === "mascote") {
-      S.d.mascote = ev; J.aplicarTema(S.d.ajustes, S.d.mascote); euMascote.config(ev);
+      S.d.mascote = ev; J.aplicarTema(S.d.ajustes, S.d.mascote); euMascote.config(ev); PG.inicio.cena?.dados({ mascote: ev });
     } else if (ev.tipo === "ajustes") {
       S.d.ajustes = ev; J.aplicarTema(ev, S.d.mascote); atualizarLado();
     } else if (ev.tipo === "perfil") {
       S.d.perfil = ev; atualizarLado();
     } else if (ev.tipo === "config") {
       S.d[ev.secao] = ev.valores;
-      if (ev.secao === "funcoes") { montarNav(); if (!ativa(S.pagina)) ir("inicio"); }
     } else if (ev.tipo === "nucleo") {
       if (ev.evento === "registro") return;
       if (S.pagina === "trabalhos") PG.trabalhos.carregar();
       clearTimeout(S.espTrab); S.espTrab = setTimeout(() => PG.inicio.verTrabalhos(), 400);
     } else if (ev.tipo === "pendentes") {
       S.d._.pendentes = ev.lista; atualizarPendentes();
-    } else if (ev.tipo === "pc") {
-      if (ev.fim) { S.pc.rodando = false; S.d._.pc = ev.relatorio; S.d._.pc_rodando = false; await recarregar(); if (S.pagina === "meupc") PG.meupc.desenhar(); atualizarLado(); }
-      else if (ev.erro) { S.pc.rodando = false; S.d._.pc_rodando = false; if (S.pagina === "meupc") PG.meupc.desenhar(); }
-      else { S.pc = { rodando: true, etapa: ev.etapa, pct: ev.pct, arquivo: ev.arquivo || S.pc.arquivo }; if (S.pagina === "meupc") { if (!$("#pc-anel.girando")) PG.meupc.desenhar(); else PG.meupc.progresso(); } }
+    } else if (ev.tipo === "funcoes") {
+      S.d._.funcoes = ev.lista || []; atualizarLado(); if (S.pagina === "funcoes") PG.funcoes.atualizar("funcoes");
+      if (S.pagina === "inicio") { PG.inicio.pintar(); if (ev.nova) $(`.marco[data-f="${ev.id}"]`)?.classList.add("nasce"); }
+    } else if (ev.tipo === "clima") {
+      const { tipo, ...c } = ev; S.d._.clima = c; if (S.pagina === "inicio") PG.inicio.pintar();
+    } else if (ev.tipo === "foto") {
+      if (S.pagina === "celular") PG.celular.fotos();
     } else if (ev.tipo === "ir") {
       ir(ev.pagina, ev);
     } else if (ev.tipo === "humor") {
       euMascote.cara(ev.expressao); setTimeout(() => atualizarStatus(), 4000);
-    } else if (ev.tipo === "gravar") {
-      PG.gravar.carregar();
     } else if (ev.tipo === "erro") {
       $("#digitando")?.remove();
     }

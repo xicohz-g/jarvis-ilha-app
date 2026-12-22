@@ -22,6 +22,7 @@ class Voz(
     private val ctx: Context,
     private val aj: Ajustes,
     private val con: Conexao,
+    private val situacao: () -> JSONObject,         // para o diagnóstico: o serviço tem microfone? a tela está aberta?
     private val aoMudar: (JSONObject) -> Unit,      // para a tela e a notificação
 ) {
     enum class E { PARADO, OUVINDO, PENSANDO, FALANDO }
@@ -41,20 +42,34 @@ class Voz(
     private var fimChegou = false
     private var seguida = false                      // voltou a ouvir sozinho depois de responder
 
+    private var comecou = 0L                         // quando a fala começou: apertos seguidos não reiniciam
+    private var focoEm = 0L
+    private var esperandoLigar = 0L                  // chamou sem ligação: começa sozinho quando ligar
+    private var textoEsperando = ""
+
+    // notícia do microfone para o PC: sem isto, um microfone que não abre some calado
+    @Volatile private var dFonte = ""; @Volatile private var dQuadros = 0; @Volatile private var dPico = 0; @Volatile private var dTent = 0; @Volatile private var dErro = ""
+
     val ativa get() = estado != E.PARADO
 
     // ── comandos (sempre na thread principal) ──
     /** Um toque: começa; tocando de novo, encerra a fala (ouvindo) ou interrompe e ouve (falando). */
     fun tocar() = when (estado) {
         E.PARADO -> comecar()
-        E.OUVINDO -> terminarFala()
+        E.OUVINDO -> if (SystemClock.elapsedRealtime() - comecou > 900) terminarFala() else Unit
         E.PENSANDO -> parar()
         E.FALANDO -> comecar()
     }
 
     @SuppressLint("MissingPermission")
     fun comecar(segurar: Boolean = false, texto: String = "", continuando: Boolean = false) {
-        if (!con.ligado) { bip(false); con.ja(); aviso("erro", "Procurando o PC. Assim que ligar, é só chamar de novo."); return }
+        val agora = SystemClock.elapsedRealtime()
+        if (!con.ligado) {
+            esperandoLigar = agora; textoEsperando = texto; con.ja()
+            aviso("ligando", "Procurando o PC. Começo assim que ligar."); return
+        }
+        if (texto.isEmpty() && !continuando && estado == E.OUVINDO && agora - comecou < 900) return
+        comecou = agora; esperandoLigar = 0
         calarSom()
         num = (num + 1) and 255
         segurando = segurar; seguida = continuando; teveResposta = false; fimChegou = false
@@ -63,7 +78,13 @@ class Voz(
         if (texto.isEmpty()) { mudar(E.OUVINDO); bip(true); ouvir(num) } else mudar(E.PENSANDO)
     }
 
-    fun terminarFala() { if (estado == E.OUVINDO) { pararOuvido(); con.mandar(JSONObject().put("t", "voz").put("a", "fim")); mudar(E.PENSANDO) } }
+    fun terminarFala() { if (estado == E.OUVINDO) { diag(); pararOuvido(); con.mandar(JSONObject().put("t", "voz").put("a", "fim")); mudar(E.PENSANDO) } }
+
+    /** Ligou agora: se ele tinha chamado há pouco, já começa a ouvir. */
+    fun ligou() {
+        val t = esperandoLigar; esperandoLigar = 0
+        if (t > 0 && SystemClock.elapsedRealtime() - t < 12_000 && !ativa) comecar(texto = textoEsperando)
+    }
 
     /** Encerra a conversa toda. */
     fun parar() {
@@ -131,56 +152,95 @@ class Voz(
     // ── microfone ──
     private fun pararOuvido() { ouvido?.interrupt(); ouvido = null }
 
+    /** Cada aparelho gosta de uma entrada; se uma não der som, a próxima assume. */
+    private fun fontes(): List<Pair<String, Int>> {
+        val reconhecer = "reconhecimento" to MediaRecorder.AudioSource.VOICE_RECOGNITION
+        val conversa = "conversa" to MediaRecorder.AudioSource.VOICE_COMMUNICATION
+        val puro = "microfone" to MediaRecorder.AudioSource.MIC
+        return if (comFone) listOf(conversa, reconhecer, puro) else listOf(reconhecer, puro, conversa)
+    }
+
     @SuppressLint("MissingPermission")
-    private fun microfone(): AudioRecord? {
-        val fonte = if (comFone) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
+    private fun abrir(fonte: Int): AudioRecord? {
+        var r: AudioRecord? = null
         return try {
-            AudioRecord(fonte, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+            r = AudioRecord(fonte, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
                 maxOf(AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), 12800))
-                .takeIf { it.state == AudioRecord.STATE_INITIALIZED }?.also { it.startRecording() }
-        } catch (_: Exception) { null }
+            check(r.state == AudioRecord.STATE_INITIALIZED); r.startRecording()
+            check(r.recordingState == AudioRecord.RECORDSTATE_RECORDING); r     // microfone preso por outra gravação "abre" e não grava
+        } catch (_: Exception) { try { r?.release() } catch (_: Exception) {}; null }
     }
 
     private fun lerCheio(r: AudioRecord, b: ShortArray): Boolean {
-        var n = 0
-        while (n < b.size) { val k = r.read(b, n, b.size - n); if (k <= 0) return false; n += k }
+        var n = 0; var vazias = 0
+        while (n < b.size) {
+            val k = r.read(b, n, b.size - n)
+            if (k > 0) { n += k; vazias = 0 } else { if (k < 0 || ++vazias > 25 || Thread.currentThread().isInterrupted) return false; Thread.yield() }
+        }
         return true
     }
 
+    private fun diag() = con.mandar(situacao().put("t", "diag").put("fonte", dFonte).put("quadros", dQuadros).put("pico", dPico).put("tentativas", dTent).put("erro", dErro))
+
+    private enum class Fim { PRONTO, MORREU, MUDO, CALADO }
+
     private fun ouvir(meu: Int) {
+        val antes = ouvido
         pararOuvido()
+        dFonte = ""; dQuadros = 0; dPico = 0; dTent = 0; dErro = ""
         ouvido = Thread({
-            val r = microfone()
-            if (r == null) { main.post { aviso("erro", "Não consegui abrir o microfone."); if (meu == num) parar() }; return@Thread }
-            val b = ShortArray(PASSO); val pacote = ByteArray(PASSO + 2).also { it[0] = 1; it[1] = meu.toByte() }
-            val vad = Vad(40)
-            try {
-                var zeros = 0; var passos = 0
-                while (meu == num && !Thread.currentThread().isInterrupted && lerCheio(r, b)) {
-                    val rms = Vad.rms(b, b.size)
-                    nivel = ((rms - vad.limiar * 0.5) / 5000).coerceIn(0.0, 1.0).toFloat()
-                    MuLaw.escrever(b, b.size, pacote, 2)
-                    con.som(pacote.copyOf())
-                    // microfone de verdade nunca dá zero puro por mais de 1 s: é o Android que calou
-                    passos++; if (rms == 0.0) zeros++
-                    if (passos == 30 && (zeros == passos || r.activeRecordingConfiguration?.isClientSilenced == true)) {
-                        main.post { if (meu == num) { aviso("mudo", "O Android não deixou o microfone abrir com a tela apagada. Toque para falar."); parar() } }; break
-                    }
-                    val v = vad.passo(rms)
-                    if (segurando) continue
-                    if (v == Vad.R.ACABOU) { main.post { if (meu == num) terminarFala() }; break }
-                    // na dúvida manda: quem decide se teve fala é o PC. Só na conversa contínua o silêncio encerra.
-                    if (v == Vad.R.NADA) { main.post { if (meu == num) { if (seguida) parar() else terminarFala() } }; break }
-                }
-            } finally { nivel = 0f; try { r.stop() } catch (_: Exception) {}; r.release() }
+            try { antes?.join(500) } catch (_: InterruptedException) { return@Thread }      // a gravação de antes precisa soltar o microfone
+            val vad = Vad(40); val fs = fontes(); var fim = Fim.MORREU
+            fun vale() = meu == num && !Thread.currentThread().isInterrupted
+            while (vale() && dTent < fs.size * 2) {
+                val f = fs[dTent % fs.size]; dTent++
+                val r = abrir(f.second)
+                if (r == null) { dErro = "${f.first} não abriu"; try { Thread.sleep(90) } catch (_: InterruptedException) { return@Thread }; continue }
+                dFonte = f.first
+                fim = captar(r, meu, vad)
+                if (fim == Fim.PRONTO || fim == Fim.CALADO) break
+                dErro = f.first + if (fim == Fim.MUDO) " só deu silêncio" else " parou"
+            }
+            if (fim == Fim.PRONTO || !vale()) return@Thread
+            diag()
+            val t = if (fim == Fim.MORREU) "O microfone não abriu. Feche outro app que esteja gravando e tente de novo."
+                    else "O Android calou o microfone com a tela apagada. Toque aqui para falar."
+            main.post { if (meu == num) { aviso(if (fim == Fim.MORREU) "erro" else "mudo", t); parar() } }
         }, "ouvido").apply { priority = Thread.MAX_PRIORITY; start() }
+    }
+
+    private fun captar(r: AudioRecord, meu: Int, vad: Vad): Fim {
+        val b = ShortArray(PASSO); val pacote = ByteArray(PASSO + 2).also { it[0] = 1; it[1] = meu.toByte() }
+        var zeros = 0; var passos = 0
+        try {
+            while (meu == num && !Thread.currentThread().isInterrupted) {
+                if (!lerCheio(r, b)) return if (meu == num && !Thread.currentThread().isInterrupted) Fim.MORREU else Fim.PRONTO
+                val rms = Vad.rms(b, b.size)
+                nivel = ((rms - vad.limiar * 0.5) / 5000).coerceIn(0.0, 1.0).toFloat()
+                passos++; if (rms == 0.0) zeros++
+                // microfone de verdade nunca dá zero puro: ou o Android calou, ou esta entrada não serve
+                if (passos == 15 && zeros == passos) return if (r.activeRecordingConfiguration?.isClientSilenced == true) Fim.CALADO else Fim.MUDO
+                MuLaw.escrever(b, b.size, pacote, 2)
+                if (con.som(pacote.copyOf())) dQuadros++
+                dPico = maxOf(dPico, rms.toInt())
+                if (dQuadros == 1 || dQuadros == 50) diag()
+                val v = vad.passo(rms)
+                if (segurando) continue
+                if (v == Vad.R.ACABOU) { main.post { if (meu == num) terminarFala() }; return Fim.PRONTO }
+                // na dúvida manda: quem decide se teve fala é o PC. Só na conversa contínua o silêncio encerra.
+                if (v == Vad.R.NADA) { main.post { if (meu == num) { if (seguida) parar() else terminarFala() } }; return Fim.PRONTO }
+            }
+            return Fim.PRONTO
+        } finally { nivel = 0f; try { r.stop() } catch (_: Exception) {}; r.release() }
     }
 
     /** Com fone, falar por cima interrompe. No alto-falante não: ele ouviria a si mesmo. */
     private fun vigiar(meu: Int) {
+        val antes = ouvido
         pararOuvido()
         ouvido = Thread({
-            val r = microfone() ?: return@Thread
+            antes?.join(400)
+            val r = fontes().firstNotNullOfOrNull { abrir(it.second) } ?: return@Thread
             val b = ShortArray(PASSO); val vad = Vad(40, vazioMs = 80_000, surdoMs = 0); var firme = 0
             try {
                 while (meu == num && estado == E.FALANDO && !Thread.currentThread().isInterrupted && lerCheio(r, b)) {
@@ -213,8 +273,9 @@ class Voz(
         val f = aparelhoDeFone()
         comFone = f != null
         if (f != null && android.os.Build.VERSION.SDK_INT >= 31) { am.mode = AudioManager.MODE_IN_COMMUNICATION; am.setCommunicationDevice(f) }
+        focoEm = SystemClock.elapsedRealtime()       // o próprio bipe mexe no foco: isso não encerra a conversa que acabou de começar
         foco = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attr())
-            .setOnAudioFocusChangeListener { if (it == AudioManager.AUDIOFOCUS_LOSS || it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) main.post { parar() } }
+            .setOnAudioFocusChangeListener { if (SystemClock.elapsedRealtime() - focoEm > 1500 && (it == AudioManager.AUDIOFOCUS_LOSS || it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)) main.post { parar() } }
             .build().also { am.requestAudioFocus(it) }
         falante = Falante(attr())
     }

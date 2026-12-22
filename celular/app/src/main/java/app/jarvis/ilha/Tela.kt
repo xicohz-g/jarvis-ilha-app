@@ -3,9 +3,9 @@ package app.jarvis.ilha
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.DownloadManager
 import android.content.ClipData
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -17,7 +17,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -26,6 +25,8 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -68,6 +69,10 @@ class Tela : Activity() {
                 override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse {
                     val c = r.url.path.orEmpty().trimStart('/').ifEmpty { "index.html" }
                     if (r.url.host != CASA || ".." in c) return nada()
+                    // imagem ao vivo e última foto: saem da memória, sem passar por arquivo
+                    (if (c == "vivo.jpg") srv?.quadro else if (c == "foto.jpg") srv?.foto else null)?.let {
+                        return WebResourceResponse("image/jpeg", null, 200, "ok", mapOf("Cache-Control" to "no-store"), it.inputStream())
+                    }
                     val tipo = when (c.substringAfterLast('.')) { "html" -> "text/html"; "js" -> "text/javascript"; "css" -> "text/css"; "ttf" -> "font/ttf"; "svg" -> "image/svg+xml"; else -> "application/octet-stream" }
                     return try { WebResourceResponse(tipo, "utf-8", assets.open(c)) } catch (_: Exception) { nada() }
                 }
@@ -77,7 +82,7 @@ class Tela : Activity() {
                 val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()); val t = i.getInsets(WindowInsets.Type.ime())
                 v.setPadding(0, 0, 0, 0)
                 val d = resources.displayMetrics.density
-                mandar(JSONObject().put("t", "bordas").put("cima", s.top / d).put("baixo", s.bottom / d).put("teclado", maxOf(0, t.bottom - s.bottom) / d))
+                mandar(JSONObject().put("t", "bordas").put("cima", s.top / d).put("baixo", s.bottom / d).put("teclado", maxOf(0, t.bottom - s.bottom) / d).put("esq", s.left / d).put("dir", s.right / d))
                 WindowInsets.CONSUMED
             }
         }
@@ -100,7 +105,7 @@ class Tela : Activity() {
         }
     }
 
-    override fun onStop() { srv?.let { it.visivel = false; it.tela = null }; nivel(false); super.onStop() }
+    override fun onStop() { srv?.let { it.con.mandar(JSONObject().put("t", "vivo").put("on", false)); it.visivel = false; it.tela = null }; mandar(JSONObject().put("t", "vivo").put("fim", "")); nivel(false); super.onStop() }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); receber(i) }
 
     @Deprecated("o Android 13+ usa o mesmo caminho por baixo")
@@ -124,7 +129,7 @@ class Tela : Activity() {
         mandar(JSONObject().put("t", "voz").put("e", "estado").put("estado", s.voz.estado.name.lowercase()))
         if (s.con.ligado) s.atualizar()
         val pm = getSystemService(PowerManager::class.java)
-        mandar(JSONObject().put("t", "permissoes").put("mic", temMic()).put("bateria", pm.isIgnoringBatteryOptimizations(packageName))
+        mandar(s.permissoes().put("t", "permissoes").put("bateria", pm.isIgnoringBatteryOptimizations(packageName))
             .put("avisos", getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()))
     }
 
@@ -148,6 +153,9 @@ class Tela : Activity() {
                 "texto" -> s.voz.comecar(texto = m.optString("texto"))
                 "parar" -> s.voz.parar()
             }
+            // a mão no PC e a imagem ao vivo passam direto: quem confere se a digital vale é o PC
+            "mao", "vivo" -> { m.remove("a"); m.put("t", a); if (a == "mao") m.put("a", m.remove("g")); s.con.mandar(m); if (m.has("on")) tela(m.optBoolean("on")) }
+            "girar" -> girar(m.optBoolean("deitado"))
             "trabalho" -> s.mandarTrabalho(m.optString("texto"), m.optString("quem"), m.optJSONArray("anexos") ?: JSONArray())
             "fila" -> s.mexerFila(m.optString("unico"), m.optBoolean("tirar"))
             "olhar" -> s.subir(m.getJSONObject("anexo")) { r ->
@@ -165,10 +173,30 @@ class Tela : Activity() {
             "vibrar" -> s.vibrar(m.optLong("ms", 15).coerceIn(5, 60))
             "copiar" -> getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Jarvis", m.optString("texto")))
             "permissao" -> when (m.optString("qual")) {
+                "camera" -> liberar(Manifest.permission.CAMERA)
+                "contatos" -> liberar(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
+                "lugar" -> liberar(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                "agenda" -> liberar(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+                "silencio" -> startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                "abrir" -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                "recados" -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                "tela" -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 "bateria" -> @SuppressLint("BatteryLife") { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
                 "assistente" -> startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
                 else -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }
+        }
+    }
+
+    /** Vendo o PC, a tela não apaga. */
+    private fun tela(acesa: Boolean) = if (acesa) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+    @SuppressLint("SourceLockedOrientationActivity")
+    private fun girar(deitado: Boolean) {
+        requestedOrientation = if (deitado) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        window.insetsController?.run {
+            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (deitado) hide(WindowInsets.Type.systemBars()) else show(WindowInsets.Type.systemBars())
         }
     }
 
@@ -177,10 +205,10 @@ class Tela : Activity() {
         d.remove("digital")
         val volta = { x: JSONObject -> mandar(x.put("t", "resp").put("i", i)) }
         val p = s.pedidos[d.optString("id")]
-        val precisa = (r == "aprovar" && d.optBoolean("sim") && p?.optString("tipo") in setOf("senha", "pagar")) ||
+        val precisa = r == "liberar" || (r == "aprovar" && d.optBoolean("sim") && p?.optString("tipo") in setOf("senha", "pagar")) ||
             (r == "cofre" && d.optString("acao") == "nivel" && d.optString("nivel") != "perguntar")
         if (!precisa) return s.con.pedir(r, d, volta)
-        digital(p?.optString("titulo") ?: "Mudar quando o Jarvis pode usar esta senha", { volta(JSONObject().put("ok", false).put("erro", "Sem a digital eu não libero.")) }) {
+        digital(if (r == "liberar") "Mexer no PC e ver a webcam por 30 minutos" else p?.optString("titulo") ?: "Mudar quando o Jarvis pode usar esta senha", { volta(JSONObject().put("ok", false).put("erro", "Sem a digital eu não libero.")) }) {
             s.con.pedir(r, d.put("digital", true), volta)
         }
     }
@@ -208,9 +236,7 @@ class Tela : Activity() {
         val u = s.aj.url + d.optString("caminho")
         if (o == "previa") return@pedir abrir(u)
         val nome = d.optString("nome")
-        getSystemService(DownloadManager::class.java).enqueue(DownloadManager.Request(Uri.parse(u)).setTitle(nome)
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Jarvis/$nome"))
+        s.baixar(d.optString("caminho"), nome)
         avisar("Baixando para a pasta Downloads, em Jarvis.")
     }
 
@@ -230,10 +256,11 @@ class Tela : Activity() {
 
     private fun ir(aba: String, tarefa: String) = mandar(JSONObject().put("t", "ir").put("aba", aba).put("tarefa", tarefa))
 
-    private fun falarQuandoLigar(vezes: Int = 24) {
+    /** Se ainda não ligou no PC, a própria voz espera a ligação e começa. */
+    private fun falarQuandoLigar() {
         val s = srv ?: return
-        if (!s.aj.pareado) { pediuVoz = false; return }
-        if (s.con.ligado || vezes == 0) { pediuVoz = false; if (!s.voz.ativa) comMic { s.voz.comecar() } } else main.postDelayed({ falarQuandoLigar(vezes - 1) }, 250)
+        pediuVoz = false
+        if (s.aj.pareado && !s.voz.ativa) comMic { s.voz.comecar() }
     }
 
     @Suppress("DEPRECATION")
@@ -264,7 +291,7 @@ class Tela : Activity() {
     // ── fotos e arquivos ──
     private fun anexar(tipo: String) {
         when (tipo) {
-            "camera" -> {
+            "camera" -> if (srv?.tem(Manifest.permission.CAMERA) != true) liberar(Manifest.permission.CAMERA) else {
                 fotoCamera = UUID.randomUUID().toString().take(8) + "-foto.jpg"
                 val u = Uri.parse("content://app.jarvis.ilha.fotos/$fotoCamera")
                 val i = Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -318,6 +345,16 @@ class Tela : Activity() {
         depoisDoMic = f; requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 5)
     }
 
+    /** Pede na hora; se o Android não mostra mais a pergunta, abre a página do app. */
+    private fun liberar(vararg p: String) {
+        val falta = p.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (falta.isEmpty()) return tudo()
+        val ja = getSharedPreferences("pedidas", MODE_PRIVATE)
+        if (ja.getBoolean(falta[0], false) && !shouldShowRequestPermissionRationale(falta[0]))
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        else { ja.edit().putBoolean(falta[0], true).apply(); requestPermissions(falta.toTypedArray(), 6) }
+    }
+
     private fun pedirPermissoes() {
         val l = buildList {
             add(Manifest.permission.RECORD_AUDIO)
@@ -329,6 +366,7 @@ class Tela : Activity() {
 
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) {
         srv?.visivel = true; if (pronta) tudo()
+        srv?.contarSobre()
         val f = depoisDoMic; depoisDoMic = null
         if (c == 5) { if (temMic()) f?.invoke() else avisar("Sem o microfone eu não ouço. Libere nas permissões do app.") }
     }

@@ -360,14 +360,15 @@ def clima(cidade: str = "") -> dict:
             return {"erro": f"Não achei a cidade {cidade}."}
         q = urllib.parse.urlencode({"latitude": g["latitude"], "longitude": g["longitude"],
                                     "current": "temperature_2m,weather_code,apparent_temperature",
-                                    "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+                                    "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset",
                                     "timezone": "auto", "forecast_days": 1})
         with urllib.request.urlopen(f"https://api.open-meteo.com/v1/forecast?{q}", timeout=8) as r:
             w = json.loads(r.read())
         cur, dia = w["current"], w["daily"]
         return {"cidade": g["name"], "temp": round(cur["temperature_2m"]), "sensacao": round(cur["apparent_temperature"]),
                 "ceu": CODIGOS.get(cur["weather_code"], "tempo variado"), "max": round(dia["temperature_2m_max"][0]),
-                "min": round(dia["temperature_2m_min"][0]), "chuva": dia["precipitation_probability_max"][0]}
+                "min": round(dia["temperature_2m_min"][0]), "chuva": dia["precipitation_probability_max"][0],
+                "nasce": dia.get("sunrise", [""])[0][-5:], "poe": dia.get("sunset", [""])[0][-5:]}
     try:
         return _cacheado("clima:" + cidade.lower(), 900, buscar)
     except Exception as e:

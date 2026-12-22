@@ -7,7 +7,6 @@ continua funcionando, só sem som.
 """
 from __future__ import annotations
 
-import base64
 import json
 import mimetypes
 import os
@@ -16,6 +15,7 @@ import re
 import subprocess
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -25,13 +25,12 @@ import aovivo
 import cerebros
 import cerebro
 import dados
-import meupc
+import funcoes
 import sistema
 import voz
 
 WEB = Path(__file__).resolve().parent / "web"
-GAVETA = dados.PASTA / "gaveta"
-VERSAO = "0.1"
+VERSAO = "2.0"
 
 HOST = None  # objeto com .falar(caminho_mp3, texto) e .comando(nome, dict)
 
@@ -239,8 +238,28 @@ def ao_ferramenta(nome: str, args: dict) -> str:
         return maos.fazer({k: v for k, v in args.items() if k != "confirmado"})
     if nome == "ver":
         import visao
-        ilha("trabalhando", "Olhando " + ("a câmera" if args.get("onde") == "camera" else "a tela"), icone="olho")
-        return visao.olhar(args.get("pergunta") or "", args.get("onde") or "tela")
+        onde = args.get("onde") or "tela"
+        ilha("trabalhando", "Olhando " + {"camera": "a webcam", "celular": "pela câmera do celular",
+                                          "tela_celular": "a tela do celular"}.get(onde, "a tela"), icone="olho")
+        if onde in ("celular", "tela_celular"):
+            import celular_mao
+            pronta, _FOTO_JA[0] = _FOTO_JA[0], None
+            if onde == "celular" and pronta and time.time() - pronta[0] < 25:
+                foto, arq = pronta[1].result()       # ele disse "olha isso": a câmera já abriu enquanto a IA pensava
+            else:
+                foto, arq = celular_mao.foto(onde == "tela_celular")
+            publicar("foto", {"nome": arq.name})
+            if args.get("_junto"):
+                return visao.vista(foto, "A foto ficou guardada no PC.")
+            return visao.olhar(args.get("pergunta") or "", imagem=foto) + f" (foto guardada no PC em {arq.parent.name}\\{arq.name})"
+        return visao.vista(visao.capturar(onde)) if args.get("_junto") else visao.olhar(args.get("pergunta") or "", onde)
+    if nome == "eu":
+        import eu
+        return eu.responder(args.get("pergunta") or "")
+    if nome == "funcao":
+        return _ferramenta_funcao(args)
+    if nome == "celular":
+        return _ferramenta_celular(args)
     if nome == "aprender_ia":
         import ias_web
         f = ias_web.aprender(args.get("nome") or "", args.get("endereco") or "", args.get("bom_para") or "")
@@ -259,6 +278,122 @@ def ao_ferramenta(nome: str, args: dict) -> str:
                              daemon=True).start()
         return ias.pedir(ia, args.get("pedido") or "", pasta=args.get("pasta") or "", ao_terminar=terminou)
     return f"ferramenta desconhecida: {nome}"
+
+
+# ---------------- funções que nascem na conversa ----------------
+def _sobre_ele() -> str:
+    d = dados.ler()
+    return "; ".join(m["texto"] for m in d["memorias"][-30:]) + "\nConversa de agora: " + " / ".join(
+        m["texto"][:200] for m in d["conversa"][-4:] if m["de"] == "eu")
+
+
+def _mudou_funcoes(fid: str = "", **mais) -> None:
+    publicar("funcoes", {"lista": funcoes.resumo(), "id": fid, **mais})
+
+
+def _ferramenta_funcao(a: dict) -> str:
+    acao, nome, texto = a.get("acao"), a.get("nome") or "", a.get("texto") or ""
+    if acao == "criar":
+        ilha("trabalhando", "Criando a função " + (nome or texto)[:40], icone="raio")
+        f = funcoes.criar((nome + ". " + texto).strip(". ") if texto else nome, _sobre_ele())
+        _mudou_funcoes(f["id"], nova=not f.get("ja_tinha"))
+        return (f"Ele já tinha a função {f['nome']}." if f.get("ja_tinha") else
+                f"Criei a função {f['nome']}, já está no PC e no celular. Registra: " + ", ".join(c["nome"] for c in f["campos"])
+                + ". Metas: " + (", ".join(m["nome"] for m in f["metas"]) or "nenhuma") + ". Conte em uma frase como usar por voz.")
+    if acao == "nao_quis":
+        funcoes.nao_quis(nome or texto)
+        return "Certo, não ofereço mais isso."
+    if acao == "registrar":
+        r = funcoes.registrar(nome, a.get("valores") or texto)
+    elif acao == "mudar":
+        f = funcoes.mudar(nome, texto)
+        r = f"Mudei {f['nome']}. Agora registra: " + ", ".join(c["nome"] for c in f["campos"])
+    elif acao == "ver":
+        return funcoes.dados_para_ia(nome)
+    elif acao == "desfazer":
+        r = funcoes.apagar_registro(nome)
+    elif acao == "tirar":
+        r = funcoes.tirar(nome)
+    else:
+        return "Tenho: " + funcoes.texto()
+    _mudou_funcoes()
+    return r
+
+
+def botao_funcao(nome: str, i: int) -> str:
+    """Os passos do botão já passaram por funcoes.conferir: só ação da lista segura."""
+    import celular_mao
+    import maos
+    f = funcoes.achar(nome)
+    saida = []
+    for p in f["botoes"][i]["passos"]:
+        t = p["tipo"]
+        if t == "perguntar":
+            saida.append(funcoes.perguntar(f["id"], p["texto"]))
+        elif t == "falar":
+            saida.append(p["texto"])
+        elif t == "abrir":
+            if not sistema.abrir(p["alvo"]):
+                saida.append(f"Não achei como abrir {p['alvo']}.")
+        elif t == "pc":
+            maos.fazer({k: v for k, v in p.items() if k != "tipo"})
+        elif t == "musica":
+            sistema.tecla_midia(p["cmd"])
+        elif t == "celular":
+            saida.append(celular_mao.fazer({k: v for k, v in p.items() if k != "tipo"}))
+        elif t == "lembrete":
+            novo_lembrete(p["texto"], time.time() + p["minutos"] * 60)
+    return " ".join(saida) or "Pronto."
+
+
+def _rota_funcoes(acao: str, c: dict) -> dict:
+    nome = str(c.get("id") or c.get("nome") or "")
+    if acao == "ver":
+        return {"ok": True, "funcao": funcoes.ver(nome)}
+    if acao == "modelos":
+        tem = {f["modelo"] for f in funcoes.ler()["funcoes"]}
+        return {"ok": True, "modelos": [{k: m[k] for k in ("modelo", "nome", "grupo", "icone", "cor")} for m in funcoes.modelos() if m["modelo"] not in tem]}
+    if acao == "criar":
+        f = funcoes.criar(str(c.get("texto") or nome), _sobre_ele())
+        _mudou_funcoes(f["id"], nova=not f.get("ja_tinha"))
+        return {"ok": True, "id": f["id"]}
+    r = ""
+    if acao == "registrar":
+        r = funcoes.registrar(nome, c.get("valores") or {}, float(c["quando"]) if c.get("quando") else None)
+    elif acao == "apagar":
+        r = funcoes.apagar_registro(nome, str(c.get("registro") or ""))
+    elif acao == "mudar":
+        funcoes.mudar(nome, str(c.get("texto") or ""))
+    elif acao == "tirar":
+        r = funcoes.tirar(nome)
+    elif acao == "marcar":
+        funcoes.marcar(nome, c.get("i"), str(c.get("texto") or ""))
+    elif acao == "botao":
+        r = botao_funcao(nome, int(c.get("i") or 0))
+    elif acao == "perguntar":
+        r = funcoes.perguntar(nome, str(c.get("texto") or "")[:500])
+    else:
+        return {"ok": True, "lista": funcoes.resumo()}
+    if acao not in ("botao", "perguntar"):
+        _mudou_funcoes(nome)
+    return {"ok": True, "texto": r}
+
+
+# ---------------- o celular nas mãos do Jarvis ----------------
+def _ferramenta_celular(a: dict) -> str:
+    import celular_mao
+    acao = a.get("acao") or ""
+    if acao in celular_mao.PEDE_SIM:
+        quem = celular_mao.fazer({**a, "conferir": True})       # acha o contato antes: o sim é para a pessoa certa
+        titulo = {"ligar": "Ligar pelo celular?", "responder": "Responder pelo celular?"}.get(acao, "Mandar no WhatsApp pelo celular?")
+        PENDENTES.append({"id": dados.novo_id(), "tipo": "celular", "titulo": titulo, "icone": "celular",
+                          "resumo": (quem + (" “" + str(a.get("texto"))[:220] + "”" if a.get("texto") else ""))[:300],
+                          "dados": dict(a), "sim": "Ligar" if acao == "ligar" else "Mandar", "nao": "Não"})
+        publicar("pendentes", {"lista": PENDENTES})
+        if ILHA.get("modo") in ("repouso", "aviso", "trabalhando"):
+            _mostrar_pendente()
+        return quem + " Preparei; ele confirma na tela do PC ou do celular."
+    return celular_mao.fazer(a)
 
 
 def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc", microfone=None) -> None:
@@ -310,14 +445,23 @@ def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc", 
 
 def conversar_celular(s) -> None:
     """Uma vez de conversa pelo celular (celular_voz.Sessao): a voz entra e sai por ela, o PC fica quieto."""
-    if not _ocupado.acquire(timeout=10):
-        return s.evento("erro", "Estou no meio de outra conversa no PC. Tenta de novo em instantes.")
+    fim = time.time() + 6
+    while not _ocupado.acquire(timeout=0.2):
+        if s.parar.is_set():             # ele já apertou de novo: esta vez não vale mais
+            return s.acabar()
+        if time.time() > fim:
+            s.evento("erro", "Estou no meio de outra conversa no PC. Tenta de novo em instantes.")
+            return s.acabar()
     try:
         _ORIGEM[0] = "celular"
         feito = _na_hora(s.texto, "celular")
         if feito:
             return s.evento("resposta", feito, ouvi=s.texto)
-        estado = dados.ler()
+        _FOTO_JA[0] = None
+        if s.texto and _OLHA.match(s.texto):
+            import celular_mao
+            _FOTO_JA[0] = (time.time(), _FOTOGRAFO.submit(celular_mao.foto))
+        estado = {**dados.ler(), "_origem": "celular"}
         ativas = _ativas()
 
         def fase(modo, texto="", **extra):
@@ -329,7 +473,8 @@ def conversar_celular(s) -> None:
             return consultar(c)
 
         def ferramenta_(nome, args):
-            s.evento("fase", _FASE_FERRAMENTA.get(nome, "Fazendo"), modo="trabalhando")
+            s.evento("fase", _FASE_VER.get(args.get("onde")) if nome == "ver" and args.get("onde") in _FASE_VER
+                     else _FASE_FERRAMENTA.get(nome, "Fazendo"), modo="trabalhando")
             return ao_ferramenta(nome, args)
 
         def gravar(ao_bloco):
@@ -373,7 +518,9 @@ def conversar_celular(s) -> None:
             ilha("repouso")
 
 
-_FASE_FERRAMENTA = {"ver": "Olhando a tela", "pc": "Mexendo no PC", "mandar_tarefa": "Passando o trabalho",
+_FASE_VER = {"celular": "Abrindo a câmera do celular", "tela_celular": "Vendo a tela do celular", "camera": "Olhando pela webcam"}
+_FASE_FERRAMENTA = {"ver": "Olhando a tela", "pc": "Mexendo no PC", "celular": "Mexendo no celular", "eu": "Olhando para mim mesmo",
+                    "funcao": "Cuidando da função", "mandar_tarefa": "Passando o trabalho",
                     "ver_trabalhos": "Vendo os trabalhos", "pedir_ia": "Falando com outra IA"}
 
 
@@ -525,10 +672,11 @@ def resolver_pendente(pid: str, mandar: bool, sempre: bool = False) -> dict:
         ilha("aviso", "Cancelado", sub="não mandei nada", icone="x", cor="ambar", dur=2.5)
         return {"ok": True}
     d = p["dados"]
-    if p["tipo"] == "maos":
+    if p["tipo"] in ("maos", "celular"):
+        import celular_mao
         import maos
         try:
-            r = maos.fazer({**d, "confirmado": True})
+            r = maos.fazer({**d, "confirmado": True}) if p["tipo"] == "maos" else celular_mao.fazer({**d, "confirmado": True})
             ilha("aviso", "Pronto", sub=r[:90], icone="ok", cor="verde", dur=3)
             return {"ok": True, "resultado": r}
         except Exception as e:
@@ -548,6 +696,9 @@ def resolver_pendente(pid: str, mandar: bool, sempre: bool = False) -> dict:
 
 # ---------------- gerente do Claude (o núcleo sempre ligado) ----------------
 _ORIGEM = ["pc"]
+_OLHA = re.compile(r"\W*olh[ae] (isso|isto|aqui)", re.I)
+_FOTO_JA: list = [None]                         # (quando, foto a caminho)
+_FOTOGRAFO = ThreadPoolExecutor(1)
 _ESTADOS_TXT = {"nova": "começando", "perguntando": "esperando sua resposta", "aguardando_sim": "esperando seu sim",
                 "na_fila": "na fila", "rodando": "trabalhando", "esperando_resposta": "o Claude perguntou algo",
                 "pronta": "pronto", "falhou": "parou com erro", "cancelada": "cancelado"}
@@ -939,10 +1090,6 @@ def executar(a: dict) -> None:
         if HOST:
             HOST.comando("abrir_app", {"pagina": a.get("nome") or "inicio"})
         publicar("ir", {"pagina": a.get("nome") or "inicio"})
-    elif t == "meupc":
-        if HOST:
-            HOST.comando("abrir_app", {"pagina": "meupc"})
-        publicar("ir", {"pagina": "meupc", "verificar": True})
     elif t == "humor_mascote":
         publicar("humor", {"expressao": a.get("expressao") or "feliz"})
 
@@ -971,9 +1118,12 @@ def nova_memoria(texto: str, grupo: str) -> None:
 
 
 # ---------------- relógio: lembretes e rotinas ----------------
-def _relogio() -> None:
+def _relogio(vale=lambda: True) -> None:
+    minuto = ""
     while True:
         time.sleep(1)
+        if not vale():
+            continue
         agora = time.time()
         avisos = []
 
@@ -998,9 +1148,13 @@ def _relogio() -> None:
                         and agora_dt.weekday() in (g.get("dias") or list(range(7)))
                         and not str(r.get("ultima", "")).startswith(hoje_)):
                     threading.Thread(target=rodar_rotina, args=(r["id"],), daemon=True).start()
+            if hhmm != minuto:
+                minuto = hhmm
+                avisos += [(nome, texto, "sino") for nome, texto in funcoes.lembretes_de(agora_dt)]
         except Exception:
             pass
         for titulo, texto, icone in avisos:
+            publicar("lembrete", {"titulo": titulo, "texto": texto})        # o celular também avisa
             ilha("aviso", titulo, sub=texto, icone=icone, cor="ambar", dur=7, som=True)
             threading.Thread(target=_falar_aviso, args=(f"{titulo}: {texto}",), daemon=True).start()
             time.sleep(0.2)
@@ -1048,55 +1202,6 @@ def _exemplo_voz(v: str) -> None:
         HOST.falar(str(mp3), texto, mudar_ilha=False)
 
 
-# ---------------- copiados ----------------
-_PARECE_SEGREDO = re.compile(r"^(?=.*\d)(?=.*[A-Za-z])[A-Za-z0-9_\-\.=+/]{24,}$")
-
-
-def novo_copiado(texto: str) -> None:
-    texto = (texto or "").strip()
-    if not texto or len(texto) > 20000:
-        return
-    if not dados.ler()["ajustes"].get("copiados", True):
-        return
-    if _PARECE_SEGREDO.match(texto):  # chave/token: não guarda
-        return
-
-    def f(d):
-        d["copiados"] = [c for c in d["copiados"] if c["texto"] != texto]
-        d["copiados"].insert(0, {"id": dados.novo_id(), "texto": texto, "t": dados.agora(), "fixo": False})
-        fixos = [c for c in d["copiados"] if c.get("fixo")]
-        soltos = [c for c in d["copiados"] if not c.get("fixo")][:60]
-        d["copiados"] = sorted(fixos + soltos, key=lambda c: -c["t"])
-    dados.mudar(f)
-    publicar("dados", {"parte": "copiados"})
-
-
-# ---------------- Meu PC ----------------
-_pc = {"rodando": False, "relatorio": None}
-
-
-def _verificar_pc() -> None:
-    if _pc["rodando"]:
-        return
-    _pc["rodando"] = True
-    ilha("trabalhando", "Verificando seu PC", icone="lupa")
-    try:
-        def prog(i, pct, txt):
-            publicar("pc", {"etapa": i, "pct": pct, "arquivo": txt})
-            with _ilha_trava:
-                ILHA["pct"] = pct
-            publicar("ilha", {**ILHA, "pct": pct})
-        rel = meupc.verificar(prog)
-        _pc["relatorio"] = rel
-        publicar("pc", {"fim": True, "relatorio": rel})
-        ilha("aviso", "Pronto, olhei tudo", sub=f"Saúde do PC: {rel['nota']}/100", icone="ok", cor="verde", dur=4)
-    except Exception as e:
-        publicar("pc", {"erro": str(e)[:200]})
-        ilha("repouso")
-    finally:
-        _pc["rodando"] = False
-
-
 # ---------------- celular e resumo ----------------
 def _celular_info(qr: bool = False) -> dict:
     import celular
@@ -1115,6 +1220,22 @@ def _celular_info(qr: bool = False) -> dict:
 
 
 _resumo_cache = {"t": 0.0, "v": {}}
+_clima = {"t": 0.0, "v": {}}
+
+
+def _clima_ja() -> dict:
+    """O último clima, sem esperar a internet: quem abre a tela não pode travar por causa do céu."""
+    if time.time() - _clima["t"] > 900 and dados.ler().get("conexoes_on", {}).get("clima", True):
+        _clima["t"] = time.time()
+
+        def buscar():
+            import conexoes
+            c = conexoes.clima()
+            if not c.get("erro"):
+                _clima["v"] = c
+                publicar("clima", c)
+        threading.Thread(target=buscar, daemon=True).start()
+    return _clima["v"]
 
 
 def _resumo() -> dict:
@@ -1199,13 +1320,22 @@ class Tratador(BaseHTTPRequestHandler):
             d = dados.ler()
             d["_"] = {"ilha": ILHA, "tem_chave": cerebro.tem_chave(), "versao": VERSAO, "hoje": _hoje(),
                       "modelos": cerebro.ESCOLHIVEIS, "pendentes": PENDENTES,
-                      "vozes": voz.VOZES, "pc": _pc["relatorio"], "pc_rodando": _pc["rodando"],
-                      "gravando": GRAVADOR.gravando(), "host": HOST is not None,
+                      "vozes": voz.VOZES, "host": HOST is not None, "funcoes": funcoes.resumo(), "clima": _clima_ja(),
                       "cerebros": cerebros.estado_lista(d.get("cerebro", {}).get("principal", "")),
                       "recursos": _recursos_resumo()}
             return self._json(d)
         if p == "/api/musica":
             return self._json(sistema.tocando())
+        if p == "/api/eu":
+            import eu
+            return self._json(eu.retrato())
+        if p.startswith("/fotos/"):
+            import celular_mao
+            alvo = celular_mao.PASTA_FOTOS / Path(p).name
+            return self._arquivo(alvo) if alvo.is_file() else self._json({"erro": "não achei"}, 404)
+        if p == "/api/fotos":
+            import celular_mao
+            return self._json({"fotos": celular_mao.ultimas()})
         if p == "/api/conexoes":
             import conexoes
             return self._json({**conexoes.estado_todas(), "ligadas": dados.ler().get("conexoes_on", {})})
@@ -1229,16 +1359,6 @@ class Tratador(BaseHTTPRequestHandler):
             if q:
                 return self._arquivo(q)
             return self._json({"erro": "sem QR"}, 404)
-        if p == "/api/gravar":
-            return self._json({"gravando": GRAVADOR.gravando(), "inicio": GRAVADOR.inicio,
-                               "ultimas": GRAVADOR.ultimas(), "tem_ffmpeg": bool(GRAVADOR.ffmpeg())})
-        if p == "/api/microfones":
-            return self._json({"lista": GRAVADOR.microfones()})
-        if p.startswith("/gaveta/"):
-            alvo = (GAVETA / p[len("/gaveta/"):]).resolve()
-            if GAVETA.resolve() in alvo.parents and alvo.is_file():
-                return self._arquivo(alvo)
-            return self._json({"erro": "não achei"}, 404)
         # arquivos da interface
         rel = p.lstrip("/") or "app.html"
         alvo = (WEB / rel).resolve()
@@ -1346,7 +1466,7 @@ class Tratador(BaseHTTPRequestHandler):
                 import recursos
                 recursos.mapear(forcar=True)
                 return {"ok": True, "recursos": _recursos_resumo()}
-            if secao in ("conversar", "cerebro", "funcoes", "entalho", "conexoes_on", "celular", "rosto"):
+            if secao in ("conversar", "cerebro", "entalho", "conexoes_on", "celular", "rosto"):
                 dados.mudar(lambda d: d.setdefault(secao, {}).update(val))
                 publicar("config", {"secao": secao, "valores": dados.ler()[secao]})
             return {"ok": True}
@@ -1432,10 +1552,19 @@ class Tratador(BaseHTTPRequestHandler):
                 else:
                     ilha("repouso")
             if acao == "aviso" and c.get("titulo"):
-                ilha("aviso", str(c["titulo"])[:120], icone="ok", cor="verde", dur=3)
+                ilha("aviso", str(c["titulo"])[:120], sub=str(c.get("sub") or "")[:160], icone=str(c.get("icone") or "ok"),
+                     cor="" if c.get("icone") else "verde", dur=5 if c.get("sub") else 3)
             if acao == "demo":
                 threading.Thread(target=_demo_ilha, args=(c.get("modo", "ouvindo"),), daemon=True).start()
             return {"ok": True}
+        if p == "/api/funcoes":
+            return _rota_funcoes(acao, c)
+        if p == "/api/celular_mao":
+            import celular_mao
+            if acao in ("foto", "print"):
+                _, arq = celular_mao.foto(acao == "print")
+                return {"ok": True, "foto": arq.name}
+            return {"ok": True, "texto": _ferramenta_celular({k: v for k, v in c.items() if k != "conferir"})}
         if p == "/api/tarefas":
             if acao == "nova":
                 nova_tarefa(c.get("texto", ""), c.get("quando", ""))
@@ -1469,23 +1598,6 @@ class Tratador(BaseHTTPRequestHandler):
                 dados.mudar(lambda d: d.__setitem__("memorias", [m for m in d["memorias"] if m["id"] != c.get("id")]))
                 publicar("dados", {"parte": "memorias"})
             return {"ok": True}
-        if p == "/api/copiados":
-            if acao == "copiar" and HOST:
-                HOST.comando("copiar", {"texto": c.get("texto", "")})
-            elif acao == "apagar":
-                dados.mudar(lambda d: d.__setitem__("copiados", [x for x in d["copiados"] if x["id"] != c.get("id")]))
-            elif acao == "fixar":
-                def f(d):
-                    for x in d["copiados"]:
-                        if x["id"] == c.get("id"):
-                            x["fixo"] = not x.get("fixo")
-                dados.mudar(f)
-            elif acao == "limpar":
-                dados.mudar(lambda d: d.__setitem__("copiados", [x for x in d["copiados"] if x.get("fixo")]))
-            publicar("dados", {"parte": "copiados"})
-            return {"ok": True}
-        if p == "/api/gaveta":
-            return self._gaveta(acao, c)
         if p == "/api/mascote":
             dados.mudar(lambda d: d["mascote"].update({k: v for k, v in c.items() if k in PADRAO_MASCOTE}))
             publicar("mascote", dados.ler()["mascote"])
@@ -1503,123 +1615,9 @@ class Tratador(BaseHTTPRequestHandler):
             return {"ok": True}
         if p == "/api/abrir":
             return {"ok": sistema.abrir(c.get("alvo", ""))}
-        if p == "/api/meupc":
-            if acao == "verificar":
-                threading.Thread(target=_verificar_pc, daemon=True).start()
-                return {"ok": True}
-            if acao == "limpar_temp":
-                r = meupc.limpar_temp()
-                ilha("aviso", "Temporários limpos", sub=f"{r['apagados']} arquivos fora", icone="ok", cor="verde", dur=4)
-                return {"ok": True, **r}
-            if acao == "esvaziar_lixeira":
-                r = meupc.esvaziar_lixeira()
-                ilha("aviso", "Lixeira vazia", icone="ok", cor="verde", dur=3)
-                return {"ok": True, **r}
-            if acao == "abrir_inicializacao":
-                subprocess.Popen(["cmd", "/c", "start", "ms-settings:startupapps"], creationflags=sistema.SEM_JANELA)
-                return {"ok": True}
-        if p == "/api/gravar":
-            if acao == "comecar":
-                r = GRAVADOR.comecar(int(c.get("fps") or 30), c.get("formato") or "mp4", c.get("microfone") or None,
-                                    c.get("area") or "tudo")
-                if r.get("ok"):
-                    ilha("gravando", "Gravando a tela", inicio=time.time())
-                    if HOST and c.get("esconder"):
-                        HOST.comando("fechar_app", {})
-                return r
-            if acao == "parar":
-                r = GRAVADOR.parar()
-                ilha("aviso", "Gravação salva", sub=f"{r.get('segundos', 0)} s em Vídeos\\Jarvis", icone="ok", cor="verde", dur=4)
-                publicar("gravar", {})
-                return r
-            if acao == "abrir_pasta":
-                sistema.PASTA_VIDEOS.mkdir(parents=True, exist_ok=True)
-                os.startfile(str(sistema.PASTA_VIDEOS))
-                return {"ok": True}
-            if acao == "abrir" and c.get("caminho"):
-                alvo = Path(c["caminho"]).resolve()
-                if sistema.PASTA_VIDEOS.resolve() in alvo.parents:
-                    os.startfile(str(alvo))
-                return {"ok": True}
         return {"ok": False, "erro": "rota desconhecida"}
 
-    def _gaveta(self, acao: str, c: dict):
-        GAVETA.mkdir(parents=True, exist_ok=True)
-        if acao == "arquivo":
-            nome = re.sub(r'[\\/:*?"<>|]+', "_", c.get("nome") or "arquivo")[:120]
-            destino = GAVETA / nome
-            i = 1
-            while destino.exists():
-                destino = GAVETA / f"{Path(nome).stem} ({i}){Path(nome).suffix}"
-                i += 1
-            destino.write_bytes(base64.b64decode(c.get("b64", "")))
-            item = {"id": dados.novo_id(), "tipo": "arquivo", "nome": destino.name, "bytes": destino.stat().st_size,
-                    "t": dados.agora()}
-            dados.mudar(lambda d: d["gaveta"].insert(0, item))
-        elif acao == "link":
-            url = (c.get("url") or "").strip()
-            tipo = "youtube" if re.search(r"youtu\.?be", url) else "instagram" if "instagram.com" in url else "link"
-            dados.mudar(lambda d: d["gaveta"].insert(0, {"id": dados.novo_id(), "tipo": tipo, "url": url,
-                                                         "nome": url, "t": dados.agora()}))
-        elif acao == "baixar":
-            threading.Thread(target=_baixar, args=(c.get("id"), c.get("como", "video")), daemon=True).start()
-        elif acao == "abrir":
-            item = next((g for g in dados.ler()["gaveta"] if g["id"] == c.get("id")), None)
-            if item:
-                if item.get("url") and item["tipo"] != "arquivo":
-                    sistema.abrir(item["url"])
-                else:
-                    alvo = (GAVETA / item["nome"]).resolve()
-                    if alvo.is_file() and GAVETA.resolve() in alvo.parents:
-                        subprocess.Popen(["explorer", "/select,", str(alvo)])
-        elif acao == "apagar":
-            def f(d):
-                for g in d["gaveta"]:
-                    if g["id"] == c.get("id") and g["tipo"] == "arquivo":
-                        alvo = (GAVETA / g["nome"]).resolve()
-                        if alvo.is_file() and GAVETA.resolve() in alvo.parents:
-                            try:
-                                alvo.unlink()
-                            except OSError:
-                                pass
-                d["gaveta"] = [g for g in d["gaveta"] if g["id"] != c.get("id")]
-            dados.mudar(f)
-        publicar("dados", {"parte": "gaveta"})
-        return {"ok": True}
-
-
 PADRAO_MASCOTE = set(dados.PADRAO["mascote"].keys())
-
-
-def _baixar(gid: str, como: str) -> None:
-    import shutil
-    item = next((g for g in dados.ler()["gaveta"] if g["id"] == gid), None)
-    exe = shutil.which("yt-dlp")
-    if not item or not item.get("url") or not exe:
-        ilha("aviso", "Não deu para baixar", sub="falta o yt-dlp" if not exe else "", icone="alerta", cor="vermelho", dur=4)
-        return
-    ilha("trabalhando", "Baixando " + ("a música" if como == "musica" else "o vídeo"), icone="baixar")
-    modelo = str(GAVETA / "%(title).80s.%(ext)s")
-    cmd = [exe, "--no-playlist", "-o", modelo, "--print", "after_move:filepath"]
-    cmd += ["-x", "--audio-format", "mp3"] if como == "musica" else ["-f", "mp4/best"]
-    cmd.append(item["url"])
-    try:
-        out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="ignore",
-                             timeout=900, creationflags=sistema.SEM_JANELA)
-        caminho = (out.stdout.strip().splitlines() or [""])[-1]
-        if caminho and os.path.isfile(caminho):
-            nome = os.path.basename(caminho)
-            dados.mudar(lambda d: d["gaveta"].insert(0, {"id": dados.novo_id(), "tipo": "arquivo", "nome": nome,
-                                                         "bytes": os.path.getsize(caminho), "t": dados.agora()}))
-            publicar("dados", {"parte": "gaveta"})
-            ilha("aviso", "Baixado na gaveta", sub=nome[:60], icone="ok", cor="verde", dur=4)
-        else:
-            ilha("aviso", "Não deu para baixar", sub=(out.stderr or "")[-80:], icone="alerta", cor="vermelho", dur=5)
-    except Exception as e:
-        ilha("aviso", "Não deu para baixar", sub=str(e)[:80], icone="alerta", cor="vermelho", dur=5)
-
-
-GRAVADOR = sistema.Gravador()
 
 
 def _recursos_resumo() -> dict:
@@ -1641,14 +1639,42 @@ def _aquecer_mapa() -> None:
         pass
 
 
+def _aquecer_voz() -> None:
+    """Carrega o que a primeira conversa ia esperar: a primeira resposta do dia sai tão rápida quanto as outras."""
+    time.sleep(3)
+    try:
+        import cv2  # noqa: F401
+        from google import genai
+        from google.genai import live, types  # noqa: F401
+
+        import ferramentas
+        genai.Client(api_key="aquecendo")
+        cerebro._contexto(dados.ler(), _ativas())
+        ferramentas.lista(set())
+    except Exception as e:  # noqa: BLE001
+        print("[aquecer]", str(e)[:120])
+
+
 def iniciar(porta: int = 8790) -> ThreadingHTTPServer:
     srv = ThreadingHTTPServer(("127.0.0.1", porta), Tratador)
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     threading.Thread(target=_relogio, daemon=True).start()
     threading.Thread(target=_aquecer_mapa, daemon=True).start()
+    threading.Thread(target=_aquecer_voz, daemon=True).start()
     threading.Thread(target=_nucleo_ligar, daemon=True).start()
     _ligar_celular()
+    return srv
+
+
+def iniciar_reserva(porta: int, vale) -> ThreadingHTTPServer:
+    """A mesma cabeça dentro do núcleo, para o celular falar com o Jarvis na hora mesmo com a ilha fechada."""
+    srv = ThreadingHTTPServer(("127.0.0.1", porta), Tratador)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True, name="reserva").start()
+    threading.Thread(target=_relogio, args=(vale,), daemon=True).start()
+    threading.Thread(target=_aquecer_mapa, daemon=True).start()
+    threading.Thread(target=_aquecer_voz, daemon=True).start()
     return srv
 
 
