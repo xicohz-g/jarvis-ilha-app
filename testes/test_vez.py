@@ -264,3 +264,21 @@ def test_so_barulho_nao_prende(pasta, monkeypatch):
         w.writeframes((np.random.default_rng(1).standard_normal(16000) * 60).astype("int16").tobytes())
     assert voz.tem_fala(b.getvalue()) is False
     assert voz.tem_fala(b"isto nem e audio") is True          # na dúvida, ouve
+
+
+def test_fala_longa_espera_o_fim_do_som(pasta, monkeypatch):
+    """O "terminei" do Gemini só vem quando a fala acabaria de tocar: resposta longa não pode virar queda."""
+    from types import SimpleNamespace as N
+    _vivo(monkeypatch)
+    fala = N(input_transcription=None, output_transcription=N(text="uma resposta comprida"), turn_complete=False)
+    fim = N(input_transcription=None, output_transcription=None, turn_complete=True)
+
+    async def receive(self):
+        yield _Msg(data=b"\0" * int(48000 * 1.2), server_content=fala)
+        await asyncio.sleep(1.0)
+        yield _Msg(server_content=fim)
+    monkeypatch.setattr(_Sessao, "receive", receive)
+    monkeypatch.setattr(aovivo, "PRIMEIRO_SINAL", 5)
+    monkeypatch.setattr(aovivo, "ENTRE_SINAIS", 0.3)
+    r = aovivo.conversar({"conversa": []}, set(), texto="conta", tocar=False, ao_audio=lambda b: None)
+    assert r["resposta"] == "uma resposta comprida"

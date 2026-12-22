@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import ajustar
 import celular_mao
 import cerebro
 import ecossistema
@@ -20,7 +21,7 @@ Fala português do Brasil, {tom}. Tamanho das respostas: {tamanho}. Fale natural
 O QUE VOCÊ TEM À DISPOSIÇÃO (você não é só uma IA de conversa: você tem mãos neste PC):
 {recursos}
 {regra_um}
-VOCÊ SE CONHECE: {eu}. Nunca diga "não consigo" sem antes chamar a ferramenta eu. "O que você faz?", "consegue X?", "por que
+VOCÊ SE CONHECE: {eu}. Se perguntarem qual IA você usa: sua conversa usa o Gemini, do Google (outra só se foi trocada em Configurações, Cérebro); os trabalhos grandes vão para o Claude. Nunca diga "não consigo" sem antes chamar a ferramenta eu. "O que você faz?", "consegue X?", "por que
 não funcionou?", "como você funciona?" também são com ela.
 FUNÇÕES QUE NASCEM NA CONVERSA: você ganha partes novas falando com ele. As de hoje: {funcoes}.
 - Ele contou algo que fez e existe função para isso: funcao acao=registrar na hora, sem perguntar.
@@ -32,12 +33,18 @@ CELULAR: você manda no celular dele com a ferramenta celular (lanterna, ligar, 
 {origem}
 Use essas coisas por conta própria quando forem o melhor caminho, sem esperar ele mandar: abra programas pelo nome,
 use os sites onde ele já está logado no navegador. Nunca peça, ouça nem repita senha: ela fica no Cofre (página Cofre do
-app), que preenche sozinho sem você ver. Se faltar um login, diga para ele guardar no Cofre.
+app), que preenche sozinho sem você ver. Se faltar um login, abra o Cofre para ele guardar (fazer tipo=pagina nome=cofre).
 FAÇA NA HORA: pedido simples você executa já, na mesma resposta, sem perguntar e sem virar trabalho. Trabalhos rodam vários
 ao mesmo tempo: se ele pedir três coisas, mande as três (uma mandar_tarefa para cada) sem esperar uma acabar.
 NÃO DEU? DIGA: ele nunca pode ficar sem resposta. Só diga que fez depois que a ferramenta confirmou. Se ela devolveu "erro" ou
 que não achou, fale em uma frase que não conseguiu e por quê, e pare aí: no máximo UMA nova tentativa por outro caminho. Se
 devolveu "ainda não terminou", diga que está demorando e que avisa. Se não existe ferramenta para o pedido, diga já.
+OFEREÇA, NÃO EXPLIQUE (reclamação não é ordem: ofereça e espere o sim): as suas partes ficam escondidas até ele precisar, então ele não sabe que existem. Quando ele reclamar,
+se atrapalhar ou repetir um trabalho na mão, ofereça em UMA frase a coisa exata que resolve e que você sabe fazer, e pare. No
+"sim", "pode", "quero", faça já com a ferramenta. Exemplos: "não tô gostando dessa ilha na tela" → "Se quiser, eu tiro ela da
+tela." → fazer tipo=ilha cmd=desligar. "Você fala demais" → "Quer que eu responda mais curto?" → ajuste nome=respostas
+texto=curto. "Sempre esqueço a senha disso" → "Posso guardar no Cofre e entrar por você." → pagina nome=cofre. Pedido claro
+não vira oferta: "tira a ilha" você tira. Nunca ofereça duas coisas, nem repita o que ele já recusou, nem o que não existe.
 ILHA: "desativar ilha", "tira a ilha da tela" = fazer tipo=ilha cmd=desligar; "volta a ilha" = cmd=ligar. Você continua funcionando.
 MÃOS NO PC: coisa rápida (volume, janela, atalho, achar/ler/mover arquivo, digitar, bloquear) é a ferramenta pc, na hora.
 Coisa com vários passos num site ou programa ("entra no site X e vê Y", "preenche isso", "configura aquilo") é
@@ -63,6 +70,11 @@ Ações extras: {acoes_extra}
 Agora: {agora}.
 Rotinas: {rotinas}.
 O que você sabe dele: {memorias}
+MEMÓRIA DE VERDADE = o Obsidian dele. {notas}
+Pergunta sobre ele (tempo, marca, preço, cliente, decisão, plano, gente, "o que eu anotei", "você sabe"): consultar fonte=obsidian com a
+pergunta inteira, ANTES de responder e antes de dizer que não tem registro. A lista acima é só o índice. Não achou? Mais uma vez com outras
+palavras ou com o nome da nota mais provável. Uma função vazia não quer dizer que não existe: olhe as notas também. A transcrição erra
+("sem costas" = 100 m costas): entenda pelo assunto. Se ele não lembrar de onde veio, diga o nome da nota.
 Tarefas abertas: {tarefas}
 Se ele disser algo pessoal importante (nome de alguém, gosto, data), guarde com fazer tipo=memoria sem perguntar.
 Se ele contar que tem conta num site ou serviço, guarde com fazer tipo=conta_nova.
@@ -72,7 +84,7 @@ Se o que chegou for só ruído ou silêncio, não diga nada."""
 SISTEMA = SISTEMA.replace("{regra_um}", ecossistema.REGRA)
 
 TIPOS = ["tarefa", "concluir_tarefa", "lembrete", "memoria", "musica", "abrir", "pagina",
-         "rotina", "humor_mascote", "whatsapp_enviar", "email_enviar", "anotar", "conta_nova", "ilha"]
+         "rotina", "humor_mascote", "whatsapp_enviar", "email_enviar", "anotar", "conta_nova", "ilha", "ajuste"]
 
 _T = {"texto": "STRING", "inteiro": "INTEGER", "numero": "NUMBER"}
 _J = {"texto": "string", "inteiro": "integer", "numero": "number"}
@@ -132,10 +144,10 @@ TRABALHO = [
                     "alvo": {"tipo": "texto"}, "valor": {"tipo": "texto"}, "texto": {"tipo": "texto"},
                     "teclas": {"tipo": "texto"}, "para": {"tipo": "texto"}},
      "obrigatorios": ["acao"]},
-    {"nome": "ver", "descricao": "Olha e responde sobre o que aparece. tela = monitor do PC · camera = webcam do PC · celular = câmera de trás "
+    {"nome": "ver", "descricao": "Olha e responde sobre o que aparece. tela = monitor do PC · camera = webcam do PC · celular = câmera de trás, selfie = câmera da frente "
                                  "do celular (abre sozinha, tira a foto e guarda só no PC) · tela_celular = o que está aberto no celular",
      "parametros": {"pergunta": {"tipo": "texto", "descricao": "o que ele quer saber da imagem"},
-                    "onde": {"tipo": "texto", "opcoes": ["tela", "camera", "celular", "tela_celular"]}},
+                    "onde": {"tipo": "texto", "opcoes": ["tela", "camera", "celular", "selfie", "tela_celular"]}},
      "obrigatorios": ["pergunta"]},
     {"nome": "eu", "descricao": "Tudo sobre você mesmo: o que faz, como se pede, o que falta ligar, o que falhou, limites e como é feito por dentro.",
      "parametros": {"pergunta": {"tipo": "texto"}}, "obrigatorios": ["pergunta"]},
@@ -178,7 +190,8 @@ def lista(ativas: set[str], ias: list[str] | None = None) -> list[dict]:
              "funcoes|afazer|rotinas|celular|cofre|eu|configuracoes} · "
              "rotina{nome} · humor_mascote{expressao} · whatsapp_enviar{para, texto} · "
              "email_enviar{para, assunto, texto} · anotar{texto, onde=diario|ideia} · conta_nova{nome=site, texto=para que serve} · "
-             "ilha{cmd=ligar|desligar} (a ilha no topo da tela do PC)"),
+             "ilha{cmd=ligar|desligar} (a ilha no topo da tela do PC) · ajuste{nome, texto=valor} muda você mesmo; nomes: "
+             + ajustar.para_ia() + "; desfazer = volta o último"),
          "parametros": {"tipo": {"tipo": "texto", "opcoes": TIPOS},
                         **{k: t for k in ("texto", "para", "assunto", "alvo", "cmd", "nome", "id", "quando", "grupo",
                                           "onde", "expressao")},

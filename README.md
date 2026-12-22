@@ -11,6 +11,11 @@ mascotinho que reage) e um **app que sai dela** quando você precisa de mais. Co
 - **Nunca te deixa esperando:** fale por cima quando quiser, a fala nova passa na frente. Se a IA ou uma ferramenta demorar ou
   falhar, ele diz isso e já está livre para a próxima.
 - **Ilha opcional:** "desativar ilha" tira ela da tela; o Jarvis segue no atalho, na janela e no ícone perto do relógio.
+- **Lembra pelo seu Obsidian:** acha a nota pelo assunto, mesmo com outra palavra, sem acento ou transcrita errado, e mostra o mapa
+  das suas notas. Nota marcada como sensível (🔒) só entra numa resposta se você perguntar dela.
+- **Muda quando você reclama:** "não tô gostando dessa ilha" vira "se quiser, eu tiro". Tamanho da resposta, voz, cor, tema, apelido e
+  regras suas mudam na conversa, com desfazer.
+- **Só mostra o que tem uso:** cofre, trabalhos, rotinas e o resto entram na barra quando você começa a usar.
 - **Uma ilha viva:** a tela inicial é um lugar com o céu da sua cidade agora. Cada função vira um marco e cada trabalho, um barco.
 - **Sabe de si mesmo:** "o que você sabe fazer?" responde com o que está ligado, o que falta ligar e o que falhou há pouco.
 - **Celular e PC juntos:** "olha isso" abre a câmera do celular e a foto vai só para o PC; no celular você vê a tela e a
@@ -47,7 +52,11 @@ mascotinho que reage) e um **app que sai dela** quando você precisa de mais. Co
 - Configurações em janela própria: Cérebro, Voz, Rotinas, Atalhos, Conexões e mais
 - Fala as respostas com voz neural (Edge TTS)
 
-## Instalar
+## Instalar pronto
+O instalador (`instalador/JarvisIlha.iss`, Inno Setup) leva o próprio Python, não pede administrador e, se achar uma cópia antiga, traz os
+dados dela. Na primeira abertura ele pede seu nome e a chave grátis do Gemini.
+
+## Instalar pelo código
 1. Instale o **Python 3.12** (python.org, marque "Add Python to PATH").
 2. Nesta pasta, abra o terminal e rode:
    ```

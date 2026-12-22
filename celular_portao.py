@@ -865,7 +865,7 @@ class Portao:
                 "conversa": self._conversa(est), "mascote": est.get("mascote") or {}, "ilha": bool(est),
                 "perfil": {k: (est.get("perfil") or {}).get(k, "") for k in ("nome", "assistente")},
                 "pc": os.environ.get("COMPUTERNAME", "PC"), "funcoes": (est.get("_") or {}).get("funcoes") or [],
-                "clima": (est.get("_") or {}).get("clima") or {}, "liberado": max(0, round(c.liberado - time.time())), **self._afazer(est)}
+                "clima": (est.get("_") or {}).get("clima") or {}, "liberado": max(0, round(c.liberado - time.time())), "uso": (est.get("_") or {}).get("uso") or {}, **self._afazer(est)}
 
     @staticmethod
     def _afazer(est: dict) -> dict:
@@ -994,6 +994,15 @@ class Portao:
             raise ValueError("isso só dá para fazer no PC")
         return {"logins": cofre.listar(), "usos": cofre.usos(30)}
 
+    def r_notas(self, d, c):
+        """Procurar e ler as notas dele. Só leitura."""
+        import notas
+        if d.get("nome"):
+            n = notas.ver(str(d["nome"]))
+            return {"nome": n["nome"], "pasta": n["pasta"], "texto": n["texto"][:20000]}
+        return {"notas": notas.estado()["notas"], "achados": [{"nome": a["nome"], "rel": a["rel"], "titulo": a["titulo"], "texto": a["linha"]}
+                                                              for a in notas.procurar(str(d.get("q") or "")[:200], 9)]}
+
     def r_ias(self, d, c):
         import ias_web
         return {"ias": [{k: f.get(k) for k in ("id", "nome", "bom_para", "tipo")} for f in ias_web.fichas()]}
@@ -1036,7 +1045,7 @@ class Portao:
 
     ROTAS = {
         "inicio": r_inicio, "tarefa": r_tarefa, "nova": r_nova, "aprovar": r_aprovar, "arquivo": r_arquivo,
-        "cofre": r_cofre, "ias": r_ias, "pc": r_pc, "pc_acao": r_pc_acao, "tela": r_tela, "olhar": r_olhar,
+        "cofre": r_cofre, "notas": r_notas, "ias": r_ias, "pc": r_pc, "pc_acao": r_pc_acao, "tela": r_tela, "olhar": r_olhar,
         "afazer": r_afazer, "funcoes": r_funcoes, "liberar": r_liberar, "mao": r_mao,
         "vivo": lambda s, d, c: {"livre": s._livre(c)}, "eu": lambda s, d, c: _ilha("/api/eu", timeout=40),
         "conversa": lambda s, d, c: {"conversa": s._conversa(_ilha_estado())},

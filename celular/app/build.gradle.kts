@@ -18,8 +18,8 @@ android {
         applicationId = "app.jarvis.ilha"
         minSdk = 30
         targetSdk = 35
-        versionCode = 6
-        versionName = "2.2"
+        versionCode = 7
+        versionName = "3.0"
     }
     // direto = instala tocando no arquivo; cabo = também lê mensagens e mexe na tela (o Android só aceita pelo cabo)
     flavorDimensions += "instala"

@@ -55,7 +55,7 @@ def test_olha_isso_ja_abre_a_camera_enquanto_a_ia_pensa(monkeypatch, tmp_path):
     import celular_mao
     import visao
     vezes = []
-    monkeypatch.setattr(celular_mao, "foto", lambda tela=False: (vezes.append(tela), (b"jpg", tmp_path / "Jarvis" / "a.jpg"))[1])
+    monkeypatch.setattr(celular_mao, "foto", lambda tela=False, frente=False: (vezes.append(tela), (b"jpg", tmp_path / "Jarvis" / "a.jpg"))[1])
     monkeypatch.setattr(visao, "olhar", lambda p, onde="tela", imagem=None: "uma maçã" if imagem == b"jpg" else "?")
     monkeypatch.setattr(servidor, "publicar", lambda *a, **k: None)
     monkeypatch.setattr(servidor, "ilha", lambda *a, **k: None)

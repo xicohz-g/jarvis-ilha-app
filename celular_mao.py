@@ -14,13 +14,14 @@ from pathlib import Path
 PASTA_FOTOS = Path.home() / "Pictures" / "Jarvis"
 ACOES = {
     "lanterna": "{valor=sim|nao}", "volume": "{valor=0-100}", "bateria": "", "achar": "toca bem alto para achar o celular",
-    "abrir_app": "{alvo}", "musica": "{alvo=música ou artista}", "midia": "{valor=tocar|pausar|proxima|anterior}",
+    "abrir_app": "{alvo} só abre", "musica": "{alvo=música ou artista}", "midia": "{valor=tocar|pausar|proxima|anterior}",
     "ligar": "{alvo=contato} (ele confirma)", "whatsapp": "{alvo=contato, texto} (ele confirma)",
     "responder": "{alvo=quem, texto} responde a notificação (ele confirma)", "mensagens": "{alvo=pessoa ou app, valor=minutos} o que chegou",
     "despertador": "{valor=HH:MM, texto}", "timer": "{valor=minutos, texto}", "nao_perturbe": "{valor=sim|nao ou minutos}",
     "onde": "onde o celular está", "casa": "distância até em casa", "definir_casa": "aqui é a casa", "navegar": "{alvo=destino} abre o mapa",
     "agenda": "{valor=dias}", "criar_evento": "{texto, quando=AAAA-MM-DD HH:MM, valor=minutos, alvo=local}",
     "ler_tela": "o que está escrito na tela do celular", "tocar": "{alvo=texto do botão}", "escrever": "{texto}", "rolar": "{valor=baixo|cima}",
+    "buscar": "{alvo=app, texto} abre o app já com a busca feita (YouTube, Spotify, Play Store, mapa, Google, Instagram…); use antes de tocar",
     "voltar": "", "inicio": "", "recentes": "",
     "mandar_texto": "{texto} vai para a área de transferência", "mandar_link": "{alvo=url} abre no celular",
     "mandar_arquivo": "{alvo=nome ou caminho no PC} baixa no celular",
@@ -82,6 +83,10 @@ def montar(a: dict) -> dict:
         except ValueError as e:
             raise ValueError("faltou o dia e a hora do compromisso") from e
         d.update(texto=texto or alvo, inicio=int(q.timestamp() * 1000), fim=int((q.timestamp() + _n(v, 60) * 60) * 1000), local=alvo if texto else "")
+    elif acao == "buscar":
+        if not alvo or not texto:
+            raise ValueError("faltou o app" if not alvo else "faltou o que buscar")
+        d.update(alvo=alvo, texto=texto[:200])
     elif acao in ("escrever", "mandar_texto"):
         if not texto:
             raise ValueError("faltou o texto")
@@ -119,9 +124,9 @@ def fazer(a: dict) -> str:
     return r.get("texto") or "Pronto."
 
 
-def foto(tela: bool = False) -> tuple[bytes, Path]:
+def foto(tela: bool = False, frente: bool = False) -> tuple[bytes, Path]:
     """Câmera do celular (ou a tela dele). Nada fica no celular: a imagem vem pela ligação e é guardada no PC."""
-    r = _mandar({"acao": "print" if tela else "foto"}, 20)
+    r = _mandar({"acao": "print"} if tela else {"acao": "foto", "frente": frente}, 20)
     if not r.get("jpg"):
         raise RuntimeError(r.get("texto") or "a foto não veio")
     b = base64.b64decode(r["jpg"])

@@ -34,7 +34,30 @@ def chaves() -> dict:
         return {}
 
 
+def salvar_gemini(chave: str) -> None:
+    """Confere com o Google antes de guardar: chave errada descoberta aqui, não na primeira conversa."""
+    k = "".join((chave or "").split())
+    if not 20 <= len(k) <= 200:
+        raise ValueError("Isso não parece uma chave do Gemini. Copie de novo no site, inteira.")
+    import urllib.error
+    import urllib.request
+    try:
+        urllib.request.urlopen(urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+                                                      headers={"x-goog-api-key": k}), timeout=12).read()
+    except urllib.error.HTTPError as e:
+        if e.code in (400, 401, 403):
+            raise ValueError("O Google não aceitou essa chave. Confira se copiou inteira.") from e
+    except OSError as e:
+        raise ValueError("Sem internet para conferir a chave. Tente de novo.") from e
+    arq = dados.PASTA / "chave.txt"
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    velhas = [l for l in arq.read_text(encoding="utf-8-sig").splitlines() if l.strip() and l.strip() != k] if arq.exists() else []
+    arq.write_text("\n".join([k, *velhas]), encoding="utf-8")
+
+
 def salvar_chaves(novas: dict) -> None:
+    if novas.get("gemini"):
+        salvar_gemini(novas["gemini"])
     atual = chaves()
     for k in ("claude", "openai"):
         if k in novas:
@@ -70,7 +93,7 @@ def estado_lista(principal: str = "") -> list[dict]:
     for c in CEREBROS:
         ok, motivo = _pronto(c["id"], ks)
         out.append({**c, "pronto": ok, "motivo": motivo, "em_uso": c["id"] == (principal or "gemini_live"),
-                    "chave_salva": bool(ks.get(c["id"]))})
+                    "chave_salva": bool(ks.get(c["id"])) or (c["id"] == "gemini_live" and cerebro.tem_chave())})
     return out
 
 

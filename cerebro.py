@@ -13,6 +13,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import dados
+
 # Reserva quando o Gemini ao vivo (aovivo.py) não conecta. Os 2.5 saíram do ar em 12/2026 (404).
 MODELOS_RAPIDO = ("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash", "gemini-3.8-flash")
 MODELOS_ESPERTO = ("gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest")
@@ -57,6 +59,8 @@ AÇÕES (use só quando ele pedir ou for óbvio):
 Agora: {agora}.
 Rotinas: {rotinas}.
 O que você sabe dele: {memorias}
+Notas dele no Obsidian: {notas}
+Pergunta sobre a vida, os números, os projetos ou as decisões dele: consulte "obsidian" antes de dizer que não sabe.
 Tarefas abertas: {tarefas}
 Se ele disser algo pessoal importante (nome de alguém, gosto, data), guarde com "memoria" sem perguntar.
 Mandar mensagem ou e-mail: você só PREPARA; ele confirma na tela. Diga "preparei, é só confirmar".
@@ -68,7 +72,7 @@ CONSULTAS = {
     "email": '- {"fonte":"email"} e-mails não lidos',
     "agenda": '- {"fonte":"agenda","dias":7} compromissos da agenda',
     "clima": '- {"fonte":"clima","termo":"cidade (opcional)"} tempo agora',
-    "obsidian": '- {"fonte":"obsidian","termo":"assunto"} procurar nas notas dele',
+    "obsidian": '- {"fonte":"obsidian","termo":"assunto"} procurar nas notas dele (termo = a pergunta com as palavras dele, ou o nome de uma nota para ler inteira)',
     "arquivos": '- {"fonte":"arquivos","termo":"parte do nome"} achar arquivo no PC',
     "pc": '- {"fonte":"pc"} uso de memória, processador e disco agora',
 }
@@ -80,35 +84,28 @@ ACOES_EXTRA = {
 
 
 def _pasta_agente() -> Path | None:
-    for pai in Path(__file__).resolve().parents:
-        # o Jarvis X instalado de verdade tem a config E o .venv (um worktree do git não tem nenhum dos dois)
-        if ((pai / "jarvis-x" / "motor" / "config" / "api_keys.json").exists()
-                and (pai / "jarvis-x" / "nucleo" / ".venv").is_dir()):
-            return pai
-    return None
+    return dados.pasta_agente()
 
 
 def _chave_propria() -> list[str]:
-    """Sem o Jarvis X: chave na variável GEMINI_API_KEY ou em dados/chave.txt (uma por linha)."""
+    """Chave na variável GEMINI_API_KEY ou em dados/chave.txt (uma por linha); a tela de boas-vindas grava nesse arquivo."""
     ks = [k.strip() for k in os.environ.get("GEMINI_API_KEY", "").split(",") if k.strip()]
-    arq = Path(__file__).resolve().parent / "dados" / "chave.txt"
+    arq = dados.PASTA / "chave.txt"
     if arq.exists():
         ks += [l.strip() for l in arq.read_text(encoding="utf-8-sig").splitlines() if l.strip()]
     return ks
 
 
 def chaves() -> list[str]:
+    ks = _chave_propria()
     raiz = _pasta_agente()
-    if not raiz:
-        return _chave_propria()
-    try:
-        d = json.loads((raiz / "jarvis-x/motor/config/api_keys.json").read_text(encoding="utf-8-sig"))
-    except Exception:
-        return []
-    ks = [k for k in (d.get("gemini_keys") or []) if isinstance(k, str) and k.strip()]
-    if d.get("gemini_api_key") and d["gemini_api_key"] not in ks:
-        ks.insert(0, d["gemini_api_key"])
-    return ks
+    if raiz:
+        try:
+            d = json.loads((raiz / "jarvis-x/motor/config/api_keys.json").read_text(encoding="utf-8-sig"))
+            ks += [d.get("gemini_api_key") or ""] + [k for k in (d.get("gemini_keys") or []) if isinstance(k, str)]
+        except Exception:  # noqa: BLE001
+            pass
+    return list(dict.fromkeys(k.strip() for k in ks if k and k.strip()))
 
 
 def tem_chave() -> bool:
@@ -130,7 +127,7 @@ def _contexto(estado: dict, ativas: set[str]) -> dict:
         "acoes_extra": "\n".join(v for k, v in ACOES_EXTRA.items() if k in ativas),
         "agora": datetime.now().strftime("%A, %d/%m/%Y %H:%M") + " (já é a hora do relógio dele; fale esta, sem converter fuso)",
         "memorias": mems if conv.get("usar_memoria", True) else "(ele pediu para não usar)",
-        "tarefas": tar,
+        "tarefas": tar, "notas": _notas() if "obsidian" in ativas else "(o Obsidian está desligado nas conexões)",
         "rotinas": ", ".join(r["nome"] for r in estado.get("rotinas", [])) or "nenhuma",
         "recursos": _recursos(),
         "ias_web": _ias_web(),
@@ -141,6 +138,14 @@ def _contexto(estado: dict, ativas: set[str]) -> dict:
 ORIGENS = {
     "celular": 'AGORA ele está falando pelo CELULAR: "olha isso", "o que é isso?", "lê isso" = ver com onde=celular, já. Só use a tela do PC se ele disser PC.',
     "pc": 'AGORA ele está no PC: "olha isso" = ver com onde=tela; se falar da câmera, onde=camera; se falar do celular, onde=celular.'}
+
+
+def _notas() -> str:
+    try:
+        import notas
+        return notas.resumo()
+    except Exception as e:  # noqa: BLE001 — a conversa continua sem as notas
+        return f"(não consegui abrir agora: {str(e)[:80]})"
 
 
 def _eu() -> str:

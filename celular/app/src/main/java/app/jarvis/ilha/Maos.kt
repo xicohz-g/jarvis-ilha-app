@@ -128,6 +128,7 @@ class Maos(private val ctx: Context) {
             "tocar" -> Dedos.comando(ctx, "tocar", alvo, "")
             "escrever" -> Dedos.comando(ctx, "escrever", "", texto)
             "rolar" -> Dedos.comando(ctx, "rolar", alvo, "")
+            "buscar" -> buscar(alvo, texto)
             "voltar", "inicio", "recentes" -> Dedos.comando(ctx, m.optString("acao"), "", "")
             "mandar_texto" -> {
                 principal.post { ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Jarvis", texto)) }
@@ -322,6 +323,20 @@ class Maos(private val ctx: Context) {
         val i = pm.getLaunchIntentForPackage(pkg) ?: return false to "O $rotulo não abre direto."
         abrir(i)
         return true to "Abri o $rotulo."
+    }
+
+    /** Abre o app já na busca. YouTube, Spotify, loja e mapa têm link próprio; nos outros eu acho a lupa e digito. */
+    private fun buscar(app: String, texto: String): Pair<Boolean, String> {
+        if (!podeAbrir()) return false to semAbrir
+        Alvo.link(app, texto) { Uri.encode(it) }?.let { (link, pkg) ->
+            val i = Intent(Intent.ACTION_VIEW, Uri.parse(link))
+            if (pkg.isNotEmpty() && instalado(pkg)) i.setPackage(pkg)
+            try { abrir(i); return true to "Busquei \"$texto\" no ${app.trim()}." } catch (_: android.content.ActivityNotFoundException) {}
+        }
+        val (ok, t) = abrirApp(app)
+        if (!ok) return false to t
+        val d = Dedos.instancia ?: return false to "$t Para eu buscar dentro dele, ligue Mexer na tela em Celular."
+        return d.buscar(texto).let { (b, r) -> b to "$t $r" }
     }
 
     private fun bateria(): Pair<Boolean, String> {

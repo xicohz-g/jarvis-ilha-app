@@ -14,7 +14,7 @@
     { id: "conversa", nome: "Conversa", icone: "chat", desc: "Escreva ou fale. Eu respondo aqui, na ilha e no celular.", fala: "qual a previsão pra amanhã?" },
     { id: "trabalhos", nome: "Trabalhos", icone: "foguete", desc: "Tudo que está sendo feito por mim ou por outra IA: andamento, perguntas, aprovações e entregas.", fala: "faz um site pra uma pizzaria, escuro e com WhatsApp" },
     { id: "cofre", nome: "Cofre", icone: "cadeado", desc: "Suas senhas ficam no Windows. Eu preencho no site, mas nunca vejo nem repito.", fala: "entra no meu Instagram e vê se tem mensagem" },
-    { id: "memoria", nome: "Memória", icone: "rede", desc: "O que eu sei sobre você, ligado como um mapa.", fala: "lembra que meu treino é às 18h" },
+    { id: "memoria", nome: "Memória", icone: "rede", desc: "Suas notas do Obsidian e o que você me contou. É daqui que eu respondo sobre você.", fala: "qual meu tempo de cem costas?" },
     { id: "afazer", nome: "A fazer", icone: "lista", desc: "Suas tarefas e o que eu vou te lembrar.", fala: "me lembra de beber água em 20 minutos" },
     { id: "rotinas", nome: "Rotinas", icone: "raio", desc: "Uma frase ou um horário e eu faço várias coisas de uma vez.", fala: "bom dia (roda a rotina)" },
     { id: "celular", nome: "Celular", icone: "celular", desc: "Seu celular daqui: câmera, tela, mensagens e arquivos.", fala: "olha isso pelo celular" },
@@ -106,25 +106,34 @@
 
   // ---------------- lado ----------------
   const recado = (t) => { let x = $("#recado"); if (!x) { x = document.createElement("div"); x.id = "recado"; x.setAttribute("role", "status"); janela.appendChild(x); } x.textContent = t; x.classList.add("on"); clearTimeout(S.tr); S.tr = setTimeout(() => x.classList.remove("on"), 3200); };
+  // cada parte só aparece no lado quando tem uso; por voz e pela busca (Ctrl K) todas continuam abrindo
+  const emUso = (id) => {
+    const d = S.d, u = d._.uso || {};
+    return { funcoes: (d._.funcoes || []).length, trabalhos: S.trab.some((t) => !FIM.includes(t.estado) || Date.now() / 1000 - (t.atualizada || 0) < 3 * 86400), cofre: u.cofre, memoria: u.notas || d.memorias.length,
+      afazer: abertas().length || d.lembretes.some((l) => !l.avisado), rotinas: d.rotinas.some((r) => r.ligada && r.gatilho?.tipo !== "manual"), celular: u.celular }[id] ?? true;
+  };
+  const refazNav = () => { if (S.nav && PAGINAS.filter((p) => p.id !== "eu" && (emUso(p.id) || S.pagina === p.id)).map((p) => p.id).join() !== S.nav.join()) montarNav(); };
   function montarNav() {
     let html = '<div class="marcador" id="marcador"></div>';
-    for (const p of PAGINAS) {
+    const novas = PAGINAS.filter((p) => p.id !== "eu" && (emUso(p.id) || S.pagina === p.id)), antes = S.nav; S.nav = novas.map((p) => p.id);
+    for (const p of novas) {
       html += `<button class="item" data-p="${p.id}">${ic(p.icone)}<span>${h(p.nome)}</span><b class="contador" data-cont="${p.id}" hidden></b></button>`;
     }
     $("#nav").innerHTML = html;
+    if (antes) S.nav.filter((id) => !antes.includes(id)).forEach((id) => $(`.item[data-p="${id}"]`, $("#nav")).classList.add("chegou"));
     $$(".item", $("#nav")).forEach((b) => b.onclick = () => ir(b.dataset.p));
-    $("#rodape-nav").innerHTML = `<button class="item" id="ir-config">${ic("engrenagem")}<span>Configurações</span></button>`;
-    $("#ir-config").onclick = () => abrirConfig();
+    $("#rodape-nav").innerHTML = `<button class="item" data-p="eu">${ic("olho")}<span>Tudo que eu faço</span></button><button class="item" id="ir-config">${ic("engrenagem")}<span>Configurações</span></button>`;
+    $("#ir-config").onclick = () => abrirConfig(); $('.item[data-p="eu"]').onclick = () => ir("eu");
     $$(".item").forEach((b) => b.classList.toggle("ativo", b.dataset.p === S.pagina));
     setTimeout(posicionarMarcador, 0);
   }
   function posicionarMarcador() {
     const at = $(`.item[data-p="${S.pagina}"]`), m = $("#marcador");
-    if (!at || !m) return;
+    if (!m) return; m.style.opacity = at && at.closest("#nav") ? 1 : 0; if (!at) return;
     m.style.transform = `translateY(${at.offsetTop}px)`; m.style.height = at.offsetHeight + "px";
   }
   function atualizarLado() {
-    const d = S.d;
+    const d = S.d; refazNav();
     $("#eu-nome").textContent = d.perfil.assistente || "Jarvis";
     const cont = { afazer: abertas().length + d.lembretes.filter((l) => !l.avisado).length,
       trabalhos: S.trab.filter((t) => !FIM.includes(t.estado)).length };
@@ -152,7 +161,7 @@
   function ir(id, extra = {}) {
     if (id === "tarefas" || id === "lembretes") id = "afazer";
     if (!P[id]) id = "inicio";
-    S.pagina = id;
+    S.pagina = id; refazNav();
     $$(".item").forEach((b) => b.classList.toggle("ativo", b.dataset.p === id));
     posicionarMarcador();
     if (paginaAtual && paginaAtual.sair) paginaAtual.sair();
@@ -216,10 +225,10 @@
     cheia: true, lugar: true,
     html() {
       return `<div id="lugar"></div><div class="ceu"><h1 id="oi"></h1><p id="oi-2"></p></div>
-        <div class="praia"><div data-pendentes>${pendentesHtml()}</div>${S.d._.tem_chave ? "" : `<div class="aviso-chave">${ic("alerta")} Falta a chave do Gemini. É grátis em aistudio.google.com/apikey: cole em <b>dados/chave.txt</b>.</div>`}${caixaPergunta(`Peça qualquer coisa ou aperte ${atalhoTxt()}`)}</div>`;
+        <div class="praia"><div data-pendentes>${pendentesHtml()}</div>${S.d._.tem_chave ? "" : `<div class="aviso-chave">${ic("alerta")} Ainda não tenho a chave do Gemini, então não consigo conversar. <button class="link" id="por-chave">Colocar agora</button></div>`}${caixaPergunta(`Peça qualquer coisa ou aperte ${atalhoTxt()}`)}</div>`;
     },
     montar(el) {
-      ligarPergunta(el); ligarPendentes(el);
+      ligarPergunta(el); ligarPendentes(el); const pc = $("#por-chave"); if (pc) pc.onclick = boasVindas;
       this.cena = Cena.montar($("#lugar"), { falar: () => J.api.post("/api/ouvir", { acao: S.ilha.modo === "ouvindo" ? "parar" : "comecar" }), funcao: (id) => ir("funcoes", { id }), barco: (id) => { PG.trabalhos.sel = id; ir("trabalhos"); },
         texto: (claro) => $("#pagina").classList.toggle("dia", !claro) });
       this.cena.dados({ x: .6, chao: .7, largura: .74, barcoY: .16, icone: Partes.icone, mascote: S.d.mascote });
@@ -647,124 +656,75 @@
     atualizar(parte) { if (parte === "tarefas" || parte === "lembretes") this.preencher(); },
   };
 
-  // ---------- Memória (mapa) ----------
-  const GRUPOS = { pessoas: ["Pessoas", "#FF7FA0"], gostos: ["Gostos", "#FFC44D"], trabalho: ["Trabalho", "#66D4FF"], saude: ["Saúde", "#4BE38B"], outras: ["Outras coisas", "#B9A6FF"] };
+  // ---------- Memória: as notas dele e o que eu guardei ----------
+  const CORES_PASTA = ["#66D4FF", "#FFC44D", "#FF7FA0", "#4BE38B", "#B9A6FF", "#FF9A4D", "#5FE0CF", "#E58BE8", "#9DB4D8", "#D8E06A"];
+  /** O básico do que o Obsidian escreve, sem deixar passar HTML da nota. */
+  function md(t) {
+    const linha = (x) => h(x).replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, a, b) => `<button class="liga" data-liga="${a.split("#")[0]}">${b || a}</button>`).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "<code>$1</code>");
+    let out = "", tab = [], cod = null;
+    const fecha = () => { if (!tab.length) return; const l = tab.filter((x) => !/^\s*\|[\s:|-]+\|?\s*$/.test(x)).map((x) => x.trim().replace(/^\||\|$/g, "").split("|")); out += `<div class="rola"><table>${l.map((c, i) => `<tr>${c.map((k) => i ? `<td>${linha(k.trim())}</td>` : `<th>${linha(k.trim())}</th>`).join("")}</tr>`).join("")}</table></div>`; tab = []; };
+    for (const x of t.split("\n")) {
+      if (/^\s*```/.test(x)) { fecha(); if (cod === null) cod = []; else { out += `<pre>${h(cod.join("\n"))}</pre>`; cod = null; } continue; }
+      if (cod !== null) { cod.push(x); continue; }
+      if (/^\s*\|/.test(x)) { tab.push(x); continue; } fecha(); let m;
+      if ((m = x.match(/^(#{1,6})\s+(.+)/))) out += `<h4 class="n${Math.min(3, m[1].length)}">${linha(m[2])}</h4>`;
+      else if ((m = x.match(/^(\s*)[-*]\s+(?:\[([ xX])\]\s+)?(.+)/))) out += `<p class="li" style="--f:${Math.min(3, Math.floor(m[1].length / 2))}">${m[2] === undefined ? "" : m[2] === " " ? "☐ " : "☑ "}${linha(m[3])}</p>`;
+      else if (x.trim() && !/^\s*---+\s*$/.test(x)) out += `<p>${linha(x.replace(/^>\s?/, ""))}</p>`;
+    }
+    fecha(); if (cod) out += `<pre>${h(cod.join("\n"))}</pre>`; return out;
+  }
   PG.memoria = {
-    acoes: () => `<div class="chips"><button class="chip ${PG.memoria.lista ? "" : "on"}" data-vis="mapa">Mapa</button><button class="chip ${PG.memoria.lista ? "on" : ""}" data-vis="lista">Lista</button></div>`,
+    aba: "notas", d: null,
     html() {
       const n = S.d.memorias.length;
-      return `${this.lista ? `<div class="cartao" style="padding:6px 18px"><div class="lista" id="mem-lista"></div></div>`
-        : `<div class="mem-palco" id="mem-palco"><canvas id="mem-canvas"></canvas><div class="mem-dica" id="mem-dica"></div>
-          <div class="mem-legenda">${Object.values(GRUPOS).map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>
-          <div class="mini-t" style="position:absolute;right:14px;top:12px">${n} ${n === 1 ? "lembrança" : "lembranças"}</div></div>`}
-        <form class="mem-guardar" id="mem-form"><input class="campo" id="mem-txt" placeholder="Guardar algo importante (ex.: minha namorada se chama Ana)" maxlength="200">
-          <select class="campo" id="mem-grupo" style="width:160px">${Object.entries(GRUPOS).map(([k, [n]]) => `<option value="${k}">${n}</option>`).join("")}</select>
-          <button class="botao">Guardar</button></form>`;
+      return `<div class="mem-topo"><form id="mem-busca"><input class="campo" placeholder="Procure do seu jeito: tempo de costas, preço do site…" aria-label="Procurar nas notas" autocomplete="off">${ic("lupa")}</form>
+        <div class="chips"><button class="chip ${this.aba === "notas" ? "on" : ""}" data-aba-m="notas">Suas notas</button><button class="chip ${this.aba === "lista" ? "on" : ""}" data-aba-m="lista">Guardei de conversas${n ? ` (${n})` : ""}</button></div></div>
+        ${this.aba === "lista" ? `<div class="cartao" style="padding:6px 18px"><div class="lista" id="mem-lista"></div></div>` : `<div class="mem-area" id="mem-area"><div class="mem-palco" id="mem-palco"></div><aside class="mem-nota" id="mem-nota" hidden></aside></div>`}`;
     },
-    montar(el) {
-      $$("[data-vis]", el).forEach((b) => b.onclick = () => { this.lista = b.dataset.vis === "lista"; ir("memoria"); });
-      $("#mem-form").onsubmit = (e) => {
-        e.preventDefault(); const t = $("#mem-txt").value.trim(); if (!t) return;
-        J.api.post("/api/memorias", { acao: "nova", texto: t, grupo: $("#mem-grupo").value }); $("#mem-txt").value = "";
+    montar(el, extra) {
+      $$("[data-aba-m]", el).forEach((b) => b.onclick = () => { this.aba = b.dataset.abaM; ir("memoria"); });
+      const f = $("#mem-busca"), i = $("input", f); let t;
+      f.onsubmit = (e) => { e.preventDefault(); this.procurar(i.value); };
+      i.oninput = () => { clearTimeout(t); t = setTimeout(() => this.procurar(i.value), 220); };
+      if (this.aba === "lista") { this.lista(); $("#mem-lista").onclick = (e) => { const b = e.target.closest("[data-apagar]"); if (b) J.api.post("/api/memorias", { acao: "apagar", id: b.dataset.apagar }); }; return; }
+      $("#mem-nota").onclick = (e) => {
+        const b = e.target.closest("button"); if (!b) return; const D = b.dataset;
+        if ("fecha" in D) this.fechar(); else if (D.nota) this.abrir(D.nota); else if (D.fora) J.api.post("/api/abrir", { alvo: "obsidian://open?path=" + encodeURIComponent(D.fora) });
+        else if (D.liga) { const id = this.mapa?.quem(D.liga.split("/").pop()); id ? this.abrir(id) : recado("Essa nota ainda não existe."); }
       };
-      if (this.lista) this.preencherLista(); else this.mapa();
-      el.addEventListener("click", (e) => { const b = e.target.closest("[data-apagar]"); if (b) J.api.post("/api/memorias", { acao: "apagar", id: b.dataset.apagar }); });
+      this.carregar(extra.nota);
     },
-    preencherLista() {
-      const ms = S.d.memorias.slice().reverse();
-      $("#mem-lista").innerHTML = ms.map((m) => `<div class="linha"><i style="width:9px;height:9px;border-radius:50%;background:${(GRUPOS[m.grupo] || GRUPOS.outras)[1]};flex:none"></i>
-        <div class="t"><div>${h(m.texto)}</div><div class="mini-t">${(GRUPOS[m.grupo] || GRUPOS.outras)[0]}</div></div>
-        <div class="acoes-l"><button class="icone-bt" data-apagar="${m.id}" title="Esquecer">${ic("lixo")}</button></div></div>`).join("") || `<div class="vazio">Ainda não sei nada sobre você. Conte algo abaixo.</div>`;
+    async carregar(nota) {
+      const p = $("#mem-palco"); let d; try { d = await J.api.get("/api/notas"); } catch (_) { d = { nos: [] }; } if (!p.isConnected) return; this.d = d;
+      if (!d.nos.length) {
+        p.innerHTML = `<div class="mem-vazio"><h3>${d.desligado ? "O Obsidian está desligado para mim" : d.conectado ? "Essa pasta ainda não tem notas" : "Ainda não achei suas notas"}</h3><p>${d.desligado ? "Ligue em Configurações, O que ele pode ver." : "Se você usa o Obsidian, cole aqui o caminho da pasta. Eu só leio no seu PC."}</p>${d.desligado ? "" : `<form id="mem-pasta" class="linha-campo"><input class="campo" placeholder="C:\\Users\\você\\Notas" aria-label="Pasta das notas" value="${h(d.pasta || "")}"><button class="botao">Usar esta pasta</button></form>`}</div>`;
+        const f = $("#mem-pasta"); if (f) f.onsubmit = async (e) => { e.preventDefault(); const r = await J.api.post("/api/notas", { pasta: $("input", f).value }); r.ok ? this.carregar() : recado(r.erro); };
+        return;
+      }
+      const ps = Object.entries(d.nos.reduce((o, n) => (o[n.pasta] = (o[n.pasta] || 0) + 1, o), {})).sort((a, b) => b[1] - a[1]).map((x) => x[0]), cor = (x) => CORES_PASTA[ps.indexOf(x) % CORES_PASTA.length];
+      this.mapa = Mapa.montar(p, d, { cor, claro: () => S.d.ajustes.tema === "claro", abrir: (id) => id ? this.abrir(id) : this.fechar() });
+      p.insertAdjacentHTML("beforeend", `<div class="mem-legenda">${ps.slice(0, 8).map((x) => `<span><i style="background:${cor(x)}"></i>${h(x)}</span>`).join("")}</div>`);
+      const q = $("#mem-busca input").value; if (nota) this.abrir(nota); else if (q) this.procurar(q);
     },
-    mapa() {
-      const cv = $("#mem-canvas"), ctx = cv.getContext("2d"), dica = $("#mem-dica");
-      const nos = [], laços = [];
-      const W = () => cv.clientWidth, H = () => cv.clientHeight;
-      const dpr = window.devicePixelRatio || 1;
-      const ajustar = () => { cv.width = W() * dpr; cv.height = H() * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
-      ajustar();
-      const centro = { id: "eu", rot: S.d.perfil.nome, r: 15, cor: "#ffffff", x: W() / 2, y: H() / 2, vx: 0, vy: 0, fixo: false, tipo: "eu" };
-      nos.push(centro);
-      const hubs = {};
-      Object.entries(GRUPOS).forEach(([k, [n, cor]], i) => {
-        const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
-        const no = { id: k, rot: n, r: 9, cor, x: W() / 2 + Math.cos(a) * 130, y: H() / 2 + Math.sin(a) * 110, vx: 0, vy: 0, tipo: "hub" };
-        hubs[k] = no; nos.push(no); laços.push([centro, no, 125]);
-      });
-      const porId = {};
-      const sincronizar = () => {
-        for (const m of S.d.memorias) {
-          if (porId[m.id]) continue;
-          const hub = hubs[m.grupo] || hubs.outras;
-          const no = { id: m.id, rot: m.texto, r: 5.5, cor: hub.cor, x: hub.x + (Math.random() - .5) * 30, y: hub.y + (Math.random() - .5) * 30, vx: 0, vy: 0, tipo: "folha", nasce: performance.now() };
-          porId[m.id] = no; nos.push(no); laços.push([hub, no, 58]);
-        }
-        const vivos = new Set(S.d.memorias.map((m) => m.id));
-        for (let i = nos.length - 1; i >= 0; i--) if (nos[i].tipo === "folha" && !vivos.has(nos[i].id)) { delete porId[nos[i].id]; nos.splice(i, 1); }
-        for (let i = laços.length - 1; i >= 0; i--) if (!nos.includes(laços[i][1])) laços.splice(i, 1);
-      };
-      sincronizar();
-      this.sincronizar = sincronizar;
-      let arrastando = null, sobre = null, t0 = performance.now();
-      const pos = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-      const achar = (x, y) => nos.slice().reverse().find((n) => (n.x - x) ** 2 + (n.y - y) ** 2 < (n.r + 6) ** 2);
-      cv.onmousedown = (e) => { const [x, y] = pos(e); arrastando = achar(x, y); if (arrastando) cv.style.cursor = "grabbing"; };
-      window.addEventListener("mouseup", () => { arrastando = null; cv.style.cursor = "grab"; });
-      cv.onmousemove = (e) => {
-        const [x, y] = pos(e);
-        if (arrastando) { arrastando.x = x; arrastando.y = y; arrastando.vx = arrastando.vy = 0; }
-        sobre = achar(x, y);
-        if (sobre && sobre.tipo === "folha") { dica.textContent = sobre.rot; dica.style.left = sobre.x + "px"; dica.style.top = sobre.y + "px"; dica.style.opacity = 1; }
-        else dica.style.opacity = 0;
-      };
-      cv.onmouseleave = () => { sobre = null; dica.style.opacity = 0; };
-      const passo = (agora) => {
-        if (!document.body.contains(cv)) return;
-        if (cv.width !== Math.round(W() * dpr)) ajustar();
-        const t = (agora - t0) / 1000;
-        // forças
-        for (let i = 0; i < nos.length; i++) for (let j = i + 1; j < nos.length; j++) {
-          const a = nos[i], b = nos[j]; let dx = b.x - a.x, dy = b.y - a.y; let d2 = dx * dx + dy * dy + .01;
-          if (d2 > 90000) continue; const f = (a.tipo === "folha" || b.tipo === "folha" ? 340 : 1700) / d2; const d = Math.sqrt(d2);
-          dx /= d; dy /= d; a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f;
-        }
-        for (const [a, b, L] of laços) {
-          const dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1, f = (d - L) * (b.tipo === "folha" ? .03 : .012);
-          a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
-        }
-        for (const n of nos) {
-          n.vx += (W() / 2 - n.x) * .0009; n.vy += (H() / 2 - n.y) * .0009;
-          n.vx += Math.sin(t * .7 + n.x * .01) * .012; n.vy += Math.cos(t * .6 + n.y * .01) * .012; // flutuar
-          if (n === arrastando) continue;
-          n.vx *= .86; n.vy *= .86; n.x += n.vx; n.y += n.vy;
-          n.x = Math.max(n.r + 4, Math.min(W() - n.r - 4, n.x)); n.y = Math.max(n.r + 4, Math.min(H() - n.r - 30, n.y));
-        }
-        // desenho
-        ctx.clearRect(0, 0, W(), H());
-        for (const [a, b] of laços) {
-          const g = ctx.createLinearGradient(a.x, a.y, b.x, b.y); g.addColorStop(0, a.cor + "55"); g.addColorStop(1, b.cor + "55");
-          ctx.strokeStyle = g; ctx.lineWidth = a.tipo === "eu" ? 1.6 : 1; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-        }
-        const claro = document.documentElement.dataset.tema === "claro";
-        for (const n of nos) {
-          let r = n.r; if (n.nasce) { const k = Math.min(1, (agora - n.nasce) / 600); r *= 1 + Math.sin(k * Math.PI) * .9; if (k >= 1) n.nasce = 0; }
-          if (n === sobre) r *= 1.35;
-          ctx.save(); ctx.shadowColor = n.cor; ctx.shadowBlur = n.tipo === "folha" ? 10 : 22;
-          ctx.fillStyle = n.tipo === "eu" && claro ? "#20232b" : n.cor; ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-          if (n.tipo !== "folha") {
-            ctx.font = `600 ${n.tipo === "eu" ? 13 : 11.5}px Bahnschrift, Segoe UI`; ctx.textAlign = "center";
-            ctx.fillStyle = claro ? "#20232b" : "#e9eaee"; ctx.fillText(n.rot, n.x, n.y + r + 15);
-          }
-        }
-        requestAnimationFrame(passo);
-      };
-      requestAnimationFrame(passo);
+    async procurar(q) {
+      q = q.trim(); if (this.aba === "lista") return this.lista(q); if (!this.mapa) return; const vez = this.vez = (this.vez || 0) + 1;
+      if (!q) { this.fechar(); return this.mapa.acender(null); }
+      const r = await J.api.get("/api/notas?q=" + encodeURIComponent(q)), c = $("#mem-nota"); if (vez !== this.vez || !c) return;
+      const l = r.achados || []; this.mapa.escolher(null); this.mapa.acender(l.length ? [...new Set(l.map((a) => a.rel))] : null); c.hidden = false; $("#mem-area").classList.add("com");
+      c.innerHTML = l.length ? l.map((a) => `<button class="mem-achado" data-nota="${h(a.rel)}"><b>${h(a.nome)}</b>${a.titulo && a.titulo !== a.nome ? `<small>${h(a.titulo)}</small>` : ""}<span>${h(a.texto.replace(/[#*|>`\[\]]/g, " ").replace(/\s*-{3,}\s*/g, " ").replace(/\s+/g, " ").trim())}</span></button>`).join("") : `<div class="vazio">Não achei nada com “${h(q)}”. Tente outra palavra do assunto.</div>`;
     },
-    atualizar(parte) {
-      if (parte !== "memorias") return;
-      if (this.lista) this.preencherLista(); else if (this.sincronizar) this.sincronizar();
-      const c = $(".mem-palco .mini-t"); if (c) { const n = S.d.memorias.length; c.textContent = `${n} ${n === 1 ? "lembrança" : "lembranças"}`; }
+    async abrir(id) {
+      const n = await J.api.get("/api/nota?id=" + encodeURIComponent(id)), c = $("#mem-nota"); if (n.erro || !c) return recado(n.erro || "Não abriu.");
+      this.mapa?.escolher(this.d.nos.find((x) => x.id === id || x.nome === n.nome)?.id); c.hidden = false; $("#mem-area").classList.add("com");
+      c.innerHTML = `<div class="mem-cab"><div><h3>${h(n.nome)}</h3><small>${h(n.pasta || "Geral")}, mudou ${new Date(n.t * 1000).toLocaleDateString("pt-BR", { day: "numeric", month: "long" })}</small></div><button class="icone-bt" data-fecha title="Fechar">${ic("x")}</button></div><div class="md">${md(n.texto.replace(/^#\s+.+\n?/, ""))}</div><button class="botao sec" data-fora="${h(n.caminho)}">Abrir no Obsidian</button>`; c.scrollTop = 0;
     },
+    fechar() { const c = $("#mem-nota"); if (!c) return; c.hidden = true; $("#mem-area").classList.remove("com"); this.mapa?.escolher(null); this.mapa?.acender(null); },
+    lista(q = "") {
+      const ms = S.d.memorias.filter((m) => !q || sem(m.texto).includes(sem(q))).reverse();
+      $("#mem-lista").innerHTML = ms.map((m) => `<div class="linha"><div class="t">${h(m.texto)}</div><div class="acoes-l"><button class="icone-bt" data-apagar="${m.id}" title="Esquecer">${ic("lixo")}</button></div></div>`).join("") || `<div class="vazio">${q ? "Nada com isso." : "Conte algo importante numa conversa e eu guardo aqui. Exemplo: “lembra que meu treino é às 18h”."}</div>`;
+    },
+    sair() { this.mapa?.sair(); this.mapa = null; },
+    atualizar(parte) { if (parte === "memorias" && this.aba === "lista") this.lista($("#mem-busca input").value); },
   };
 
   // ---------------- busca (Ctrl K): páginas e, pelas Configurações, os ajustes ----------------
@@ -816,9 +776,9 @@
     } else if (ev.tipo === "ajustes") {
       S.d.ajustes = ev; J.aplicarTema(ev, S.d.mascote); atualizarLado();
     } else if (ev.tipo === "perfil") {
-      S.d.perfil = ev; atualizarLado();
+      S.d.perfil = ev; atualizarLado(); if (S.pagina === "inicio") PG.inicio.pintar();
     } else if (ev.tipo === "config") {
-      S.d[ev.secao] = ev.valores; if (ev.secao === "entalho") atualizarIlha();
+      S.d[ev.secao] = ev.valores; if (ev.secao === "entalho") atualizarIlha(); if (ev.secao === "cerebro") recarregar().then(() => redesenhar("cerebro"));
     } else if (ev.tipo === "nucleo") {
       if (ev.evento === "registro") return;
       if (S.pagina === "trabalhos") PG.trabalhos.carregar();
@@ -841,6 +801,27 @@
     }
   });
 
+  // ---------------- primeira vez ----------------
+  function boasVindas() {
+    if ($("#comeco")) return; const f = document.createElement("div"); f.id = "comeco"; const nome = S.d.perfil.nome === "Você" ? "" : S.d.perfil.nome;
+    f.innerHTML = `<div class="c-rosto">${Mascote.svg(S.d.mascote, "feliz")}</div><form><h1>Oi, eu sou o Jarvis</h1><p>Faltam duas coisas para a gente conversar.</p>
+      <label>Como eu te chamo?<input class="campo" name="nome" value="${h(nome)}" maxlength="40" autocomplete="off"></label>
+      <label>Sua chave do Gemini<input class="campo" name="chave" type="password" placeholder="Cole aqui" autocomplete="off"></label>
+      <p class="c-dica">É grátis e fica só neste PC. <button type="button" class="link" data-pega>Abrir o site do Google</button>, toque em “Create API key”, copie e cole aqui.</p>
+      <p class="c-erro" role="alert"></p><div class="c-bts"><button class="botao">Começar</button><button type="button" class="botao sec" data-depois>Agora não</button></div></form>`;
+    janela.appendChild(f); const fm = $("form", f), erro = $(".c-erro", f), bt = $(".c-bts .botao", f);
+    $("[data-pega]", f).onclick = () => J.api.post("/api/abrir", { alvo: "https://aistudio.google.com/apikey" }); $("[data-depois]", f).onclick = () => f.remove();
+    fm.onsubmit = async (e) => {
+      e.preventDefault(); if (!fm.chave.value.trim()) { erro.textContent = "Falta colar a chave."; return fm.chave.focus(); }
+      bt.disabled = true; bt.textContent = "Conferindo com o Google…"; erro.textContent = "";
+      const r = await J.api.post("/api/comecar", { nome: fm.nome.value, chave: fm.chave.value }).catch(() => ({ erro: "Não consegui guardar. Tente de novo." }));
+      bt.disabled = false; bt.textContent = "Começar"; if (!r.ok) { erro.textContent = r.erro; return; }
+      fm.chave.value = ""; await recarregar(); f.classList.add("saindo"); setTimeout(() => { f.remove(); ir("inicio"); }, 420);
+      J.api.post("/api/falar", { texto: "Acabei de te ligar pela primeira vez. Se apresente em duas frases curtas e me diga uma coisa para eu pedir agora." });
+    };
+    setTimeout(() => (nome ? fm.chave : fm.nome).focus(), 400);
+  }
+
   // ---------------- começo ----------------
   (async () => {
     await recarregar();
@@ -853,6 +834,7 @@
     PG.inicio.verTrabalhos(); setInterval(() => PG.inicio.verTrabalhos(), 20000);
     setInterval(() => { if (S.pagina === "inicio") PG.inicio.carregarResumo(); }, 90000);
     if (noQt) abrirJanela();
+    if (!S.d._.tem_chave) boasVindas();
     window.addEventListener("resize", posicionarMarcador);
   })();
 })();

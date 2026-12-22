@@ -1,0 +1,118 @@
+"""O que o instalador chama: para o Jarvis que está aberto, traz os dados da instalação antiga e liga a nova com o Windows.
+
+    python instalacao.py parar     antes de copiar os arquivos (atualização)
+    python instalacao.py depois    no fim: traz os dados, cria a tarefa do Windows e abre
+    python instalacao.py tirar     ao desinstalar (os dados ficam na pasta)
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+import dados
+import servico
+
+BASE = Path(__file__).resolve().parent
+_SEM = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+
+
+def base_antiga() -> Path | None:
+    """De onde o Windows abre o Jarvis hoje, lido da tarefa agendada."""
+    r = subprocess.run(["schtasks", "/Query", "/TN", servico.NOME_TAREFA, "/XML"], capture_output=True, text=True, errors="ignore", **_SEM)
+    m = re.search(r"<WorkingDirectory>([^<]+)</WorkingDirectory>", r.stdout or "")
+    if r.returncode or not m:
+        return None
+    p = Path(m[1].replace("&amp;", "&"))
+    return p if (p / "servico.py").is_file() else None
+
+
+def _post(url: str, corpo: dict, token: str = "") -> None:
+    try:
+        urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(corpo).encode(), method="POST",
+                               headers={"Content-Type": "application/json", "X-Jarvis-Token": token}), timeout=4).read()
+    except OSError:
+        pass
+
+
+def _do_jarvis(linha: list[str], bases: list[Path]) -> bool:
+    """Só o que é do Jarvis Ilha de uma dessas pastas: os três programas dele e o túnel do celular."""
+    if linha and Path(linha[0].strip('"')) in [b / "dados" / "bin" / "cloudflared.exe" for b in bases]:
+        return True
+    if not linha or not Path(linha[0].strip('"')).name.lower().startswith("python"):
+        return False
+    for x in linha[1:]:
+        p = Path(x.strip('"'))
+        if p.name in ("servico.py", "nucleo.py", "jarvis_ilha.py") and p.parent in bases:
+            return True
+    return False
+
+
+def parar(espera: float = 6) -> None:
+    import psutil
+    bases = [b for b in (BASE, base_antiga()) if b]
+    subprocess.run(["schtasks", "/End", "/TN", servico.NOME_TAREFA], capture_output=True, **_SEM)
+    _post("http://127.0.0.1:8790/api/host", {"cmd": "sair"})
+    for b in bases:
+        try:
+            _post(f"http://127.0.0.1:{servico.PORTA_NUCLEO}/desligar", {}, (b / "dados" / "nucleo.token").read_text(encoding="utf-8").strip())
+        except OSError:
+            pass
+    fim = time.time() + espera
+    while True:
+        vivos = []
+        for p in psutil.process_iter(["cmdline"]):
+            if p.pid != psutil.Process().pid and _do_jarvis(p.info["cmdline"] or [], bases):
+                vivos.append(p)
+        if not vivos:
+            return
+        if time.time() > fim:
+            for p in vivos:
+                try:
+                    p.kill()
+                except psutil.Error:
+                    pass
+            return
+        time.sleep(.4)
+
+
+def trazer(velha: Path | None, nova: Path = BASE) -> bool:
+    """Copia as funções, a conversa, os celulares pareados e a chave. A pasta antiga fica como estava."""
+    if not velha or velha == nova or not (velha / "dados" / "estado.json").is_file() or (nova / "dados" / "estado.json").exists():
+        return False
+    try:
+        shutil.copytree(velha / "dados", nova / "dados", dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("*.log", "bin", "tarefa-jarvis.xml", "raiz.txt", "*Cache*", "nucleo.token"))
+    except shutil.Error:          # um arquivo preso por outro programa não pode parar a instalação; o resto já veio
+        if not (nova / "dados" / "estado.json").is_file():
+            raise
+    raiz = next((c for c in velha.parents if (c / "jarvis-x/motor/config/api_keys.json").exists() and (c / "jarvis-x/nucleo/.venv").is_dir()), None)
+    if raiz:
+        (nova / "dados" / "raiz.txt").write_text(str(raiz), encoding="utf-8")
+    return True
+
+
+def depois() -> str:
+    velha = base_antiga()
+    parar()
+    dados.PASTA.mkdir(parents=True, exist_ok=True)
+    trouxe = trazer(velha)
+    return ("Trouxe os seus dados. " if trouxe else "") + servico.instalar()
+
+
+if __name__ == "__main__":
+    qual = sys.argv[1] if len(sys.argv) > 1 else ""
+    if qual == "parar":
+        parar()
+    elif qual == "depois":
+        print(depois())
+    elif qual == "tirar":
+        velha = base_antiga()
+        if velha in (None, BASE):          # se o Windows abre outra cópia, ela não é minha para tirar
+            parar()
+            print(servico.remover())

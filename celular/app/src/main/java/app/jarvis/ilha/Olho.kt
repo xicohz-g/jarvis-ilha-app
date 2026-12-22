@@ -26,8 +26,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
 /**
- * Uma foto da câmera de trás, sem tela: abre, deixa a luz/foco acertarem ~0,8 s,
- * tira, fecha. Devolve um JPEG de até 1280 px (cabe no 4G e dá para ler texto).
+ * Uma foto sem tela, da câmera de trás ou da frente: abre, espera a luz e o foco acertarem
+ * (no máximo 1,7 s), tira e fecha. Devolve um JPEG de até 1280 px (cabe no 4G e dá para ler texto).
  * Funciona com a tela apagada porque roda dentro do serviço de primeiro plano.
  */
 class Olho(private val ctx: Context) {
@@ -35,7 +35,7 @@ class Olho(private val ctx: Context) {
     @Volatile private var ocupado = false
 
     @SuppressLint("MissingPermission")
-    fun foto(pronto: (ByteArray?) -> Unit) {
+    fun foto(frente: Boolean = false, pronto: (ByteArray?) -> Unit) {
         if (ocupado) { pronto(null); return }
         ocupado = true
         val th = HandlerThread("olho").apply { start() }
@@ -58,13 +58,16 @@ class Olho(private val ctx: Context) {
         h.postDelayed({ Log.w(TAG, "câmera demorou demais"); fim(null) }, 6000)
 
         try {
+            val lado = if (frente) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
             val id = cm.cameraIdList.firstOrNull {
-                cm.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+                cm.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == lado
             } ?: cm.cameraIdList.firstOrNull() ?: run { fim(null); return }
             val car = cm.getCameraCharacteristics(id)
             val mapa = car.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!
             val tamanho = escolher(mapa.getOutputSizes(ImageFormat.JPEG))
             val giro = car.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            // sem isto, "foco parado" no comecinho contava como pronto e a foto saía borrada
+            val focaSozinha = car.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)?.contains(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE) == true
             val previa = escolher(mapa.getOutputSizes(SurfaceTexture::class.java), 640)
 
             leitor = ImageReader.newInstance(tamanho.width, tamanho.height, ImageFormat.JPEG, 2)
@@ -101,17 +104,17 @@ class Olho(private val ctx: Context) {
                                 }.build()
                                 s.capture(foto, null, h)
                             }
-                            // tira assim que a luz e o foco acertaram; no máximo em 0,8 s
+                            // tira assim que a luz e o foco acertaram; no máximo em 1,7 s
                             val t0 = SystemClock.elapsedRealtime()
                             s.setRepeatingRequest(prev, object : CameraCaptureSession.CaptureCallback() {
                                 override fun onCaptureCompleted(x: CameraCaptureSession, q: CaptureRequest, r: TotalCaptureResult) {
                                     val luz = r.get(CaptureResult.CONTROL_AE_STATE); val foco = r.get(CaptureResult.CONTROL_AF_STATE)
                                     val pronto = (luz == CaptureResult.CONTROL_AE_STATE_CONVERGED || luz == CaptureResult.CONTROL_AE_STATE_FLASH_REQUIRED) &&
-                                        (foco == null || foco == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED || foco == CaptureResult.CONTROL_AF_STATE_INACTIVE)
+                                        (!focaSozinha || foco == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED)
                                     if (pronto && SystemClock.elapsedRealtime() - t0 > 250) tirar()
                                 }
                             }, h)
-                            h.postDelayed({ tirar() }, 800)
+                            h.postDelayed({ tirar() }, 1700)
                         }
 
                         override fun onConfigureFailed(s: CameraCaptureSession) = fim(null)

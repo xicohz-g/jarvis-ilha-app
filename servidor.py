@@ -25,13 +25,14 @@ import aovivo
 import cerebros
 import cerebro
 import dados
+import notas
 import funcoes
 import sistema
 import vez
 import voz
 
 WEB = Path(__file__).resolve().parent / "web"
-VERSAO = "2.1"
+VERSAO = "3.0"
 
 HOST = None  # objeto com .falar(caminho_mp3, texto) e .comando(nome, dict)
 
@@ -74,6 +75,56 @@ def ilha(modo: str, texto: str = "", **extra) -> None:
 
 def ilha_ligada() -> bool:
     return dados.ler()["entalho"].get("ligada", True) is not False
+
+
+_ANTES: list = []         # (seção, campo, valor) do último ajuste por voz: "volta como estava"
+
+
+def mudar_ajuste(nome: str, valor) -> str:
+    """Ele muda de jeito na conversa. "desfazer" volta o último."""
+    import ajustar
+    d = dados.ler()
+    if notas.limpo(nome) == "desfazer":
+        if not _ANTES:
+            return "Não mudei nada para desfazer."
+        (sec, campo, v), frase = _ANTES.pop(), "Voltei como estava."
+    else:
+        sec, campo, v, frase = ajustar.entender(nome, valor, d.get("conversar"))
+        _ANTES[:] = [*_ANTES, (sec, campo, d.get(sec, {}).get(campo))][-10:]
+    if (sec, campo) == ("entalho", "ligada"):
+        return ligar_ilha(v is not False)
+    dados.mudar(lambda x: x.setdefault(sec, {}).__setitem__(campo, v))
+    novo = dados.ler()[sec]
+    publicar(sec, novo) if sec in ("ajustes", "mascote", "perfil") else publicar("config", {"secao": sec, "valores": novo})
+    return frase
+
+
+def _em_uso() -> dict:
+    """O que já tem uso: a barra do lado e o app do celular só mostram isto."""
+    r = {"cofre": 0, "notas": 0, "celular": 0}
+    try:
+        import celular_portao
+        import cofre
+        r = {"cofre": len(cofre.listar()), "notas": notas.estado()["notas"] if "obsidian" in _ativas() else 0,
+             "celular": len([a for a in celular_portao.ler()["aparelhos"] if a.get("visto")])}
+    except Exception as e:  # noqa: BLE001 — sem isso a tela só mostra menos coisas
+        print("[em uso]", str(e)[:120])
+    return r
+
+
+def _comecar(c: dict) -> dict:
+    """Primeira vez: nome, chave do Gemini (conferida) e, se quiser, a pasta do Obsidian."""
+    try:
+        if c.get("chave"):
+            cerebros.salvar_gemini(str(c["chave"]))
+        if c.get("notas"):
+            notas.escolher_pasta(str(c["notas"]))
+    except ValueError as e:
+        return {"ok": False, "erro": str(e)}
+    if str(c.get("nome") or "").strip():
+        dados.mudar(lambda d: d["perfil"].__setitem__("nome", str(c["nome"]).strip()[:40]))
+        publicar("perfil", dados.ler()["perfil"])
+    return {"ok": True, "tem_chave": cerebro.tem_chave()}
 
 
 def ligar_ilha(ligada: bool) -> str:
@@ -395,14 +446,14 @@ def ao_ferramenta(nome: str, args: dict) -> str:
         import visao
         onde = args.get("onde") or "tela"
         ilha("trabalhando", "Olhando " + {"camera": "a webcam", "celular": "pela câmera do celular",
-                                          "tela_celular": "a tela do celular"}.get(onde, "a tela"), icone="olho")
-        if onde in ("celular", "tela_celular"):
+                                          "tela_celular": "a tela do celular", "selfie": "pela câmera da frente"}.get(onde, "a tela"), icone="olho")
+        if onde in ("celular", "tela_celular", "selfie"):
             import celular_mao
             pronta, _FOTO_JA[0] = _FOTO_JA[0], None
             if onde == "celular" and pronta and time.time() - pronta[0] < 25:
                 foto, arq = pronta[1].result()       # ele disse "olha isso": a câmera já abriu enquanto a IA pensava
             else:
-                foto, arq = celular_mao.foto(onde == "tela_celular")
+                foto, arq = celular_mao.foto(onde == "tela_celular", onde == "selfie")
             publicar("foto", {"nome": arq.name})
             if args.get("_junto"):
                 return visao.vista(foto, "A foto ficou guardada no PC.")
@@ -575,7 +626,11 @@ def _responder(texto: str = "", audio: bytes | None = None, origem: str = "pc", 
             return consultar(c)
         return _com_prazo(v, "consultar", c, buscar)
 
-    def ao_agir(a):          # erro sobe: ferramentas.despachar devolve "erro: …" para o cérebro explicar
+    def ao_agir(a):
+        import ajustar
+        return ajustar.so_reclamou(texto or "".join(v.eu), a) or agir_(a)
+
+    def agir_(a):            # erro sobe: ferramentas.despachar devolve "erro: …" para o cérebro explicar
         return _com_prazo(v, "fazer", a, lambda: executar(a))
 
     def ao_falar(t):
@@ -690,6 +745,8 @@ def _conversar_celular(s, v) -> None:
             if v.viva:
                 ilha(modo, texto, **extra)
 
+        import ajustar
+
         def consultar_(c):
             fase("trabalhando", "Olhando " + _NOMES_FONTE.get(c.get("fonte"), "isso"), icone="lupa")
             return _com_prazo(v, "consultar", c, lambda: consultar(c))
@@ -713,14 +770,18 @@ def _conversar_celular(s, v) -> None:
         fase("pensando" if s.texto else "ouvindo", s.texto or "Falando pelo celular…")
         try:
             r = cerebros.conversar(estado, ativas, texto=s.texto, microfone=mic, tocar=False, ao_consultar=consultar_,
-                                   ao_agir=lambda a: _com_prazo(v, "fazer", a, lambda: executar(a)), ao_ferramenta=ferramenta_, ao_audio=s.audio, parar=s.parar,
+                                   ao_agir=lambda a: ajustar.so_reclamou(s.texto or "".join(v.eu), a) or _com_prazo(v, "fazer", a, lambda: executar(a)),
+                                   ao_ferramenta=ferramenta_, ao_audio=s.audio, parar=s.parar,
                                    ao_texto=legenda,
                                    ao_falar=lambda t: fase("falando", t or "…", humor="feliz"))
         except aovivo.SemFala:
             return s.evento("vazio", "Não ouvi nada.")
-        except (aovivo._JaFalou, aovivo.Parou):
+        except (aovivo._JaFalou, aovivo.Parou) as e:
+            dito = " ".join("".join(v.ele).split())
             if v.guardar():
-                _gravar_conversa({"ouvi": "".join(v.eu).strip(), "resposta": " ".join("".join(v.ele).split()), "humor": "feliz"}, "celular")
+                _gravar_conversa({"ouvi": "".join(v.eu).strip(), "resposta": dito, "humor": "feliz"}, "celular")
+            if dito and not isinstance(e, aovivo.Parou):      # a ligação caiu no fim, mas a resposta já saiu
+                s.evento("resposta", dito, ouvi="".join(v.eu).strip())
             return
         except aovivo.SemVoz as e:       # fez, mas a IA calou: conto eu mesmo
             n, a, res = e.feitos[-1]
@@ -754,7 +815,7 @@ def _conversar_celular(s, v) -> None:
             ilha("repouso")
 
 
-_FASE_VER = {"celular": "Abrindo a câmera do celular", "tela_celular": "Vendo a tela do celular", "camera": "Olhando pela webcam"}
+_FASE_VER = {"selfie": "Abrindo a câmera da frente", "celular": "Abrindo a câmera do celular", "tela_celular": "Vendo a tela do celular", "camera": "Olhando pela webcam"}
 _FASE_FERRAMENTA = {"ver": "Olhando a tela", "pc": "Mexendo no PC", "celular": "Mexendo no celular", "eu": "Olhando para mim mesmo",
                     "funcao": "Cuidando da função", "mandar_tarefa": "Passando o trabalho",
                     "ver_trabalhos": "Vendo os trabalhos", "pedir_ia": "Falando com outra IA"}
@@ -1281,7 +1342,7 @@ def rodar_rotina(nome_ou_id: str) -> bool:
 _ultimo_aberto: dict[str, float] = {}
 
 
-def executar(a: dict) -> None:
+def executar(a: dict) -> str | None:
     t = a.get("tipo")
     if t == "whatsapp_enviar" and a.get("texto"):
         preparar_envio("whatsapp", {"para": a.get("para", ""), "texto": a["texto"]})
@@ -1300,8 +1361,9 @@ def executar(a: dict) -> None:
         threading.Thread(target=rodar_rotina, args=(a.get("nome", ""),), daemon=True).start()
         return
     if t == "ilha":
-        ligar_ilha(a.get("cmd") != "desligar")
-        return
+        return ligar_ilha(a.get("cmd") != "desligar")
+    if t == "ajuste":
+        return mudar_ajuste(str(a.get("nome") or ""), a.get("texto") if a.get("texto") is not None else a.get("valor"))
     if t == "tarefa" and a.get("texto"):
         nova_tarefa(a["texto"])
     elif t == "concluir_tarefa":
@@ -1591,10 +1653,21 @@ class Tratador(BaseHTTPRequestHandler):
                       "modelos": cerebro.ESCOLHIVEIS, "pendentes": PENDENTES,
                       "vozes": voz.VOZES, "host": HOST is not None, "funcoes": funcoes.resumo(), "clima": _clima_ja(),
                       "cerebros": cerebros.estado_lista(d.get("cerebro", {}).get("principal", "")),
-                      "recursos": _recursos_resumo()}
+                      "recursos": _recursos_resumo(), "uso": _em_uso()}
             return self._json(d)
         if p == "/api/musica":
             return self._json(sistema.tocando())
+        if p in ("/api/notas", "/api/nota"):
+            q = parse_qs(u.query)
+            try:
+                if p == "/api/nota":
+                    return self._json(notas.ver((q.get("id") or [""])[0]))
+                t = (q.get("q") or [""])[0].strip()
+                if t:
+                    return self._json({"achados": [{**{k: a[k] for k in ("nome", "pasta", "rel", "titulo")}, "texto": a["linha"]} for a in notas.procurar(t, 9)]})
+                return self._json(notas.grafo() if "obsidian" in _ativas() else {"conectado": False, "desligado": True, "nos": [], "ligas": [], "notas": 0})
+            except ValueError as e:
+                return self._json({"erro": str(e)}, 404)
         if p == "/api/eu":
             import eu
             return self._json(eu.retrato())
@@ -1725,7 +1798,10 @@ class Tratador(BaseHTTPRequestHandler):
         if p == "/api/config":
             secao, val = c.get("secao", ""), c.get("valores") or {}
             if secao == "chaves":
-                cerebros.salvar_chaves(val)
+                try:
+                    cerebros.salvar_chaves(val)
+                except ValueError as e:
+                    return {"ok": False, "erro": str(e)}
                 publicar("config", {"secao": "cerebro", "valores": dados.ler().get("cerebro", {})})
                 return {"ok": True, "cerebros": cerebros.estado_lista(dados.ler().get("cerebro", {}).get("principal", ""))}
             if secao == "recursos":
@@ -1738,6 +1814,13 @@ class Tratador(BaseHTTPRequestHandler):
                 dados.mudar(lambda d: d.setdefault(secao, {}).update(val))
                 publicar("config", {"secao": secao, "valores": dados.ler()[secao]})
             return {"ok": True}
+        if p == "/api/comecar":
+            return _comecar(c)
+        if p == "/api/notas":
+            try:
+                return {"ok": True, **notas.escolher_pasta(str(c.get("pasta") or ""))}
+            except ValueError as e:
+                return {"ok": False, "erro": str(e)}
         if p == "/api/contas":
             lista = [{"site": str(x.get("site", ""))[:60], "para": str(x.get("para", ""))[:80]}
                      for x in (c.get("contas") or []) if str(x.get("site", "")).strip()]

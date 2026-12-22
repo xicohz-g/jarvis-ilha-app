@@ -261,6 +261,7 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
     rel.ate(LIGAR)
     alto = None
     falou = False
+    inicio, som = 0.0, 0            # quando a fala começou e quantos bytes já vieram
     esperando_ferramenta = False   # mandou resultado de ferramenta e a resposta ainda não veio
     loop = asyncio.get_running_loop()
     async with cli.aio.live.connect(model=modelo, config=cfg) as s:
@@ -299,7 +300,9 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
                     sc = r.server_content
                     if parar is not None and parar.is_set():
                         raise Parou()
-                    rel.ate(ENTRE_SINAIS)
+                    # a voz chega mais rápido que o tempo de falar, e o "terminei" só vem quando a fala acabaria
+                    resta = lambda: max(0.0, inicio + som / 48000 - time.monotonic()) if som else 0.0
+                    rel.ate(ENTRE_SINAIS + resta())
                     if r.tool_call:
                         rodadas += 1
                         if rodadas > MAX_RODADAS:
@@ -333,6 +336,8 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
                         rel.esperando = esperando_ferramenta = False
                     if r.data:
                         rel.solto()                 # tocar leva o tempo da fala
+                        inicio, som = (inicio, som) if resta() else (time.monotonic(), 0)
+                        som += len(r.data)
                         if not falou:
                             falou = rel.falou = True
                             if ao_falar:
@@ -343,9 +348,10 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
                             ao_audio(r.data)
                         if alto:
                             await loop.run_in_executor(None, alto.tocar, r.data, parar)
-                        rel.ate(ENTRE_SINAIS)
+                        rel.ate(ENTRE_SINAIS + resta())
                     if sc and sc.turn_complete and not esperando_ferramenta:
                         terminou = True
+                        rel.solto()                 # já tenho tudo: fechar a ligação não é silêncio
                         break
                 if terminou:
                     break

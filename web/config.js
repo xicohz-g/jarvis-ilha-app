@@ -201,7 +201,7 @@
   };
 
   // ---------- Cérebro ----------
-  const LINK_CHAVE = { claude: "https://console.anthropic.com/settings/keys", openai: "https://platform.openai.com/api-keys" };
+  const LINK_CHAVE = { gemini: "https://aistudio.google.com/apikey", claude: "https://console.anthropic.com/settings/keys", openai: "https://platform.openai.com/api-keys" };
   const COR_CEREBRO = { gemini_live: ["#66D4FF", "#7B3FE0"], claude: ["#FFB27A", "#D9713F"], openai: ["#7BE3B4", "#1F9E6E"], ollama: ["#C9CDD6", "#5D6270"] };
   PG.cerebro = {
     html() {
@@ -209,10 +209,10 @@
       const card = (x) => {
         const [c1, c2] = COR_CEREBRO[x.id] || ["#888", "#444"];
         const selo = x.em_uso ? "Em uso" : x.pronto ? "Pronto" : h(x.motivo);
-        const chave = x.precisa_chave ? `<form class="linha-campo" data-chave="${x.id}" style="margin-top:8px">
+        const kid = x.id === "gemini_live" ? "gemini" : x.id, chave = x.precisa_chave || kid === "gemini" ? `<form class="linha-campo" data-chave="${kid}" style="margin-top:8px">
             <input class="campo" type="password" name="k" placeholder="${x.chave_salva ? "Chave salva ✓ (cole outra para trocar)" : "Cole a chave aqui"}" autocomplete="off">
             <button class="botao sec">Salvar</button></form>
-            <div class="mini-t" style="margin-top:4px">Pegue a chave em <a href="#" data-link="${LINK_CHAVE[x.id]}">${LINK_CHAVE[x.id].replace("https://", "")}</a></div>` : "";
+            <div class="mini-t" style="margin-top:4px">Pegue a chave em <a href="#" data-link="${LINK_CHAVE[kid]}">${LINK_CHAVE[kid].replace("https://", "")}</a></div>` : "";
         return `<div class="conexao ${x.em_uso ? "on" : ""}"><div class="topo"><span class="tile" style="--c1:${c1};--c2:${c2}">${ic("chip")}</span><b>${h(x.nome)}</b><span class="selo">${selo}</span></div>
           <div class="sub">${h(x.desc)}</div>
           ${x.em_uso ? "" : `<div class="acoes-c"><button class="botao ${x.pronto ? "" : "sec"}" data-usar="${x.id}" ${x.pronto ? "" : "disabled"}>Usar este</button></div>`}${chave}</div>`;
@@ -251,7 +251,7 @@
       corpo.onsubmit = async (e) => {
         e.preventDefault();
         const f = e.target;
-        if (f.dataset.chave) { const k = f.k.value.trim(); if (!k) return; const r = await J.api.post("/api/config", { secao: "chaves", valores: { [f.dataset.chave]: k } }); S.d._.cerebros = r.cerebros; redesenhar(); }
+        if (f.dataset.chave) { const k = f.k.value.trim(); if (!k) return; const r = await J.api.post("/api/config", { secao: "chaves", valores: { [f.dataset.chave]: k } }); if (r.erro) { const m = $(".mini-t", f.parentNode) || f; m.textContent = r.erro; return; } S.d._.cerebros = r.cerebros; redesenhar(); }
         if (f.id === "conta-nova") { const site = f.site.value.trim(); if (!site) return; const lista = [...(S.d._.recursos.contas || []), { site, para: f.para.value.trim() }]; await J.api.post("/api/contas", { contas: lista }); S.d._.recursos.contas = lista; redesenhar(); }
       };
     },

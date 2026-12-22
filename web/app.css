@@ -179,14 +179,66 @@ body.max .janela { border-radius: 0; }
 .conversa-vazia .m { width: 110px; height: 110px; margin: 0 auto 12px; }
 
 /* ---------- memória ---------- */
-.mem-palco { position: relative; height: 470px; border-radius: 20px; overflow: hidden; background:
-  radial-gradient(60% 60% at 50% 50%, color-mix(in srgb, var(--acento) 6%, transparent), transparent), var(--cartao); border: 1px solid var(--linha); }
-.mem-palco canvas { display: block; width: 100%; height: 100%; cursor: grab; }
-.mem-dica { position: absolute; pointer-events: none; padding: 6px 10px; border-radius: 9px; background: var(--fundo); border: 1px solid var(--linha-2); font-size: 12.5px; max-width: 260px; transform: translate(-50%, calc(-100% - 12px)); opacity: 0; transition: opacity .15s; }
-.mem-legenda { position: absolute; left: 14px; bottom: 12px; display: flex; gap: 12px; font-size: 12px; color: var(--texto-2); }
+.mem-topo { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+#mem-busca { position: relative; flex: 1 1 280px; }
+#mem-busca .campo { padding-left: 38px; }
+#mem-busca .ic { position: absolute; left: 13px; top: 50%; translate: 0 -50%; width: 16px; height: 16px; color: var(--texto-3); }
+.mem-area { display: grid; grid-template-columns: 1fr; gap: 0; height: max(340px, calc(100vh - 258px)); }
+.mem-area.com { grid-template-columns: minmax(0, 1fr) minmax(280px, 40%); gap: 14px; }
+.mem-palco { position: relative; min-width: 0; border-radius: 16px; overflow: hidden; background: var(--cartao); border: 1px solid var(--linha); }
+.mem-palco canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.mem-legenda { position: absolute; left: 14px; right: 14px; bottom: 11px; display: flex; flex-wrap: wrap; gap: 4px 13px; font-size: 12px; color: var(--texto-2); pointer-events: none; }
+.mem-area.com .mem-legenda { display: none; }
 .mem-legenda span { display: flex; align-items: center; gap: 5px; }
 .mem-legenda i { width: 8px; height: 8px; border-radius: 50%; }
-.mem-guardar { display: flex; gap: 8px; margin-top: 12px; }
+.mem-vazio { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; text-align: center; padding: 24px; }
+.mem-vazio h3 { margin: 0; font: 600 19px var(--titulo); }
+.mem-vazio p { margin: 0 0 10px; color: var(--texto-2); max-width: 44ch; }
+.mem-vazio form { width: min(460px, 100%); }
+.mem-nota { overflow-y: auto; padding: 4px 6px 18px 4px; min-width: 0; scrollbar-width: thin; }
+.mem-cab { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.mem-cab h3 { margin: 0; font: 600 19px/1.2 var(--titulo); overflow-wrap: anywhere; }
+.mem-cab small, .mem-achado small { color: var(--texto-3); font-size: 12px; }
+.mem-achado { display: block; width: 100%; padding: 11px 12px; border: 0; border-radius: 12px; background: transparent; text-align: left; }
+.mem-achado:hover { background: var(--cartao-2); }
+.mem-achado b { display: block; font-weight: 600; }
+.mem-achado span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--texto-2); font-size: 13px; margin-top: 3px; }
+.md { font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.md p { margin: 0 0 8px; color: var(--texto-2); }
+.md .li { padding-left: calc(14px + var(--f, 0) * 14px); position: relative; margin-bottom: 4px; }
+.md .li::before { content: ""; position: absolute; left: calc(3px + var(--f, 0) * 14px); top: .66em; width: 4px; height: 4px; border-radius: 50%; background: var(--texto-3); }
+.md b { color: var(--texto); font-weight: 600; }
+.md h4 { margin: 16px 0 6px; font: 600 15px var(--titulo); }
+.md h4.n3 { font-size: 13.5px; }
+.md pre, .md code { font: 12px Consolas, monospace; background: var(--cartao-2); border-radius: 6px; }
+.md pre { padding: 10px; overflow-x: auto; }
+.md code { padding: 1px 5px; }
+.md .rola { overflow-x: auto; margin: 0 0 10px; }
+.md table { border-collapse: collapse; overflow-wrap: normal; font-size: 13px; }
+.md th, .md td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--linha); vertical-align: top; }
+.md th { color: var(--texto-3); font-weight: 500; white-space: nowrap; }
+.liga, .link { border: 0; background: none; padding: 0; color: var(--acento); text-align: left; }
+html[data-tema="claro"] :is(.liga, .link) { color: color-mix(in srgb, var(--acento) 50%, #0b2a55); }
+:is(.liga, .link):hover { text-decoration: underline; }
+
+/* ---------- uma parte nova chega no lado ---------- */
+.item.chegou { animation: chega .7s var(--mola) backwards; }
+@keyframes chega { from { opacity: 0; transform: translateX(-16px); color: var(--acento); } }
+
+/* ---------- primeira vez ---------- */
+#comeco { position: absolute; inset: 0; z-index: 40; display: grid; grid-template-columns: 42% 1fr; align-items: center; background: var(--fundo); transition: opacity .4s; }
+#comeco.saindo { opacity: 0; }
+.c-rosto { justify-self: center; width: min(66%, 260px); }
+#comeco form { width: min(400px, calc(100% - 48px)); }
+#comeco h1 { margin: 0 0 4px; font: 600 32px/1.1 var(--titulo); text-wrap: balance; }
+#comeco form > p { margin: 0 0 20px; color: var(--texto-2); }
+#comeco label { display: grid; gap: 6px; margin-bottom: 14px; font-size: 13px; color: var(--texto-2); }
+#comeco .campo { height: 42px; font-size: 15px; color: var(--texto); }
+#comeco form > .c-dica { font-size: 13px; margin: -4px 0 14px; }
+#comeco form > .c-erro { color: var(--vermelho); font-size: 13px; min-height: 1.4em; margin: 0 0 10px; }
+.c-bts { display: flex; gap: 10px; }
+@media (max-width: 760px) { #comeco { grid-template-columns: 1fr; align-content: center; justify-items: center; } .c-rosto { width: 120px; } .mem-area.com { grid-template-columns: 1fr; grid-template-rows: 45% 1fr; } }
+@media (prefers-reduced-motion: reduce) { .item.chegou { animation: none; } }
 
 /* ---------- anel ---------- */
 .anel { position: relative; width: 112px; height: 112px; margin: 4px 0 8px; }
@@ -360,7 +412,6 @@ input[type="number"].campo { text-align: center; }
 .anel { width: 86px; height: 86px; margin: 2px 0 6px; }
 .anel .centro b { font-size: 20px; }
 .resumo { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
-.mem-palco { height: 320px; border-radius: 16px; }
 .pc-anel { width: 140px; height: 140px; }
 .pc-anel .m { width: 86px; height: 86px; }
 .pc-anel .pctn { font-size: 18px; bottom: -26px; }

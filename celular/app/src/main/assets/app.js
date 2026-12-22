@@ -13,7 +13,7 @@
     olho: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.700"/>', baixar: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>', volta: '<path d="M4 9h10a5.500 5.500 0 0 1 0 11H9M8 5 4 9l4 4"/>', casa: '<path d="M4 19h16M6.500 19c0-5 2.500-8 6-8s5 3.500 5 8M12.500 11V5M12.500 5c-2-2-4.500-1.500-5.500.500M12.500 5c2-2 4.500-1.500 5.500.500"/>', funcoes: '<circle cx="12" cy="8" r="4.500"/><path d="M12 12.500V21M7 21h10"/>', teclado: '<rect x="2.500" y="6" width="19" height="12" rx="2.500"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>', gira: '<rect x="3" y="8" width="12" height="8" rx="2"/><path d="M18 5a7 7 0 0 1 2.500 8M18 5h3M18 5v3"/>', mao: '<path d="M8 12V5.500a1.500 1.500 0 0 1 3 0V11l6 1.300a2 2 0 0 1 1.600 2.300L18 19a2.500 2.500 0 0 1-2.500 2h-4a3 3 0 0 1-2.500-1.300L5.500 15A1.600 1.600 0 0 1 8 13z"/>', cel: '<rect x="6.500" y="2.500" width="11" height="19" rx="3"/><path d="M10.500 18.500h3"/>', certo: '<path d="m5 12.500 4.500 4.500L19 7.500"/>', qr: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 8h3v3H8zM13 13h3v3h-3z"/>',
   };
   const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
-  const S = { aba: "jarvis", lig: "procurando", pareado: true, aj: {}, tr: {}, ped: [], perg: [], conv: [], fila: [], voz: "parado", masc: {}, nome: "", ias: null, pc: null, cofre: null, perm: {}, eu: "", ele: "", foto: "", funcoes: [], afazer: [], lemb: [], clima: {}, livre: 0, seg: "trabalhos", adiados: new Set() };
+  const S = { aba: "jarvis", lig: "procurando", pareado: true, aj: {}, tr: {}, ped: [], perg: [], conv: [], fila: [], voz: "parado", masc: {}, nome: "", ias: null, pc: null, cofre: null, perm: {}, eu: "", ele: "", foto: "", uso: {}, funcoes: [], afazer: [], lemb: [], clima: {}, livre: 0, seg: "trabalhos", adiados: new Set() };
   const no = () => S.lig === "ligado";
   let masc, cena;
 
@@ -300,7 +300,8 @@
     ${S.perm.avisos === false ? `<div class="aviso">As notificações estão desligadas: você não vai ver quando eu precisar do seu sim.<br><button class="bt menor" data-perm="avisos">Ligar as notificações</button></div>` : ""}
     <button class="item" data-celular><div><b>Este celular</b><small>${faltam() ? `${faltam()} ${faltam() === 1 ? "coisa desligada" : "coisas desligadas"}` : "Tudo ligado"}</small></div>${ic("seta")}</button>
     <button class="item" data-eu><div><b>Tudo que eu faço</b><small>O que pedir, o que falta ligar e o que falhou</small></div>${ic("seta")}</button>
-    <button class="item" data-cofre><div><b>Cofre de senhas</b><small>O que eu posso usar sozinho e onde já usei</small></div>${ic("seta")}</button>
+    ${S.uso.notas ? `<button class="item" data-notas><div><b>Memória</b><small>Procurar nas suas ${S.uso.notas} notas do Obsidian</small></div>${ic("seta")}</button>` : ""}
+    ${S.uso.cofre ? `<button class="item" data-cofre><div><b>Cofre de senhas</b><small>O que eu posso usar sozinho e onde já usei</small></div>${ic("seta")}</button>` : ""}
     <h2 class="sec">Segurança</h2>
     ${liga("tranca", "Pedir a digital para abrir", "Toda vez que o app abre ou volta para a tela")}
     <h2 class="sec">Conversa</h2>
@@ -338,6 +339,24 @@
       ${d.logins.length ? `<div class="bts"><button class="bt perigo" data-revogar>Voltar tudo a perguntar</button></div>` : ""}${d.usos.length ? `<h2 class="sec">Onde usei</h2>${d.usos.map((u) => `<div class="item"><div><b>${h(u.nome)}</b><small>${h(quando(u.ts))}${u.para ? ", para " + h(u.para) : ""}</small></div></div>`).join("")}` : ""}`; };
     const d = await tenta(N.pedir("cofre")); d ? pin(d) : f.fecha();
     f.el.addEventListener("click", async (e) => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.niv) pin(await tenta(N.pedir("cofre", { acao: "nivel", id: b.dataset.id, nivel: b.dataset.niv }))); else if ("revogar" in b.dataset) { pin(await tenta(N.pedir("cofre", { acao: "revogar" }))); recado("Volto a perguntar em todos."); } });
+  }
+
+  // ── memória: as notas dele ──
+  function notas() {
+    const f = folha(`<h2>Memória</h2><form class="mem-b"><input class="caixa" placeholder="Tempo de costas, preço do site…" aria-label="Procurar nas notas" enterkeyhint="search" autocomplete="off"></form><div class="mem-r"><p class="leve">Procure do seu jeito. Por voz é a mesma coisa: “qual meu tempo de cem costas?”.</p></div>`, { cls: "cheia" });
+    const i = $("input", f.corpo), r = $(".mem-r", f.corpo); let vez = 0, t, ach = "";
+    const limpa = (x) => x.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, a, b) => b || a).replace(/[*`>]/g, "");
+    const busca = async () => {
+      const q = i.value.trim(), v = ++vez; if (!q) return; if (!no()) return recado("Sem ligação com o PC."); const d = await tenta(N.pedir("notas", { q })); if (!d || v !== vez) return;
+      ach = d.achados.length ? d.achados.map((a) => `<button class="item" data-ler="${h(a.rel)}"><div><b>${h(a.nome)}</b><small>${h(limpa(a.texto).replace(/[#|-]{1,}/g, " ").replace(/\s+/g, " ").slice(0, 130))}</small></div></button>`).join("") : `<p class="leve">Não achei nada com isso. Tente outra palavra do assunto.</p>`; r.innerHTML = ach;
+    };
+    i.oninput = () => { clearTimeout(t); t = setTimeout(busca, 350); }; $("form", f.corpo).onsubmit = (e) => { e.preventDefault(); clearTimeout(t); busca(); i.blur(); };
+    f.el.addEventListener("click", async (e) => {
+      const b = e.target.closest("button"); if (!b) return; if ("volta" in b.dataset) { r.innerHTML = ach; return; } if (!b.dataset.ler) return;
+      const n = await tenta(N.pedir("notas", { nome: b.dataset.ler })); if (!n) return; vez++;
+      r.innerHTML = `<button class="fino" data-volta>Voltar aos resultados</button><h2 class="sec">${h(n.nome)}</h2><div class="mem-t">${limpa(n.texto).split("\n").filter((l) => l.trim() && !/^[\s|:-]+$/.test(l)).map((l) => /^#/.test(l) ? `<b>${h(l.replace(/^#+\s*/, ""))}</b>` : /^\s*\|/.test(l) ? `<p>${l.trim().replace(/^\||\|$/g, "").split("|").map((c) => h(c.trim())).filter(Boolean).join("  ·  ")}</p>` : `<p>${h(l)}</p>`).join("")}</div>`; f.el.scrollTop = 0;
+    });
+    setTimeout(() => i.focus(), 380);
   }
 
   // ── parear ──
@@ -390,7 +409,7 @@
     else if ("celular" in D) celular(); else if ("eu" in D) eu();
     else if (D.pc) { toque(); const r = await tenta(N.pedir("pc_acao", { acao: D.pc })); if (r && D.pc === "bloquear") recado("PC bloqueado."); setTimeout(buscarPc, 500); }
     else if (D.liga) N.mandar("ajuste", { k: D.liga, v: !S.aj[D.liga] }); else if ("gesto" in D) editarGesto(D.gesto);
-    else if (D.perm) N.mandar("permissao", { qual: D.perm }); else if ("cofre" in D) cofre(); else if ("parear" in D) N.mandar("ler_qr"); else if ("esquecer" in D) N.mandar("esquecer");
+    else if (D.perm) N.mandar("permissao", { qual: D.perm }); else if ("cofre" in D) cofre(); else if ("notas" in D) notas(); else if ("parear" in D) N.mandar("ler_qr"); else if ("esquecer" in D) N.mandar("esquecer");
   });
   $("#p-fazer").addEventListener("submit", async (e) => {
     e.preventDefault(); const i = $("input", e.target), x = i.value.trim(); if (!x) return i.focus(); const d = new Date();
@@ -412,7 +431,7 @@
     vivo: (m) => { V.on = false; if (m.fim) recado(m.fim); remoto ? remoto.fecha() : vista(); }, trancou: () => { S.livre = 0; if (V.fonte === "camera" || remoto) { paraVivo(); recado("Passou o tempo da digital. Toque de novo para continuar."); } },
     ligacao: (m) => { S.lig = m.estado; if (S.voz === "parado") { $("#olhos").className = no() ? "" : "longe"; masc.cara(no() ? "repouso" : "dormindo"); } falou(); pintar(); if (no() && S.aba === "pc") buscarPc(); },
     retrato: (m) => {
-      const d = m.d; S.tr = Object.fromEntries(d.tarefas.map((t) => [t.id, t])); S.ped = m.velho ? [] : [...d.aprovacoes, ...d.envios]; S.perg = m.velho ? [] : d.perguntas; S.conv = d.conversa; S.nome = d.perfil?.nome || S.nome;
+      const d = m.d; S.tr = Object.fromEntries(d.tarefas.map((t) => [t.id, t])); S.ped = m.velho ? [] : [...d.aprovacoes, ...d.envios]; S.perg = m.velho ? [] : d.perguntas; S.conv = d.conversa; S.uso = d.uso || {}; S.nome = d.perfil?.nome || S.nome;
       S.funcoes = d.funcoes || []; S.afazer = d.afazer || []; S.lemb = d.lembretes || []; S.clima = d.clima || {}; S.livre = m.velho ? 0 : Date.now() + (d.liberado || 0) * 1000; pgFn?.ver();
       if (d.mascote?.olhos) { S.masc = d.mascote; document.documentElement.style.setProperty("--acento", d.mascote.olhos); if (d.mascote.corpo) document.documentElement.style.setProperty("--casca", claro(d.mascote.corpo)); masc.config(d.mascote); }
       falou(); pintar(); fecharVelhos(); pedir();

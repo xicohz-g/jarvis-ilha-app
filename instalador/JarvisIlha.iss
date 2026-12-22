@@ -1,0 +1,64 @@
+; Instalador do Jarvis Ilha. Monte a pasta "pacote" (app + runtime) e rode:
+;   ISCC /DPacote=C:\caminho\pacote /DSaida=C:\caminho JarvisIlha.iss
+; Por usuário, sem administrador. /TESTE=1 instala sem criar a tarefa do Windows nem mexer no Jarvis aberto.
+#define Versao "3.0"
+[Setup]
+AppId={{7C3C0B7E-2B0E-4B7C-9B53-6A1E51A30D22}
+AppName=Jarvis Ilha
+AppVersion={#Versao}
+AppPublisher=Jarvis Ilha
+DefaultDirName={localappdata}\Programs\Jarvis Ilha
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+DisableReadyPage=yes
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+OutputDir={#Saida}
+OutputBaseFilename=Instalar-Jarvis-Ilha
+SetupIconFile={#Pacote}\app\icone.ico
+UninstallDisplayIcon={app}\icone.ico
+Compression=lzma2/normal
+LZMANumBlockThreads=4
+SolidCompression=no
+WizardStyle=modern
+CloseApplications=no
+
+[Languages]
+Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+
+[Files]
+Source: "{#Pacote}\runtime\*"; DestDir: "{app}\runtime"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#Pacote}\app\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+
+[Icons]
+Name: "{autoprograms}\Jarvis Ilha"; Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\jarvis_ilha.py"""; WorkingDir: "{app}"; IconFilename: "{app}\icone.ico"; Check: not Teste
+Name: "{autodesktop}\Jarvis Ilha"; Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\jarvis_ilha.py"""; WorkingDir: "{app}"; IconFilename: "{app}\icone.ico"; Check: not Teste
+
+[Run]
+Filename: "{app}\runtime\python.exe"; Parameters: """{app}\instalacao.py"" depois"; WorkingDir: "{app}"; StatusMsg: "Trazendo os seus dados e ligando o Jarvis com o Windows..."; Flags: runhidden; Check: not Teste
+Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\jarvis_ilha.py"""; WorkingDir: "{app}"; Description: "Abrir o Jarvis agora"; Flags: postinstall nowait skipifsilent; Check: not Teste
+
+[UninstallRun]
+Filename: "{app}\runtime\python.exe"; Parameters: """{app}\instalacao.py"" tirar"; WorkingDir: "{app}"; Flags: runhidden; RunOnceId: "Tirar"; Check: not Teste
+
+[Code]
+function Teste: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\teste.txt')) or (ExpandConstant('{param:TESTE|0}') = '1');
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var R: Integer;
+begin
+  Result := '';
+  if (not Teste) and FileExists(ExpandConstant('{app}\instalacao.py')) then
+    Exec(ExpandConstant('{app}\runtime\python.exe'), '"' + ExpandConstant('{app}\instalacao.py') + '" parar', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, R);
+end;
+
+procedure CurStepChanged(Passo: TSetupStep);
+begin
+  if (Passo = ssPostInstall) and Teste then
+    SaveStringToFile(ExpandConstant('{app}\teste.txt'), 'instalado para teste', False);
+end;

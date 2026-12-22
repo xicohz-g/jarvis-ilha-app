@@ -27,6 +27,7 @@ PADRAO = {
         "tema": "escuro", "voz": "pt-BR-AntonioNeural", "falar": True,
         "atalho": "ctrl+space", "modo_voz": "apertar", "iniciativa": True, "cidade": "São Paulo", "volume": 100, "microfone": "",
     },
+    "obsidian": {"pasta": ""},
     "conversar": {"tom": "amigo", "tamanho": "curto", "apelido": "", "regras": "", "usar_memoria": True},
     "cerebro": {"modelo": "auto", "velocidade": "esperto", "principal": "gemini_live"},
     "contas": [],
@@ -46,6 +47,20 @@ PADRAO = {
     "lembretes": [],
     "memorias": [],
 }
+
+
+
+def pasta_agente() -> Path | None:
+    """A pasta que tem o Jarvis X configurado (chaves, Gmail, WhatsApp, rosto). A versão instalada fica em outro lugar do PC:
+    ela lê o caminho em dados/raiz.txt, que o instalador grava quando acha a antiga."""
+    cs = list(Path(__file__).resolve().parents)
+    try:
+        cs.insert(0, Path((PASTA / "raiz.txt").read_text(encoding="utf-8-sig").strip()))
+    except OSError:
+        pass
+    # o Jarvis X instalado de verdade tem a config E o .venv (um worktree do git não tem nenhum dos dois)
+    return next((c for c in cs if (c / "jarvis-x/motor/config/api_keys.json").exists() and (c / "jarvis-x/nucleo/.venv").is_dir()), None)
+
 
 _cache: dict | None = None
 _visto = 0          # data do arquivo quando foi lido: se o outro processo gravou, lê de novo

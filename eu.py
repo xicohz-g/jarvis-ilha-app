@@ -23,6 +23,7 @@ Conversa | Lembrar de você | Guardo o que você conta e uso depois | Lembra que
 Conversa | Saber de mim mesmo | Digo o que faço, o que falta ligar e por que algo falhou | O que você sabe fazer? | | eu rota:eu
 Conversa | Ouvir por cima | Pode falar outra coisa enquanto penso ou falo: largo a anterior e respondo a nova. Se algo não deu, eu digo | Espera, deixa isso | |
 Conversa | Tirar a ilha da tela | A ilha some e eu continuo na voz, na janela e no ícone perto do relógio | Desativar ilha | | tipo:ilha
+Conversa | Mudar o meu jeito | Reclamou, eu ofereço e mudo: respostas mais curtas, voz, cor, apelido, tema, falar menos, regra sua. Dá para desfazer | Você fala demais | | tipo:ajuste
 Conversa | Mudar de cara | O mascote muda de expressão | Faz cara de bravo | | tipo:humor_mascote
 Funções | Criar uma função nova | Quando você começa algo, monto uma página só daquilo, com metas, gráfico e botões | Comecei triatlo | | funcao rota:funcoes
 Funções | Anotar por voz | Você fala o que fez e eu coloco na função certa | Corri 5 km em 27 minutos | |
@@ -39,6 +40,8 @@ Meu PC | Como o PC está | Memória, processador e disco | O PC está pesado? | 
 Celular | Olha isso | A câmera do celular abre sozinha, a foto vai só para o PC e eu respondo falando | Jarvis, olha isso | celular cel_camera | rota:olhar
 Celular | Ver a tela do celular | Leio o que está aberto nele | O que está escrito aqui no celular? | celular cel_tela | cel:ler_tela
 Celular | Mexer na tela do celular | Toco, escrevo, rolo e volto em qualquer app | Toca em enviar | celular cel_tela | celular cel:tocar cel:escrever cel:rolar cel:voltar cel:inicio cel:recentes
+Celular | Buscar dentro de um app | Abro o YouTube, Spotify, mapa, loja ou outro app já com a busca feita | Procura Facada RP no YouTube do celular | celular cel_abrir | cel:buscar
+Celular | Tirar uma selfie | Uso a câmera da frente e digo o que vejo | Tira uma selfie, como estou? | celular cel_camera |
 Celular | Achar o celular | Toca alto, mesmo no silencioso | Cadê meu celular? | celular | cel:achar
 Celular | Lanterna, volume e bateria | Mando nele daqui | Liga a lanterna | celular | cel:lanterna cel:volume cel:bateria
 Celular | Não perturbe | Ligo por um tempo ou até você mandar parar | Silencia o celular por uma hora | celular cel_silencio | cel:nao_perturbe
@@ -64,7 +67,7 @@ Meu dia | Rotinas | Várias coisas com um pedido ou num horário | Roda o modo f
 Meu dia | Tempo | Previsão da sua cidade | Vai chover hoje? | | consultar fonte:clima
 Meu dia | Agenda e e-mail | Leio compromissos e e-mails e preparo resposta | Tenho e-mail novo? | email | fonte:email fonte:agenda tipo:email_enviar
 Meu dia | WhatsApp do PC | Resumo, conversa e envio com o seu sim | Quem está esperando resposta? | whatsapp | fonte:whatsapp fonte:whatsapp_conversa tipo:whatsapp_enviar
-Meu dia | Obsidian | Procuro e escrevo nas suas notas | O que eu anotei sobre o portfólio? | | fonte:obsidian tipo:anotar
+Meu dia | Suas notas do Obsidian | Já sei o que tem lá, acho pelo assunto mesmo com outra palavra, leio a nota inteira e escrevo; a página Memória mostra o mapa | Qual meu tempo de cem costas? | | fonte:obsidian tipo:anotar rota:notas
 Meu dia | Abrir minhas páginas | Vou para qualquer parte do app | Abre as minhas funções | | tipo:pagina
 Segurança | Cofre de senhas | Preencho logins sem nenhuma IA ver a senha | | | rota:cofre
 Segurança | Desligar um celular | O aparelho perdido para de entrar | | | rota:sair
@@ -78,8 +81,9 @@ NUNCA = ["Ver, falar ou repetir uma senha: o Cofre preenche direto, sem IA no me
 LIMITES = ["Com o PC desligado eu não respondo: o cérebro mora nele.",
            "Com o celular bloqueado eu ligo a lanterna, leio notificações e tiro foto, mas não mexo dentro dos apps.",
            "Função criada na conversa registra, calcula, lembra e responde. Se precisar de programa novo, vira trabalho do Claude Code.",
+           "Não atendo ligação: o Android só deixa o app de telefone. Eu ligo, leio quem ligou e respondo por mensagem.",
            "Leio só as mensagens do celular que chegaram como notificação depois que o app ligou."]
-FALTA = {"gemini": "falta a chave do Gemini (dados/chave.txt)", "claude": "falta o Claude Code no PC", "webcam": "não achei webcam no PC",
+FALTA = {"gemini": "falta a chave do Gemini (Configurações, Cérebro)", "claude": "falta o Claude Code no PC", "webcam": "não achei webcam no PC",
          "whatsapp": "o WhatsApp do PC não está ligado (Conexões)", "email": "e-mail ou agenda sem conectar (Conexões)",
          "celular": "o celular não está ligado a mim agora", "cel_camera": "libere a câmera no app do celular",
          "cel_tela": "ligue “Mexer na tela” no app do celular", "cel_silencio": "libere “Não perturbe” no app do celular",
@@ -158,7 +162,7 @@ def faltando() -> dict[str, str]:
         if p.get("direto"):         # este APK vem sem os dois serviços que o Android bloqueia fora da loja
             out.update({k: "só na versão do app instalada pelo cabo" for k in ("cel_recados", "cel_tela")})
     else:
-        out["celular"] = "o app do celular é antigo: instale o 2.0"
+        out["celular"] = "o app do celular é antigo: instale o 3.0"
     return out
 
 

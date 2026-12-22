@@ -149,7 +149,7 @@ class Servico : Service() {
         }
         when (m.optString("acao")) {
             "foto" -> if (!tem(Manifest.permission.CAMERA)) feito(false, "Falta liberar a câmera no app do Jarvis, em Celular.")
-                else olho.foto { mandarFoto(it, if (comOlho || visivel) "A câmera não abriu. Outro app pode estar usando." else "O Android só libera a câmera depois que o app do Jarvis abre uma vez. Abra e peça de novo.") }
+                else olho.foto(m.optBoolean("frente")) { mandarFoto(it, if (comOlho || visivel) "A câmera não abriu. Outro app pode estar usando." else "O Android só libera a câmera depois que o app do Jarvis abre uma vez. Abra e peça de novo.") }
             "print" -> { val d = Dedos.instancia; if (d == null) feito(false, BuildConfig.SEM_TELA) else main.post { d.print { b, e -> mandarFoto(b, e ?: "O print não saiu.") } } }
             "baixar" -> try { baixar(m.optString("caminho"), m.optString("nome")); feito(true, "Mandei ${m.optString("nome")} para o celular, na pasta Downloads, em Jarvis.") } catch (e: Exception) { feito(false, "O celular não conseguiu baixar.") }
             else -> Thread({ val (ok, t) = maos.executar(m); feito(ok, t) }, "maos").start()

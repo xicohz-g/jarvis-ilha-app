@@ -154,11 +154,10 @@ class Dedos : AccessibilityService() {
     fun tocar(alvo: String): Pair<Boolean, String> {
         if (alvo.isBlank()) return false to "Tocar em quê?"
         val raiz = rootInActiveWindow ?: return false to "Não consegui ver a tela agora."
-        val a = semAcento(alvo)
-        val nos = todos(raiz).filter { it.isVisibleToUser }
-        val n = nos.firstOrNull { semAcento((it.text ?: it.contentDescription)?.toString() ?: "") == a }
-            ?: nos.firstOrNull { semAcento((it.text ?: it.contentDescription)?.toString() ?: "").contains(a) }
-            ?: return false to "Não achei \"$alvo\" na tela. Use ler para ver o que tem."
+        val nos = todos(raiz).filter { it.isVisibleToUser && !((it.text ?: it.contentDescription).isNullOrBlank()) }
+        val textos = nos.map { (it.text ?: it.contentDescription).toString() }
+        val n = nos.getOrNull(Alvo.melhor(alvo, textos))
+            ?: return false to "Não achei \"$alvo\". Na tela tem: ${textos.map { it.replace('\n', ' ').take(70) }.distinct().take(14).joinToString(" · ")}. Se algum for o que ele quer, toque com o texto dele; senão role."
         return if (clicar(n)) true to "Toquei em \"${(n.text ?: n.contentDescription)}\"." else false to "Achei mas não consegui tocar."
     }
 
@@ -171,6 +170,29 @@ class Dedos : AccessibilityService() {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, texto)
         })
         return if (ok) true to "Escrevi \"$texto\"." else false to "O campo não aceitou o texto."
+    }
+
+    /** Dentro do app aberto: acha a lupa, escreve e confirma. */
+    fun buscar(texto: String): Pair<Boolean, String> {
+        val lupa = listOf("pesquisar", "buscar", "procurar", "search", "pesquisa", "busca", "explorar")
+        val fim = System.currentTimeMillis() + 9000
+        var tocou = 0
+        while (System.currentTimeMillis() < fim) {
+            Thread.sleep(500)
+            val nos = todos(rootInActiveWindow ?: continue).filter { it.isVisibleToUser }
+            val campo = nos.firstOrNull { it.isEditable }
+            if (campo != null) {
+                campo.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                val ok = campo.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, texto) })
+                if (!ok) return false to "Achei a busca, mas o app não deixou escrever."
+                Thread.sleep(400); campo.refresh()
+                if (android.os.Build.VERSION.SDK_INT >= 30) campo.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+                return true to "Busquei \"$texto\"."
+            }
+            if (tocou < 3) nos.firstOrNull { n -> listOf(n.contentDescription, n.text, n.viewIdResourceName?.substringAfter(":id/")).any { t -> t != null && Alvo.limpo(t.toString()).let { s -> lupa.any { l -> s.startsWith(l) } } } }
+                ?.let { tocou++; clicar(it) }
+        }
+        return false to "Não achei onde buscar dentro dele."
     }
 
     fun rolar(paraBaixo: Boolean): Pair<Boolean, String> {

@@ -218,3 +218,7 @@ details p { padding: 4px 0; overflow-wrap: anywhere; }
 #recado { position: fixed; z-index: 60; left: 20px; right: 20px; bottom: calc(max(var(--teclado), var(--barra)) + var(--baixo) + 26px); padding: 14px 18px; border-radius: 20px; background: var(--casca); color: var(--visor); opacity: 0; transform: translateY(14px); pointer-events: none; transition: .25s var(--sai); }
 #recado.on { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; } .segura.vai::before { transition-duration: .9s !important; } }
+.mem-r { margin-top: 14px; }
+.mem-t { user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
+.mem-t p { margin: 0 0 9px; color: var(--texto-2); }
+.mem-t b { display: block; margin: 18px 0 6px; }

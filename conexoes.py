@@ -28,18 +28,7 @@ from pathlib import Path
 import dados
 
 
-def _raiz_agente() -> Path | None:
-    """A pasta "agente" de verdade: a que tem o Jarvis X configurado (chaves, rosto, celular).
-    Um worktree também tem jarvis-x/motor/core (vem do git), mas não tem a config — ele é pulado."""
-    for pai in Path(__file__).resolve().parents:
-        # o Jarvis X instalado de verdade tem a config E o .venv (um worktree do git não tem nenhum dos dois)
-        if ((pai / "jarvis-x" / "motor" / "config" / "api_keys.json").exists()
-                and (pai / "jarvis-x" / "nucleo" / ".venv").is_dir()):
-            return pai
-    return None
-
-
-RAIZ = _raiz_agente()
+RAIZ = dados.pasta_agente()
 MOTOR = RAIZ / "jarvis-x" / "motor" if RAIZ else None
 if MOTOR and str(MOTOR) not in sys.path:
     sys.path.append(str(MOTOR))  # no FIM: os módulos do Jarvis Ilha têm prioridade
@@ -242,41 +231,18 @@ def agenda_texto(dias: int = 7) -> str:
 
 # ───────────────────────── Obsidian ─────────────────────────
 def cofre() -> Path | None:
-    v = (_cfg_x().get("obsidian_vault") or "").strip()
-    p = Path(v) if v else (RAIZ / "Cofre" if RAIZ else None)
-    return p if p and p.is_dir() else None
+    import notas
+    return notas.achar_pasta()
 
 
 def obsidian_estado() -> dict:
-    c = cofre()
-    if not c:
-        return {"conectado": False}
-    n = sum(1 for _ in c.rglob("*.md"))
-    return {"conectado": True, "pasta": str(c), "notas": n}
+    import notas
+    return notas.estado()
 
 
-def obsidian_buscar(termo: str, maximo: int = 6) -> str:
-    c = cofre()
-    if not c:
-        return "Cofre do Obsidian não encontrado."
-    t = termo.lower().strip()
-    achados = []
-    for f in c.rglob("*.md"):
-        if ".obsidian" in f.parts or ".trash" in f.parts:
-            continue
-        try:
-            texto = f.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
-            continue
-        nome_bate = t in f.stem.lower()
-        i = texto.lower().find(t)
-        if nome_bate or i >= 0:
-            trecho = texto[max(0, i - 120): i + 280] if i >= 0 else texto[:300]
-            achados.append((0 if nome_bate else 1, f.stem, " ".join(trecho.split())))
-    achados.sort()
-    if not achados:
-        return f"Nada sobre “{termo}” no Obsidian."
-    return "\n".join(f"- [{n}] {tr}" for _, n, tr in achados[:maximo])
+def obsidian_buscar(termo: str) -> str:
+    import notas
+    return notas.buscar(termo)
 
 
 def obsidian_anotar(texto: str, tipo: str = "diario") -> str:

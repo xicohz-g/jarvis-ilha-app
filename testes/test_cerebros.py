@@ -32,7 +32,7 @@ class _IAFalsa:
 def test_pipeline_executa_ferramenta(monkeypatch):
     monkeypatch.setattr(pipeline.cerebro, "_contexto", lambda e, a: {k: "" for k in (
         "assistente", "nome", "tom", "tamanho", "chamar", "regras", "consultas", "acoes_extra", "agora",
-        "memorias", "tarefas", "habitos", "rotinas", "recursos", "ias_web", "eu", "funcoes", "origem")})
+        "memorias", "tarefas", "habitos", "rotinas", "recursos", "ias_web", "eu", "funcoes", "origem", "notas")})
     feitos = []
     r = pipeline.conversar("claude", ESTADO, set(), texto="cria uma tarefa", ao_agir=feitos.append, ia=_IAFalsa())
     assert feitos == [{"tipo": "tarefa", "texto": "x"}]
@@ -42,7 +42,7 @@ def test_pipeline_executa_ferramenta(monkeypatch):
 def test_limite_de_voltas(monkeypatch):
     monkeypatch.setattr(pipeline.cerebro, "_contexto", lambda e, a: {k: "" for k in (
         "assistente", "nome", "tom", "tamanho", "chamar", "regras", "consultas", "acoes_extra", "agora",
-        "memorias", "tarefas", "habitos", "rotinas", "recursos", "ias_web", "eu", "funcoes", "origem")})
+        "memorias", "tarefas", "habitos", "rotinas", "recursos", "ias_web", "eu", "funcoes", "origem", "notas")})
     ia = _IAFalsa(sempre=True)
     r = pipeline.conversar("claude", ESTADO, set(), texto="loop", ao_agir=lambda a: None, ia=ia)
     assert ia.voltas == pipeline.MAX_VOLTAS
