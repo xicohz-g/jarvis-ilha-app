@@ -319,6 +319,7 @@ def test_tunel_religa_e_publica(pasta, monkeypatch):
     real = tunel.subprocess.Popen
     monkeypatch.setattr(tunel.subprocess, "Popen", lambda c, **k: real([sys.executable, str(falso)], **k))
     monkeypatch.setattr(tunel, "achar_exe", lambda: falso)
+    monkeypatch.setattr(tunel, "nome_existe", lambda u: True)
     saiu = []
     monkeypatch.setattr(tunel, "publicar", lambda k, u: saiu.append(u) or True)
     t = tunel.Tunel(1, lambda: [CHAVE])
@@ -328,6 +329,19 @@ def test_tunel_religa_e_publica(pasta, monkeypatch):
         time.sleep(0.2)
     t.desligar()
     assert saiu[:2] == ["https://a-b.trycloudflare.com"] * 2 and t.estado == "desligado"
+
+
+def test_so_mostra_o_endereco_quando_ele_existe(monkeypatch):
+    t, perguntas = tunel.Tunel(1, lambda: []), []
+    monkeypatch.setattr(t._parar, "wait", lambda s: perguntas.append(s) and False)
+    respostas = iter([False, False, True])
+    monkeypatch.setattr(tunel, "nome_existe", lambda u: next(respostas))
+    t._esperar_nome("https://a-b.trycloudflare.com")
+    assert perguntas == [0.7, 0.7, 1.5]                         # duas vezes "ainda não", depois a folga
+    perguntas.clear()
+    monkeypatch.setattr(tunel, "nome_existe", lambda u: (_ for _ in ()).throw(OSError("bloqueado")))
+    t._esperar_nome("https://a-b.trycloudflare.com")
+    assert perguntas == [5]                                     # consulta bloqueada não prende o celular
 
 
 def test_comecar_conversa_nao_espera_o_whatsapp(monkeypatch):

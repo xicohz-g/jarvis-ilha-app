@@ -60,6 +60,14 @@ def publicar(chave: bytes, url: str) -> bool:
         return False
 
 
+def nome_existe(url: str) -> bool:
+    """O endereço novo já está na internet? Pergunta por HTTPS, fora do DNS do PC e da casa: perguntar cedo demais ali
+    faz o "não existe" ficar guardado por minutos, e o celular que lê o QR na hora não abre a página."""
+    nome = url.split("//")[-1].split("/")[0]
+    with urllib.request.urlopen(f"https://dns.google/resolve?name={nome}&type=A", timeout=4) as r:
+        return bool(json.load(r).get("Answer"))
+
+
 # ---------------- cloudflared ----------------
 def achar_exe() -> Path | None:
     import shutil
@@ -154,6 +162,20 @@ class Tunel:
             self._mudar("ligando", "", "a ligação caiu; religando")
             self._parar.wait(min(300, 3 * 2 ** min(falhas, 7)))
 
+    def _esperar_nome(self, url: str) -> None:
+        """Só mostra o QR quando o endereço funciona. Sem resposta da consulta, espera um tempo que costuma bastar."""
+        fim = time.time() + 20
+        while time.time() < fim:
+            try:
+                if nome_existe(url):
+                    self._parar.wait(1.5)       # os outros servidores de nome pegam logo depois
+                    return
+            except Exception:  # noqa: BLE001
+                self._parar.wait(5)
+                return
+            if self._parar.wait(0.7):
+                return
+
     @staticmethod
     def _matar_orfao(vazio: Path) -> None:
         """Se o núcleo caiu de mau jeito, o cloudflared dele ficou para trás. Só mexe no que tem a nossa configuração."""
@@ -188,6 +210,9 @@ class Tunel:
                 return
         if not achou.get("url") or p.poll() is not None:
             raise RuntimeError("o cloudflared não deu endereço")
+        self._esperar_nome(achou["url"])
+        if self._parar.is_set():
+            return
         self._mudar("no_ar", achou["url"])
         registro.anotar("tunel", "no ar")
         self.avisar()
