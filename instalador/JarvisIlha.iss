@@ -1,5 +1,6 @@
 ; Instalador do Jarvis Ilha. Monte a pasta "pacote" (app + runtime) e rode:
 ;   ISCC /DPacote=C:\caminho\pacote /DSaida=C:\caminho JarvisIlha.iss
+; Instale as bibliotecas com PYTHONNOUSERSITE=1 e copie o sitecustomize.py para runtime\Lib\site-packages: sem isso o pip pula o que este PC já tem.
 ; Quem a pessoa vê é a tela de animado/ (montar.py), que guarda este instalador dentro dela e roda ele sem janela.
 ; /PROGRESSO=arquivo: escrevo ali de 0 a 1000 quanto já copiei.
 ; Por usuário, sem administrador. /TESTE=1 instala sem criar a tarefa do Windows nem mexer no Jarvis aberto.
