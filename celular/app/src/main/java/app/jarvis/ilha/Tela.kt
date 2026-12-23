@@ -349,11 +349,13 @@ class Tela : Activity() {
     }
 
     private fun parear(link: String) {
-        val u = Uri.parse(link.trim())
+        // o QR do PC é o endereço da página que baixa o app, com o código depois do #; lido por aqui, vira o mesmo link de parear
+        val lido = Uri.parse(link.trim())
+        val u = if (lido.scheme == "https" && lido.path == "/baixar") Uri.parse("jarvisilha://parear?${lido.encodedFragment.orEmpty()}&u=${lido.host}") else lido
         val id = u.getQueryParameter("i").orEmpty()
         val chave = try { Cripto.deB64(u.getQueryParameter("k").orEmpty()) } catch (_: Exception) { ByteArray(0) }
         val url = u.getQueryParameter("u")?.let { "https://$it" }?.takeIf(Cripto::enderecoCerto).orEmpty()
-        if (u.scheme != "jarvisilha" || !Regex("[0-9a-f]{12}").matches(id) || chave.size != 32) return avisar("Esse código não é do Jarvis. Leia o QR em Configurações, Celular, no PC.")
+        if (u.scheme != "jarvisilha" || !Regex("[0-9a-f]{12}").matches(id) || chave.size != 32) return avisar("Esse código não é do Jarvis. Leia o QR da página Celular, no Jarvis do PC.")
         val s = srv ?: Servico.vivo ?: return
         // um link de fora poderia trocar o PC deste celular: só depois da digital
         if (s.aj.pareado) digital("Trocar o PC deste celular") { s.parear(id, chave, url) } else s.parear(id, chave, url)

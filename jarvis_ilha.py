@@ -139,6 +139,8 @@ class Jarvis(QObject):
         self.geo_normal = QRect(disp.x() + (disp.width() - w) // 2, disp.y() + 30, w, h)
         self.janela.setGeometry(self.geo_normal)
         self.aberto = False
+        self._vez = 0
+        self.guardando = False      # recolhendo para a ilha: um clique agora reabre
 
         # ---- configurações (janela própria) ----
         self.config = _web(self.base + "/config.html")
@@ -166,6 +168,10 @@ class Jarvis(QObject):
         self.ponte.comando.connect(self.executar)
         self.ponte.fala.connect(self.tocar)
         servidor.HOST = HostServidor(self.ponte)
+
+        # ---- boas-vindas: pega sozinho a chave do Gemini que a pessoa copiar (só enquanto esse passo está na tela) ----
+        self.vigia_chave = False
+        app.clipboard().dataChanged.connect(self._copiou)
 
         # ---- atalho para falar ----
         self._tecla_antes = False
@@ -221,6 +227,10 @@ class Jarvis(QObject):
             self.janela.show()
             self.aberto = True
             servidor.publicar("app", {"aberto": True})
+        self.guardando = False
+        self._vez += 1
+        if self.janela.isMinimized():
+            self.janela.showNormal()
         self.janela.raise_()
         self.janela.activateWindow()
         self.janela.page().runJavaScript(f"window.abrirJanela && window.abrirJanela('{pg}')")
@@ -228,14 +238,43 @@ class Jarvis(QObject):
     def esconder(self) -> None:
         if self.aberto:
             self.janela.hide()
-            self.aberto = False
+            self.aberto = self.guardando = False
             servidor.publicar("app", {"aberto": False})
 
-    def alternar(self) -> None:
-        if self.aberto and self.janela.isActiveWindow():
-            self.janela.page().runJavaScript("document.getElementById('bt-ilha').click()")
+    def guardar(self) -> None:
+        """Recolhe a janela para dentro da ilha. Se a página não responder, some mesmo assim."""
+        if not self.aberto or self.guardando:
+            return
+        self.guardando = True
+        self.janela.page().runJavaScript("window.guardarJanela && window.guardarJanela(true)")
+        self._vez += 1
+        QTimer.singleShot(1200, lambda v=self._vez: self.esconder() if self.guardando and v == self._vez else None)
+
+    def _na_frente(self) -> bool:
+        """A pessoa está vendo a janela? Clicar na ilha tira o foco dela, então perguntar pelo foco não serve:
+        olha qual janela aparece em cinco pontos dela."""
+        if not self.janela.isVisible() or self.janela.isMinimized():
+            return False
+        try:
+            from ctypes import wintypes
+            u = ctypes.windll.user32
+            u.WindowFromPoint.argtypes, u.WindowFromPoint.restype = [wintypes.POINT], wintypes.HWND
+            u.GetAncestor.argtypes, u.GetAncestor.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+            meu, r = int(self.janela.winId()), wintypes.RECT()
+            u.GetWindowRect(wintypes.HWND(meu), ctypes.byref(r))
+            w, h = r.right - r.left, r.bottom - r.top
+            vistos = sum(u.GetAncestor(u.WindowFromPoint(wintypes.POINT(int(r.left + w * x), int(r.top + h * y))), 2) == meu
+                         for x, y in ((.5, .5), (.2, .3), (.8, .3), (.2, .8), (.8, .8)))
+            return vistos >= 3
+        except Exception:
+            return True
+
+    def alternar(self, pagina: str = "") -> None:
+        """Um clique na ilha abre; o outro guarda. Coberta por outra janela, ela vem para a frente."""
+        if self.aberto and not self.guardando and self._na_frente():
+            self.guardar()
         else:
-            self.abrir("")
+            self.abrir(pagina)
 
     def executar(self, nome: str, d: dict) -> None:
         if nome == "mascara":
@@ -243,12 +282,14 @@ class Jarvis(QObject):
         elif nome == "abrir_app":
             self.abrir(d.get("pagina", ""))
         elif nome == "alternar_app":
-            self.alternar()
+            self.alternar(d.get("pagina", ""))
         elif nome == "esconder":
-            self.esconder()
+            if self.guardando or not self.janela.isVisible() or d.get("ja"):
+                self.esconder()
+        elif nome == "guardando":       # a página começou a recolher sozinha (botão ou Esc)
+            self.guardando = self.aberto
         elif nome == "fechar_app":
-            if self.aberto:
-                self.janela.page().runJavaScript("document.getElementById('bt-ilha').click()")
+            self.guardar()
         elif nome == "arrastar":
             h = self.janela.windowHandle()
             if h:
@@ -285,8 +326,16 @@ class Jarvis(QObject):
                 self._sinal_bandeja("repouso")
         elif nome == "sem_ilha":
             self._sinal_bandeja(d.get("modo", ""), d.get("texto", ""), d.get("sub", ""))
+        elif nome == "vigiar_chave":
+            self.vigia_chave = bool(d.get("on"))
+            if self.vigia_chave:
+                self._copiou()
         elif nome == "copiar":
             self.app.clipboard().setText(d.get("texto", ""))
+
+    def _copiou(self) -> None:
+        if self.vigia_chave:
+            servidor.chave_copiada(self.app.clipboard().text())
 
     def _sinal_bandeja(self, modo: str, texto: str = "", sub: str = "") -> None:
         """Sem a ilha, o ícone perto do relógio mostra o que está acontecendo (e o que precisa do dono vira aviso)."""

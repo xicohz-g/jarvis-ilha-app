@@ -461,3 +461,33 @@ def test_ocupado_nao_prende_o_celular(portao, ilha_voz):
     with servidor.vez.abrir("pc") as presa:
         rodar(t())
         assert not presa.viva
+
+
+def test_pagina_de_baixar_o_app_nao_tem_segredo(portao, tmp_path, monkeypatch):
+    """O QR do PC abre esta página no celular: ela entrega só os dois APKs e nunca mostra a chave."""
+    monkeypatch.setattr(cp.Portao, "app_pronto", staticmethod(lambda nome=cp.APKS[0]: (tmp_path / nome) if nome in cp.APKS and (tmp_path / nome).is_file() else None))
+    (tmp_path / cp.APKS[0]).write_bytes(b"PK-app")
+    ap = cp.novo_aparelho()
+
+    async def t():
+        base = f"http://127.0.0.1:{portao.porta}"
+        async with aiohttp.ClientSession() as s:
+            async with s.get(base + "/baixar") as r:
+                pagina = await r.text()
+                assert r.status == 200 and ap["chave"] not in pagina and cp.APKS[0] in pagina
+            async with s.get(f"{base}/baixar/{cp.APKS[0]}") as r:
+                assert r.status == 200 and await r.read() == b"PK-app"
+            for ruim in (cp.APKS[1], "estado.json", "..%2Fservidor.py"):
+                async with s.get(f"{base}/baixar/{ruim}") as r:
+                    assert r.status == 404
+    rodar(t())
+
+
+def test_chave_copiada_so_pega_chave(monkeypatch):
+    avisos = []
+    monkeypatch.setattr(servidor, "publicar", lambda t, d: avisos.append((t, d)))
+    monkeypatch.setattr(servidor, "CHAVE_COPIADA", "")
+    chave = "AIza" + "x" * 35
+    assert not servidor.chave_copiada("minha senha") and not servidor.chave_copiada("") and not servidor.chave_copiada("veja " + chave)
+    assert servidor.chave_copiada(f" {chave}\n") and not servidor.chave_copiada(chave)
+    assert avisos == [("chave_copiada", {})]

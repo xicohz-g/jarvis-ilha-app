@@ -6,6 +6,8 @@
   --texto: #ECEDF0; --texto-2: #A3A5AD; --texto-3: #6E7078;
   --verde: #5BE38A; --vermelho: #FF5D62; --ambar: #FFB547;
   --sombra: 0 40px 90px -20px rgba(0,0,0,.65), 0 12px 30px -10px rgba(0,0,0,.5);
+  /* a janela é transparente em volta: a sombra tem que caber no respiro do .palco, senão aparece um retângulo escuro cortado */
+  --sombra-janela: 0 5px 14px -3px rgba(0,0,0,.42);
   --mola: linear(0, 0.0072 1%, 0.0281 2%, 0.1116 4.1%, 0.4237 8.4%, 0.7224 13.2%, 0.8556 16.2%, 0.9535 19.6%, 1.0125 23.4%, 1.0425 27.5%, 1.0516 32.3%, 1.0478 36.9%, 1.0233 47.9%, 1.0039 61%, 0.998 74.7%, 1);
   --titulo: Bahnschrift, "Segoe UI", sans-serif;
   color-scheme: dark;
@@ -32,12 +34,12 @@ button { cursor: pointer; }
 .palco { position: absolute; inset: 0; padding: 26px 30px 40px; }
 .janela {
   position: relative; width: 100%; height: 100%; display: grid; grid-template-columns: 236px 1fr;
-  background: var(--fundo); border-radius: 20px; overflow: hidden; box-shadow: var(--sombra);
+  background: var(--fundo); border-radius: 20px; overflow: hidden; box-shadow: var(--sombra-janela);
   outline: 1px solid var(--linha-2); outline-offset: -1px; opacity: 0;
 }
 .janela.aberta { opacity: 1; }
 body.max .palco { padding: 0; }
-body.max .janela { border-radius: 0; }
+body.max .janela { border-radius: 0; box-shadow: none; }
 
 /* ---------- lado ---------- */
 .lado { background: var(--painel); border-right: 1px solid var(--linha); display: flex; flex-direction: column; min-height: 0; }
@@ -226,18 +228,7 @@ html[data-tema="claro"] :is(.liga, .link) { color: color-mix(in srgb, var(--acen
 @keyframes chega { from { opacity: 0; transform: translateX(-16px); color: var(--acento); } }
 
 /* ---------- primeira vez ---------- */
-#comeco { position: absolute; inset: 0; z-index: 40; display: grid; grid-template-columns: 42% 1fr; align-items: center; background: var(--fundo); transition: opacity .4s; }
-#comeco.saindo { opacity: 0; }
-.c-rosto { justify-self: center; width: min(66%, 260px); }
-#comeco form { width: min(400px, calc(100% - 48px)); }
-#comeco h1 { margin: 0 0 4px; font: 600 32px/1.1 var(--titulo); text-wrap: balance; }
-#comeco form > p { margin: 0 0 20px; color: var(--texto-2); }
-#comeco label { display: grid; gap: 6px; margin-bottom: 14px; font-size: 13px; color: var(--texto-2); }
-#comeco .campo { height: 42px; font-size: 15px; color: var(--texto); }
-#comeco form > .c-dica { font-size: 13px; margin: -4px 0 14px; }
-#comeco form > .c-erro { color: var(--vermelho); font-size: 13px; min-height: 1.4em; margin: 0 0 10px; }
-.c-bts { display: flex; gap: 10px; }
-@media (max-width: 760px) { #comeco { grid-template-columns: 1fr; align-content: center; justify-items: center; } .c-rosto { width: 120px; } .mem-area.com { grid-template-columns: 1fr; grid-template-rows: 45% 1fr; } }
+@media (max-width: 760px) { .mem-area.com { grid-template-columns: 1fr; grid-template-rows: 45% 1fr; } }
 @media (prefers-reduced-motion: reduce) { .item.chegou { animation: none; } }
 
 /* ---------- anel ---------- */
@@ -380,7 +371,11 @@ body.config .janela { grid-template-columns: 214px 1fr; }
 .cab { margin: 0 0 16px; align-items: flex-start; }
 .cab h1 { font-size: 21px; }
 .cab p { font-size: 12.5px; margin-top: 3px; }
-.cab .acoes { align-self: center; flex-wrap: wrap; justify-content: flex-end; }
+.cab .acoes { align-self: center; flex: none; justify-content: flex-end; }
+.cab > div:first-child { min-width: 0; }
+.tr-grade.vazia { grid-template-columns: 1fr; }
+.tr-grade.vazia .tr-det { display: none; }
+.tr-grade.vazia .vazio { padding: 34px 20px; text-align: center; }
 .diga { display: inline-flex; align-items: center; gap: 7px; margin-top: 9px; padding: 5px 11px 5px 8px; border-radius: 10px;
   font-size: 12px; color: var(--texto-2); background: color-mix(in srgb, var(--acento) 8%, var(--cartao));
   border: 1px solid color-mix(in srgb, var(--acento) 22%, transparent); }

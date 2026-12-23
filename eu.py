@@ -67,7 +67,7 @@ Meu dia | Rotinas | Várias coisas com um pedido ou num horário | Roda o modo f
 Meu dia | Tempo | Previsão da sua cidade | Vai chover hoje? | | consultar fonte:clima
 Meu dia | Agenda e e-mail | Leio compromissos e e-mails e preparo resposta | Tenho e-mail novo? | email | fonte:email fonte:agenda tipo:email_enviar
 Meu dia | WhatsApp do PC | Resumo, conversa e envio com o seu sim | Quem está esperando resposta? | whatsapp | fonte:whatsapp fonte:whatsapp_conversa tipo:whatsapp_enviar
-Meu dia | Suas notas do Obsidian | Já sei o que tem lá, acho pelo assunto mesmo com outra palavra, leio a nota inteira e escrevo; a página Memória mostra o mapa | Qual meu tempo de cem costas? | | fonte:obsidian tipo:anotar rota:notas
+Meu dia | Suas notas do Obsidian | Já sei o que tem lá, acho pelo assunto mesmo com outra palavra, leio a nota inteira e escrevo; a página Memória mostra o mapa | O que eu anotei sobre a viagem? | | fonte:obsidian tipo:anotar rota:notas
 Meu dia | Abrir minhas páginas | Vou para qualquer parte do app | Abre as minhas funções | | tipo:pagina
 Segurança | Cofre de senhas | Preencho logins sem nenhuma IA ver a senha | | | rota:cofre
 Segurança | Desligar um celular | O aparelho perdido para de entrar | | | rota:sair

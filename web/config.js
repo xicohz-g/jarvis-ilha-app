@@ -120,7 +120,7 @@
         ${card("voz", "Voz", (d._.vozes.find((v) => v.id === d.ajustes.voz) || {}).nome || "Antônio", d.ajustes.falar)}
         ${card("celular", "Celular", cel.estado === "online" ? `online · ${cel.conectados || 0} conectado(s)` : "acesso desligado", cel.estado === "online")}
         ${card("conexoes", "Conexões", `${nCx} de 4 contas ligadas`)}
-        ${card("rosto", "Proteção com rosto", d.rosto.ligado ? "pede seu rosto" : "abre direto", d.rosto.ligado)}
+        ${!d._.jarvis_x ? "" : card("rosto", "Proteção com rosto", d.rosto.ligado ? "pede seu rosto" : "abre direto", d.rosto.ligado)}
         ${card("funcoes", "O que ele pode ver", `${CONSULTAS.filter(([k]) => d.conexoes_on[k] !== false).length} de ${CONSULTAS.length} ligados`)}
         ${card("rotinas", "Rotinas", `${d.rotinas.length} criadas`)}
         ${card("personalizar", "Personalizar", "mascote, cores e nome")}</div>`;
@@ -344,28 +344,24 @@
 
   // ---------- Celular e agendas ----------
   PG.celular = {
-    par: null,
     novo() {
       const n = S.celNovo; if (!n || n.erro && !n.tunel) return `<div class="cartao"><b>Jarvis no celular</b><div class="sub">${h((n && n.erro) || "Olhando…")}</div></div>`;
-      const t = { no_ar: ["online", "No ar: o celular acha o PC de qualquer lugar"], ligando: ["ligando", "Ligando o túnel…"], erro: ["erro", n.erro || "Deu erro no túnel"], desligado: ["desligada", "Desligado"] }[n.tunel] || ["desligada", ""];
-      return `<div class="cartao"><div class="rot-topo"><div><b>Jarvis no celular</b><div class="mini-t">App novo: voz ao vivo, trabalhos, aprovações e o PC na mão, até no 4G.</div></div>${alternar(n.ligado, 'id="cn-on" aria-label="Acesso pelo celular"')}</div>
+      const t = { no_ar: ["online", "No ar: o celular acha o PC de qualquer lugar"], ligando: ["ligando", "Ligando…"], baixando: ["ligando", "Baixando o que falta…"], erro: ["erro", n.erro || "Deu erro no túnel"], desligado: ["desligada", "Desligado"] }[n.tunel] || ["desligada", ""];
+      return `<div class="cartao"><div class="rot-topo"><div><b>Jarvis no celular</b><div class="mini-t">Voz ao vivo, trabalhos, aprovações e o PC na mão, até no 4G.</div></div>${alternar(n.ligado, 'id="cn-on" aria-label="Acesso pelo celular"')}</div>
         <div style="margin-top:12px"><span class="estado-dot ${t[0]}"><i></i>${h(t[1])}</span></div>
         ${n.aparelhos.map((a) => `<div class="linha" style="margin-top:8px"><span class="tile" style="--c1:#8FE8FF;--c2:#1A8FE0">${ic("celular")}</span><div class="t"><div>${h(a.nome || "Celular")}</div><div class="mini-t">${a.online ? "conectado agora" : "visto em " + new Date(a.visto * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</div></div><button class="botao sec" data-cn-tirar="${h(a.id)}">Tirar acesso</button></div>`).join("")}
-        ${this.par ? `<div style="display:flex;gap:22px;align-items:center;margin-top:16px;flex-wrap:wrap"><div class="qr">${this.par.qr}</div><div style="max-width:330px"><b>Leia com o app Jarvis Ilha</b><div class="sub" style="margin-top:6px">No celular, abra o app e toque em “Ler o QR do PC”. O código vale 10 minutos e serve para um celular só.</div><button class="botao sec" id="cn-copiar" style="margin-top:10px">${ic("copiar")} Copiar o código</button></div></div>`
-          : n.ligado ? `<button class="botao" id="cn-parear" style="margin-top:14px" ${n.tunel === "no_ar" ? "" : "disabled"}>${ic("mais")} Parear um celular</button>` : ""}</div>`;
+        <button class="botao" id="cn-parear" style="margin-top:14px">${ic("mais")} ${n.aparelhos.length ? "Conectar outro celular" : "Instalar o app e conectar"}</button></div>`;
     },
     async buscar() {
       const n = await J.api.get("/api/nucleo/celular").catch(() => null); if (!n) return;
-      if (this.par && n.aparelhos && n.aparelhos.length > this.par.antes) this.par = null;     // pareou
       S.celNovo = n; const el = $("#cn"); if (S.pagina === "celular" && el) el.innerHTML = this.novo();
     },
     ligarNovo() {
       const el = $("#cn");
       el.onclick = async (e) => {
-        const on = e.target.closest("#cn-on"); if (on) { const v = !on.classList.contains("on"); on.classList.toggle("on", v); if (!v) this.par = null; await J.api.post("/api/nucleo/celular", { acao: v ? "ligar" : "desligar" }); return this.buscar(); }
+        const on = e.target.closest("#cn-on"); if (on) { const v = !on.classList.contains("on"); on.classList.toggle("on", v); await J.api.post("/api/nucleo/celular", { acao: v ? "ligar" : "desligar" }); return this.buscar(); }
         const t = e.target.closest("[data-cn-tirar]"); if (t) { await J.api.post("/api/nucleo/celular", { acao: "tirar", id: t.dataset.cnTirar }); return this.buscar(); }
-        if (e.target.closest("#cn-parear")) { const r = await J.api.post("/api/nucleo/celular", { acao: "parear" }); if (r.ok) this.par = { qr: r.qr, link: r.link, antes: r.aparelhos.length }; return this.buscar(); }
-        const c = e.target.closest("#cn-copiar"); if (c) { navigator.clipboard?.writeText(this.par.link); c.textContent = "Copiado"; }
+        if (e.target.closest("#cn-parear")) { localStorage.setItem("cel-outro", "1"); J.api.post("/api/host", { cmd: "abrir_app", pagina: "celular" }); }
       };
       this.buscar(); clearInterval(this.tt);
       this.tt = setInterval(() => (S.pagina === "celular" ? this.buscar() : clearInterval(this.tt)), 2500);
@@ -375,7 +371,7 @@
       const nomes = { online: "Online — o celular acha o PC de qualquer lugar", ligando: "Ligando o acesso…", erro: "Deu erro no acesso", desligada: "Acesso desligado" };
       const ag = cx.agenda || {};
       return `<div id="cn">${this.novo()}</div>
-        <div class="cartao" style="margin-top:14px"><div class="rot-topo"><div><b>App antigo</b><div class="mini-t">O app do Jarvis X. Fica aqui até você se acertar com o novo.</div></div>
+        ${S.d._.jarvis_x ? `<div class="cartao" style="margin-top:14px"><div class="rot-topo"><div><b>App antigo</b><div class="mini-t">O app do Jarvis X. Fica aqui até você se acertar com o novo.</div></div>
           ${alternar(c.acesso, 'id="cel-acesso" aria-label="Acesso pelo celular"')}</div>
         <div style="display:flex;gap:22px;align-items:center;margin-top:16px;flex-wrap:wrap">
           ${c.qr ? `<div class="qr">${c.qr}</div>` : ""}
@@ -383,15 +379,15 @@
             <div class="mini-t" style="margin-top:14px">Chave do celular</div><div class="chave-cel">${h(c.chave || "—")}</div>
             <div class="sub" style="margin-top:10px;max-width:360px">Abra a câmera do celular no QR (ou ${c.link ? `<a href="#" id="cel-link" style="color:var(--acento)">copie o link</a>` : "o link"}) e o app já entra com a chave.
               ${c.conectados ? `<b style="color:var(--verde)">${c.conectados} celular(es) conectado(s) agora.</b>` : ""}</div>
-            ${c.jarvis_x_aberto ? `<div class="aviso-chave" style="margin:12px 0 0">${ic("alerta")} O Jarvis X está aberto e usa a mesma chave. Feche ele para o celular falar com o Jarvis Ilha.</div>` : ""}</div></div></div>
-        <div class="cartao" style="margin-top:14px"><div class="rot-topo"><div><b>Google Agenda</b><div class="mini-t">Ele lê seus compromissos (só leitura). Vale para o Jarvis X também.</div></div><span class="selo estado-dot ${ag.conectado ? "online" : ""}"><i></i>${ag.conectado ? "Conectada" : "Não conectada"}</span></div>
+            ${c.jarvis_x_aberto ? `<div class="aviso-chave" style="margin:12px 0 0">${ic("alerta")} O Jarvis X está aberto e usa a mesma chave. Feche ele para o celular falar com o Jarvis Ilha.</div>` : ""}</div></div></div>` : ""}
+        <div class="cartao" style="margin-top:14px"><div class="rot-topo"><div><b>Google Agenda</b><div class="mini-t">Ele lê seus compromissos (só leitura).</div></div><span class="selo estado-dot ${ag.conectado ? "online" : ""}"><i></i>${ag.conectado ? "Conectada" : "Não conectada"}</span></div>
           ${ag.conectado ? `<div id="ag-lista" class="lista" style="margin-top:10px"><div class="vazio">Carregando…</div></div><button class="botao sec" id="ag-sair" style="margin-top:10px">Desconectar</button>`
             : `<ol class="sub" style="margin:12px 0;padding-left:18px;line-height:1.7"><li>Abra o Google Agenda no computador → Configurações (engrenagem).</li><li>Clique na sua agenda, à esquerda, e desça até “Endereço secreto no formato iCal”.</li><li>Copie e cole aqui.</li></ol>
               <form id="ag-form" class="linha-campo"><input class="campo" id="ag-url" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"><button class="botao">Conectar</button></form><div class="mini-t" id="ag-msg" style="margin-top:6px"></div>`}</div>`;
     },
     async montar(el, re) {
       this.ligarNovo();
-      $("#cel-acesso").onclick = async (e) => { const on = !e.currentTarget.classList.contains("on"); e.currentTarget.classList.toggle("on", on); await J.api.post("/api/celular", { acao: on ? "ligar" : "desligar" }); };
+      if ($("#cel-acesso")) $("#cel-acesso").onclick = async (e) => { const on = !e.currentTarget.classList.contains("on"); e.currentTarget.classList.toggle("on", on); await J.api.post("/api/celular", { acao: on ? "ligar" : "desligar" }); };
       $("#cel-link")?.addEventListener("click", (e) => { e.preventDefault(); navigator.clipboard?.writeText(S.cel.link); e.target.textContent = "link copiado"; });
       $("#ag-form")?.addEventListener("submit", async (e) => {
         e.preventDefault(); $("#ag-msg").textContent = "Testando…";
@@ -441,7 +437,7 @@
       const card = (id, nome, cor, icone, on, selo, desc, acoes) => `<div class="conexao ${on ? "on" : ""}" data-cx="${id}"><div class="topo"><span class="tile" style="--c1:${cor[0]};--c2:${cor[1]}">${ic(icone)}</span><b>${nome}</b><span class="selo">${selo}</span></div><div class="sub">${desc}</div>${acoes ? `<div class="acoes-c">${acoes}</div>` : ""}</div>`;
       const w = cx.whatsapp, em = cx.email, ob = cx.obsidian;
       return `<div class="cfg-grade">
-        ${card("whatsapp", "WhatsApp", ["#4BE38B", "#13A04A"], "chat", w.rodando, w.rodando ? "Conectado" : w.instalado ? "Desligado" : "Não instalado",
+        ${!S.d._.jarvis_x ? "" : card("whatsapp", "WhatsApp", ["#4BE38B", "#13A04A"], "chat", w.rodando, w.rodando ? "Conectado" : w.instalado ? "Desligado" : "Não instalado",
           w.rodando ? "Ele lê quem mandou mensagem e prepara respostas. Você confirma antes de mandar." : w.instalado ? "Usa a Secretária do WhatsApp do Jarvis X. Ligue para ele poder ler." : "Precisa da Secretária do WhatsApp do Jarvis X.",
           w.rodando ? `<button class="botao sec" data-acao="wpp_ver">Quem espera resposta</button>` : w.instalado ? `<button class="botao" data-acao="wpp_ligar">Ligar</button><button class="botao sec" data-acao="wpp_qr">Ver QR</button>` : "")}
         ${card("email", "E-mail (Gmail)", ["#FF7A6B", "#D93025"], "email", em.conectado, em.conectado ? "Conectado" : "Conectar",
@@ -495,7 +491,8 @@
   PG.mais = {
     html() {
       return `<div class="cartao" style="padding:4px 18px">
-        ${ajuste(`Jarvis Ilha ${h(S.d._.versao)}`, "Usa a mesma chave, o WhatsApp e o rosto do Jarvis X.", "")}
+        ${ajuste(`Jarvis Ilha ${h(S.d._.versao)}`, S.d._.jarvis_x ? "Usa a mesma chave, o WhatsApp e o rosto do Jarvis X." : "Grátis e de código aberto.", "")}
+        ${ajuste("Boas-vindas", "Mostra de novo como eu funciono, passo a passo.", `<button class="botao sec" id="m-boas">Ver de novo</button>`)}
         ${ajuste("Tema", "", `<div class="chips"><button class="chip ${S.d.ajustes.tema !== "claro" ? "on" : ""}" data-tema="escuro">${ic("lua")} Escuro</button><button class="chip ${S.d.ajustes.tema === "claro" ? "on" : ""}" data-tema="claro">${ic("sol")} Claro</button></div>`)}
         ${ajuste("Abrir o app", "", `<button class="botao sec" id="m-app">Abrir</button>`)}
         ${ajuste("Sair do Jarvis", "Fecha a ilha e o app. Abre de novo pelo atalho da Área de Trabalho.", `<button class="botao perigo" id="m-sair">Sair</button>`)}</div>`;
@@ -504,6 +501,7 @@
       $("#corpo").onclick = (e) => {
         const t = e.target.closest("[data-tema]"); if (t) { S.d.ajustes.tema = t.dataset.tema; J.api.post("/api/ajustes", { tema: t.dataset.tema }); J.aplicarTema(S.d.ajustes, S.d.mascote); redesenhar(); }
       };
+      $("#m-boas").onclick = () => J.api.post("/api/host", { cmd: "abrir_app", pagina: "boas" });
       $("#m-app").onclick = () => J.api.post("/api/host", { cmd: "abrir_app" });
       $("#m-sair").onclick = () => J.api.post("/api/host", { cmd: "sair" });
     },
@@ -529,6 +527,7 @@
   (async () => {
     await recarregar();
     J.aplicarTema(S.d.ajustes, S.d.mascote);
+    if (!S.d._.jarvis_x) PAGINAS.splice(PAGINAS.findIndex((p) => p.id === "rosto"), 1);      // usa o cadastro do Jarvis X
     montarNav(); lado();
     euM = Mascote.montar($("#eu-mascote"), S.d.mascote, "repouso");
     ir(new URLSearchParams(location.search).get("p") || "inicio");

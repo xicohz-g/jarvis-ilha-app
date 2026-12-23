@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0A0C">
+<meta name="robots" content="noindex">
+<title>Jarvis no seu celular</title>
+<style>
+  :root { color-scheme: dark; --a: #5CE1FF; --t: #ECEDF0; --t2: #A3A5AD; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; background: #0A0A0C; color: var(--t); font: 17px/1.5 system-ui, Roboto, "Segoe UI", sans-serif; }
+  /* a mesma ilha do PC, no topo do celular */
+  .ilha { position: relative; width: 158px; height: 40px; margin: 0 auto; background: #000; border-radius: 0 0 20px 20px; display: flex; align-items: center; justify-content: center; gap: 9px;
+    font-weight: 600; font-size: 14px; box-shadow: 0 0 0 1px rgba(255,255,255,.08); animation: cai .7s cubic-bezier(.2,1.5,.4,1) both; }
+  .ilha i { width: 8px; height: 8px; border-radius: 50%; background: #5BE38A; box-shadow: 0 0 8px #5BE38A; }
+  @keyframes cai { from { transform: translateY(-44px); } }
+  main { max-width: 430px; margin: 0 auto; padding: 26px 24px calc(40px + env(safe-area-inset-bottom)); }
+  svg.m { display: block; width: 148px; margin: 0 auto 18px; overflow: visible; }
+  .olhos { transform-box: fill-box; transform-origin: center; animation: pisca 4.4s infinite; }
+  @keyframes pisca { 0%, 92%, 100% { transform: none; } 95% { transform: scaleY(.08); } }
+  h1 { margin: 0 0 22px; font-size: 27px; line-height: 1.15; text-align: center; letter-spacing: -.015em; text-wrap: balance; }
+  ol { list-style: none; margin: 0; padding: 0; counter-reset: p; }
+  li { position: relative; padding: 0 0 26px 48px; counter-increment: p; }
+  li::before { content: counter(p); position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: #1B1C20; color: var(--a); }
+  li:not(:last-child)::after { content: ""; position: absolute; left: 15px; top: 38px; bottom: 6px; width: 2px; border-radius: 2px; background: #1B1C20; }
+  li b { display: block; padding-top: 3px; }
+  li p { margin: 4px 0 0; color: var(--t2); font-size: 15px; }
+  .bt { display: flex; align-items: center; justify-content: center; min-height: 54px; margin-top: 12px; border-radius: 17px; font-weight: 700; text-decoration: none; background: var(--a); color: #06222B; }
+  .bt.sec { background: #1B1C20; color: var(--t); }
+  .bt:active { transform: scale(.98); }
+  .mais { color: var(--t2); font-size: 14.5px; border-top: 1px solid #1B1C20; padding-top: 18px; }
+  .mais a { color: var(--a); }
+  .aviso { background: #1B1C20; border-radius: 16px; padding: 14px 16px; color: var(--t2); }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="ilha"><i></i>Jarvis</div>
+<main>
+  <svg class="m" viewBox="0 0 120 120" aria-hidden="true">
+    <path d="M60 31V19" stroke="#CBCDCF" stroke-width="3.4" stroke-linecap="round"/><circle cx="60" cy="15" r="4.6" fill="#5CE1FF"/>
+    <rect x="4" y="58" width="11" height="26" rx="5.5" fill="#CBCDCF"/><rect x="105" y="58" width="11" height="26" rx="5.5" fill="#CBCDCF"/>
+    <rect x="11" y="30" width="98" height="82" rx="36" fill="#F2F4F7"/><rect x="22" y="44" width="76" height="54" rx="23" fill="#14161A"/>
+    <g class="olhos" fill="#5CE1FF"><circle cx="46" cy="70" r="7"/><circle cx="74" cy="70" r="7"/></g>
+    <path d="M55 82 Q60 87 65 82" fill="none" stroke="#5CE1FF" stroke-width="2.6" stroke-linecap="round"/>
+  </svg>
+  <h1>Leve o Jarvis do seu PC no bolso</h1>
+  <div class="aviso" id="iphone" hidden>O app é só para Android. No iPhone ainda não dá para instalar.</div>
+  <ol id="passos">
+    <li><b>Baixe o app</b><p>Vem direto do seu PC. São uns 2 MB.</p><a class="bt" id="baixa" href="/baixar/Jarvis-Ilha.apk" download>Baixar o app</a></li>
+    <li><b>Abra o arquivo e toque em Instalar</b><p>Se o Android perguntar, permita instalar por este navegador. Ele pergunta porque o app não vem da Play Store.</p></li>
+    <li id="liga"><b>Volte aqui e conecte</b><p>O app abre já ligado ao seu PC.</p><a class="bt sec" id="conecta">Conectar ao meu PC</a></li>
+    <li id="qr" hidden><b>Abra o app e leia o código do PC</b><p>Ele aparece no Jarvis do computador, na página Celular.</p></li>
+  </ol>
+  <p class="mais" id="mais" hidden>Quer que ele também leia suas mensagens e mexa na tela do celular? <a href="/baixar/Jarvis-Ilha-COMPLETO.apk" download>Baixe a versão completa</a>. O Google Play Protect pode bloquear essa versão.</p>
+</main>
+<script>
+  // o código de pareamento vem depois do #: o navegador nunca manda isso pela internet
+  const p = new URLSearchParams(location.hash.slice(1)), id = p.get("i") || "", chave = p.get("k") || "";
+  const tem = /^[0-9a-f]{12}$/.test(id) && /^[\w-]{43}$/.test(chave);
+  document.getElementById("liga").hidden = !tem; document.getElementById("qr").hidden = tem;
+  if (tem) document.getElementById("conecta").href = `jarvisilha://parear?i=${id}&k=${chave}&u=${location.host}`;
+  document.getElementById("baixa").onclick = () => document.getElementById("conecta").classList.remove("sec");
+  if (/iPhone|iPad/.test(navigator.userAgent)) { document.getElementById("iphone").hidden = false; document.getElementById("passos").hidden = true; }
+  document.getElementById("mais").hidden = "/*COMPLETO*/" !== "sim";
+</script>
+</body>
+</html>

@@ -194,6 +194,8 @@ def _preparar(tid: str) -> None:
     if t["quem"] != "claude_code":
         _mudar(tid, titulo=executores.titulo(t["ideia"]), estado="na_fila", passo="Na fila")
         return
+    if not _claude_exe():       # sem ele o trabalho não sai: aviso já, antes de fazer perguntas
+        return _sem_claude(tid)
     _mudar(tid, passo="Escrevendo o prompt")
     try:
         ctx = ecossistema.texto()
@@ -429,6 +431,14 @@ def _claude_exe() -> str | None:
     return exe
 
 
+def _sem_claude(tid: str) -> None:
+    t = fila.pegar(tid) or {}
+    _mudar(tid, estado="falhou", passo="Parou", titulo=t.get("titulo") or executores.titulo(t.get("ideia", "")),
+           erro="Para criar sites, programas e arquivos eu uso o Claude Code, um programa à parte, da Anthropic. "
+                "Instale por claude.com/claude-code, entre com a sua conta e clique em Tentar de novo.")
+    registro.anotar("claude_falhou", "claude não instalado", tarefa=tid)
+
+
 def _python_sem_janela() -> str:
     exe = Path(sys.executable)
     w = exe.with_name("pythonw.exe")
@@ -449,9 +459,7 @@ def _iniciar(t: dict) -> None:
     tid = t["id"]
     exe = _claude_exe()
     if not exe:
-        _mudar(tid, estado="falhou", erro="Não achei o Claude Code neste PC (comando claude).", passo="Parou")
-        registro.anotar("claude_falhou", "claude não instalado", tarefa=tid)
-        return
+        return _sem_claude(tid)
     pasta = Path(t["pasta"] or pasta_projetos() / tid)
     pasta.mkdir(parents=True, exist_ok=True)
     aviso_anexos = executores.copiar_anexos(t, pasta)

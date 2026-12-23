@@ -32,7 +32,7 @@ import vez
 import voz
 
 WEB = Path(__file__).resolve().parent / "web"
-VERSAO = "3.0"
+VERSAO = "3.1"
 
 HOST = None  # objeto com .falar(caminho_mp3, texto) e .comando(nome, dict)
 
@@ -112,11 +112,47 @@ def _em_uso() -> dict:
     return r
 
 
+CHAVE_COPIADA = ""        # a chave que a pessoa copiou no site do Google durante as boas-vindas; não vai para a tela nem para o disco
+
+
+def chave_copiada(texto: str) -> bool:
+    """O texto copiado é uma chave do Gemini? Guarda e avisa a tela, sem mandar a chave no aviso."""
+    global CHAVE_COPIADA
+    t = (texto or "").strip()
+    if not re.fullmatch(r"AIza[\w-]{35}|AQ\.[\w-]{30,120}", t) or t == CHAVE_COPIADA:
+        return False
+    CHAVE_COPIADA = t
+    publicar("chave_copiada", {})
+    return True
+
+
+def _boas(c: dict) -> dict:
+    """Em que passo das boas-vindas a pessoa está, para continuar dali se fechar no meio."""
+    novo = {"passo": max(0, min(20, int(c.get("passo") or 0))), "visto": bool(c.get("visto"))}
+    dados.mudar(lambda d: d.__setitem__("boas", novo))
+    return {"ok": True}
+
+
+def _dizer(texto: str) -> None:
+    """Fala uma frase pronta (boas-vindas), sem passar pela IA nem mexer na ilha."""
+    global _dizendo
+    _dizendo = eu = object()
+    mp3 = voz.preparar_fala(texto, dados.ler()["ajustes"].get("voz") or "pt-BR-AntonioNeural")
+    if mp3 and HOST and _dizendo is eu:       # se ela já passou para o próximo passo, a frase velha não toca
+        HOST.falar(str(mp3), texto, mudar_ilha=False)
+
+
+_dizendo: object = None
+
+
 def _comecar(c: dict) -> dict:
     """Primeira vez: nome, chave do Gemini (conferida) e, se quiser, a pasta do Obsidian."""
+    global CHAVE_COPIADA
     try:
-        if c.get("chave"):
-            cerebros.salvar_gemini(str(c["chave"]))
+        chave = CHAVE_COPIADA if c.get("copiada") else c.get("chave")
+        if chave:
+            cerebros.salvar_gemini(str(chave))
+            CHAVE_COPIADA = ""
         if c.get("notas"):
             notas.escolher_pasta(str(c["notas"]))
     except ValueError as e:
@@ -1653,7 +1689,7 @@ class Tratador(BaseHTTPRequestHandler):
                       "modelos": cerebro.ESCOLHIVEIS, "pendentes": PENDENTES,
                       "vozes": voz.VOZES, "host": HOST is not None, "funcoes": funcoes.resumo(), "clima": _clima_ja(),
                       "cerebros": cerebros.estado_lista(d.get("cerebro", {}).get("principal", "")),
-                      "recursos": _recursos_resumo(), "uso": _em_uso()}
+                      "recursos": _recursos_resumo(), "uso": _em_uso(), "jarvis_x": dados.pasta_agente() is not None}
             return self._json(d)
         if p == "/api/musica":
             return self._json(sistema.tocando())
@@ -1816,6 +1852,13 @@ class Tratador(BaseHTTPRequestHandler):
             return {"ok": True}
         if p == "/api/comecar":
             return _comecar(c)
+        if p == "/api/boas":
+            return _boas(c)
+        if p == "/api/dizer":
+            t = str(c.get("texto") or "").strip()[:400]
+            if t:
+                threading.Thread(target=_dizer, args=(t,), daemon=True).start()
+            return {"ok": True}
         if p == "/api/notas":
             try:
                 return {"ok": True, **notas.escolher_pasta(str(c.get("pasta") or ""))}
@@ -1907,6 +1950,8 @@ class Tratador(BaseHTTPRequestHandler):
             if acao == "aviso" and c.get("titulo"):
                 ilha("aviso", str(c["titulo"])[:120], sub=str(c.get("sub") or "")[:160], icone=str(c.get("icone") or "ok"),
                      cor="" if c.get("icone") else "verde", dur=5 if c.get("sub") else 3)
+            if acao == "cutucar":       # boas-vindas: a ilha dá um pulinho para a pessoa achar
+                publicar("cutuca", {})
             if acao == "demo":
                 threading.Thread(target=_demo_ilha, args=(c.get("modo", "ouvindo"),), daemon=True).start()
             return {"ok": True}

@@ -14,7 +14,7 @@
     { id: "conversa", nome: "Conversa", icone: "chat", desc: "Escreva ou fale. Eu respondo aqui, na ilha e no celular.", fala: "qual a previsão pra amanhã?" },
     { id: "trabalhos", nome: "Trabalhos", icone: "foguete", desc: "Tudo que está sendo feito por mim ou por outra IA: andamento, perguntas, aprovações e entregas.", fala: "faz um site pra uma pizzaria, escuro e com WhatsApp" },
     { id: "cofre", nome: "Cofre", icone: "cadeado", desc: "Suas senhas ficam no Windows. Eu preencho no site, mas nunca vejo nem repito.", fala: "entra no meu Instagram e vê se tem mensagem" },
-    { id: "memoria", nome: "Memória", icone: "rede", desc: "Suas notas do Obsidian e o que você me contou. É daqui que eu respondo sobre você.", fala: "qual meu tempo de cem costas?" },
+    { id: "memoria", nome: "Memória", icone: "rede", desc: "Suas notas do Obsidian e o que você me contou. É daqui que eu respondo sobre você.", fala: "o que eu anotei sobre a viagem?" },
     { id: "afazer", nome: "A fazer", icone: "lista", desc: "Suas tarefas e o que eu vou te lembrar.", fala: "me lembra de beber água em 20 minutos" },
     { id: "rotinas", nome: "Rotinas", icone: "raio", desc: "Uma frase ou um horário e eu faço várias coisas de uma vez.", fala: "bom dia (roda a rotina)" },
     { id: "celular", nome: "Celular", icone: "celular", desc: "Seu celular daqui: câmera, tela, mensagens e arquivos.", fala: "olha isso pelo celular" },
@@ -56,6 +56,7 @@
   }
   let animando = null;
   window.abrirJanela = (pagina) => {
+    if (pagina === "boas") { pagina = ""; setTimeout(() => boasVindas(true), 500); }
     if (pagina && pagina !== S.pagina) ir(pagina);
     if (animando) animando.cancel();
     janela.style.transformOrigin = origemIlha();
@@ -71,8 +72,9 @@
     travaRosto();
     const foco = $(".pergunta input", $("#pagina")); if (foco) setTimeout(() => foco.focus(), 300);
   };
-  function guardarNaIlha() {
+  const guardarNaIlha = window.guardarJanela = (daIlha) => {
     if (animando) animando.cancel();
+    if (daIlha !== true) J.api.post("/api/host", { cmd: "guardando" });
     janela.style.transformOrigin = origemIlha();
     animando = janela.animate([
       { transform: "scale(1)", opacity: 1, borderRadius: "20px", filter: "blur(0)" },
@@ -80,7 +82,7 @@
       { transform: "scale(.1, .04)", opacity: 0, borderRadius: "70px", filter: "blur(10px)" },
     ], { duration: 360, easing: "cubic-bezier(.55,0,.75,.2)" });
     animando.onfinish = () => { janela.classList.remove("aberta"); J.api.post("/api/host", { cmd: "esconder" }); };
-  }
+  };
   $("#bt-max").innerHTML = ic("janela"); $("#bt-fechar").innerHTML = ic("minimizar");
   $("#bt-fechar").onclick = guardarNaIlha;
   $("#bt-max").onclick = () => { document.body.classList.toggle("max"); J.api.post("/api/host", { cmd: "maximizar", max: document.body.classList.contains("max") }); };
@@ -110,7 +112,7 @@
   const emUso = (id) => {
     const d = S.d, u = d._.uso || {};
     return { funcoes: (d._.funcoes || []).length, trabalhos: S.trab.some((t) => !FIM.includes(t.estado) || Date.now() / 1000 - (t.atualizada || 0) < 3 * 86400), cofre: u.cofre, memoria: u.notas || d.memorias.length,
-      afazer: abertas().length || d.lembretes.some((l) => !l.avisado), rotinas: d.rotinas.some((r) => r.ligada && r.gatilho?.tipo !== "manual"), celular: u.celular }[id] ?? true;
+      afazer: abertas().length || d.lembretes.some((l) => !l.avisado), rotinas: d.rotinas.some((r) => r.ligada && r.gatilho?.tipo !== "manual") }[id] ?? true;
   };
   const refazNav = () => { if (S.nav && PAGINAS.filter((p) => p.id !== "eu" && (emUso(p.id) || S.pagina === p.id)).map((p) => p.id).join() !== S.nav.join()) montarNav(); };
   function montarNav() {
@@ -228,7 +230,7 @@
         <div class="praia"><div data-pendentes>${pendentesHtml()}</div>${S.d._.tem_chave ? "" : `<div class="aviso-chave">${ic("alerta")} Ainda não tenho a chave do Gemini, então não consigo conversar. <button class="link" id="por-chave">Colocar agora</button></div>`}${caixaPergunta(`Peça qualquer coisa ou aperte ${atalhoTxt()}`)}</div>`;
     },
     montar(el) {
-      ligarPergunta(el); ligarPendentes(el); const pc = $("#por-chave"); if (pc) pc.onclick = boasVindas;
+      ligarPergunta(el); ligarPendentes(el); const pc = $("#por-chave"); if (pc) pc.onclick = () => boasVindas();
       this.cena = Cena.montar($("#lugar"), { falar: () => J.api.post("/api/ouvir", { acao: S.ilha.modo === "ouvindo" ? "parar" : "comecar" }), funcao: (id) => ir("funcoes", { id }), barco: (id) => { PG.trabalhos.sel = id; ir("trabalhos"); },
         texto: (claro) => $("#pagina").classList.toggle("dia", !claro) });
       this.cena.dados({ x: .6, chao: .7, largura: .74, barcoY: .16, icone: Partes.icone, mascote: S.d.mascote });
@@ -282,8 +284,9 @@
     montar(el) {
       this.luz = false; this.ver(); this.rel = setInterval(() => this.ver(), 5000);
       el.onclick = async (e) => {
-        const b = e.target.closest("[data-mao],[data-tira],[data-foto],#cel-par"); if (!b) return;
-        if (b.id === "cel-par") return abrirConfig("celular");
+        const b = e.target.closest("[data-mao],[data-tira],[data-foto],#cel-par,#cel-volta"); if (!b) return;
+        if (b.id === "cel-volta") { this.largar(); return this.ver(); }
+        if (b.id === "cel-par") { this.tem = null; this.outro = true; return this.ver(); }
         if (b.dataset.foto) return this.mostra(b.dataset.foto);
         if (b.disabled) return; b.disabled = true;
         const q = b.dataset.tira, m = MAO[b.dataset.mao]; let v = m && m[3];
@@ -301,15 +304,22 @@
       };
       this.fotos();
     },
-    sair() { clearInterval(this.rel); this.tem = null; const el = $("#pagina"); el.onclick = el.onsubmit = null; },
+    largar() { this.lig?.sair(); this.lig = null; this.outro = false; this.tem = null; },
+    sair() { clearInterval(this.rel); this.largar(); const el = $("#pagina"); el.onclick = el.onsubmit = null; },
     resp(t) { const x = $("#cel-resp"); if (x) x.textContent = t || ""; },
     mostra(n) { const f = document.createElement("div"); f.className = "dialogo-fundo"; f.innerHTML = `<img class="foto-grande" src="/fotos/${encodeURIComponent(n)}" alt="Foto do celular">`; f.onclick = () => f.remove(); $("#janela").appendChild(f); },
     async fotos() { const r = await J.api.get("/api/fotos").catch(() => ({})), x = $("#cel-fotos"); this.fs = r.fotos || this.fs || []; if (x) x.innerHTML = this.fs.map((f) => `<button data-foto="${h(f.nome)}" aria-label="Abrir foto"><img loading="lazy" src="/fotos/${encodeURIComponent(f.nome)}" alt=""></button>`).join("") || `<p class="sub">As fotos do “Jarvis, olha isso” aparecem aqui. Elas ficam em Imagens\\Jarvis e nunca na galeria do celular.</p>`; },
     async ver() {
+      if (localStorage.getItem("cel-outro")) { localStorage.removeItem("cel-outro"); this.outro = true; }      // veio das Configurações
+      if (this.lig) return;
       const n = await J.api.get("/api/nucleo/celular").catch(() => null), el = $("#cel-corpo"); if (!el || !n) return;
       const a = (n.aparelhos || []).find((x) => x.online) || (n.aparelhos || [])[0], s = (a && a.sobre) || {}, falta = Object.keys(LIB).filter((k) => s.permissoes && s.permissoes[k] === false), pedir = falta.filter((k) => !(s.permissoes.direto && ["recados", "tela"].includes(k))), chave = JSON.stringify([a && a.id, a && a.online, s.bateria, s.carregando, falta]);
+      if (this.lig) return;
+      if (!a || this.outro) {
+        el.innerHTML = `${a ? `<button class="volta" id="cel-volta">${ic("voltar")} ${h(a.nome || "Celular")}</button>` : ""}<div id="cel-lig"></div>`;
+        this.lig = Ligar.montar($("#cel-lig"), { aoLigar: () => setTimeout(() => { if (S.pagina === "celular") { this.largar(); this.ver(); } }, 4200) }); return;
+      }
       if (chave === this.tem) return; this.tem = chave;
-      if (!a) { el.innerHTML = `<div class="vazio">Nenhum celular pareado ainda.</div><button class="botao" id="cel-par">Parear o celular</button>`; return; }
       const era = $("#cel-manda input")?.value || "";
       el.innerHTML = `<div class="cel-topo"><div class="cel-tela ${a.online ? "on" : ""}"><b>${s.bateria != null && a.online ? s.bateria + "%" : "–"}</b><span>${a.online ? (s.carregando ? "carregando" : "de bateria") : "longe"}</span></div><div><h2>${h(a.nome || "Celular")}</h2><p class="sub">${a.online ? "Ligado comigo agora." : "Sem ligação agora. Abra o app no celular."}</p>
           <div class="chips" style="margin-top:12px"><button class="botao" data-tira="foto" ${a.online ? "" : "disabled"}>${ic("olho")} Ver pela câmera</button><button class="botao sec" data-tira="print" ${a.online && !falta.includes("tela") ? "" : "disabled"}>${ic("celular")} Ver a tela dele</button></div></div></div>
@@ -317,7 +327,8 @@
         <form id="cel-manda" class="linha-campo" style="margin-top:14px"><input class="campo" placeholder="Mande um texto, um link ou o nome de um arquivo" aria-label="Mandar para o celular" value="${h(era)}"><button class="botao sec" ${a.online ? "" : "disabled"}>${ic("enviar")} Mandar</button></form>
         <p class="cel-resp" id="cel-resp"></p>
         ${pedir.length ? `<p class="sub">Falta ligar no celular: ${pedir.map((k) => LIB[k].toLowerCase()).join(", ")}. No app, toque no botão de ajustes e em “Este celular”.</p>` : ""}
-        <h3 class="tit">Fotos que ele me mandou</h3><div id="cel-fotos" class="cel-fotos"></div>`;
+        <h3 class="tit">Fotos que ele me mandou</h3><div id="cel-fotos" class="cel-fotos"></div>
+        <p class="sub" style="margin-top:20px"><button class="link" id="cel-par">Conectar outro celular</button></p>`;
       this.fotos();
     },
   };
@@ -512,6 +523,7 @@
       const L = $("#tr-lista"), D = $("#tr-det"), R = $("#tr-rodape"); if (!L) return;
       if (!this.est) { L.innerHTML = `<div class="vazio">O núcleo do Jarvis está desligando ou ligando. Tento de novo em alguns segundos.</div>`; D.innerHTML = ""; return; }
       const ts = this.est.tarefas || [];
+      L.parentElement.classList.toggle("vazia", !ts.length);
       L.innerHTML = ts.length ? ts.map((t) => this.linha(t)).join("") : `<div class="vazio">Nenhum trabalho ainda. Diga “Jarvis, faz um site…” ou escreva acima.</div>`;
       const t = this.det && this.det.id === this.sel ? this.det : ts.find((x) => x.id === this.sel);
       D.innerHTML = this.detalhe(t);
@@ -623,7 +635,7 @@
   PG.afazer = {
     html() {
       const rap = [["Só anotar", ""], ["Em 10 min", 10], ["Em 1 hora", 60], ["Hoje 20h", "20"], ["Amanhã 9h", "a9"]];
-      return `<form id="novo" class="af-novo"><div class="linha-campo"><input class="campo" id="af-txt" placeholder="O que é? (ex.: comprar óculos de natação)" maxlength="200" aria-label="O que anotar"><button class="botao">Anotar</button></div>
+      return `<form id="novo" class="af-novo"><div class="linha-campo"><input class="campo" id="af-txt" placeholder="O que é? (ex.: comprar pão na volta)" maxlength="200" aria-label="O que anotar"><button class="botao">Anotar</button></div>
         <div class="chips">${rap.map(([n, v], k) => `<button type="button" class="chip ${k ? "" : "on"}" data-r="${v}">${n}</button>`).join("")}<input class="campo" id="af-quando" type="datetime-local" aria-label="Outro horário" style="width:204px;height:30px"></div></form>
         <div class="duas"><div><h3 class="tit">A fazer</h3><div id="lista-t"></div><button class="recolher" id="ver-feitas"></button><div id="lista-feitas" hidden></div></div><div><h3 class="tit">Vou te lembrar</h3><div id="lemb-prox"></div></div></div>`;
     },
@@ -677,7 +689,7 @@
     aba: "notas", d: null,
     html() {
       const n = S.d.memorias.length;
-      return `<div class="mem-topo"><form id="mem-busca"><input class="campo" placeholder="Procure do seu jeito: tempo de costas, preço do site…" aria-label="Procurar nas notas" autocomplete="off">${ic("lupa")}</form>
+      return `<div class="mem-topo"><form id="mem-busca"><input class="campo" placeholder="Procure do seu jeito: receita, viagem, ideia…" aria-label="Procurar nas notas" autocomplete="off">${ic("lupa")}</form>
         <div class="chips"><button class="chip ${this.aba === "notas" ? "on" : ""}" data-aba-m="notas">Suas notas</button><button class="chip ${this.aba === "lista" ? "on" : ""}" data-aba-m="lista">Guardei de conversas${n ? ` (${n})` : ""}</button></div></div>
         ${this.aba === "lista" ? `<div class="cartao" style="padding:6px 18px"><div class="lista" id="mem-lista"></div></div>` : `<div class="mem-area" id="mem-area"><div class="mem-palco" id="mem-palco"></div><aside class="mem-nota" id="mem-nota" hidden></aside></div>`}`;
     },
@@ -760,12 +772,13 @@
       if (e.key === "Enter") escolherBusca(selBusca);
       return;
     }
-    if (e.key === "Escape" && !$(".dialogo-fundo")) guardarNaIlha();
+    if (e.key === "Escape" && !$(".dialogo-fundo") && !Boas.aberta) guardarNaIlha();
   });
 
   // ---------------- eventos ao vivo ----------------
   J.eventos(async (ev) => {
     if (!S.d) return;
+    Boas.evento(ev);
     if (ev.tipo === "ilha") {
       S.ilha = ev; atualizarStatus(); if (S.pagina === "inicio") PG.inicio.pintar();
       if (ev.modo === "repouso" && S.pagina === "conversa") $("#digitando")?.remove();
@@ -801,25 +814,9 @@
     }
   });
 
-  // ---------------- primeira vez ----------------
-  function boasVindas() {
-    if ($("#comeco")) return; const f = document.createElement("div"); f.id = "comeco"; const nome = S.d.perfil.nome === "Você" ? "" : S.d.perfil.nome;
-    f.innerHTML = `<div class="c-rosto">${Mascote.svg(S.d.mascote, "feliz")}</div><form><h1>Oi, eu sou o Jarvis</h1><p>Faltam duas coisas para a gente conversar.</p>
-      <label>Como eu te chamo?<input class="campo" name="nome" value="${h(nome)}" maxlength="40" autocomplete="off"></label>
-      <label>Sua chave do Gemini<input class="campo" name="chave" type="password" placeholder="Cole aqui" autocomplete="off"></label>
-      <p class="c-dica">É grátis e fica só neste PC. <button type="button" class="link" data-pega>Abrir o site do Google</button>, toque em “Create API key”, copie e cole aqui.</p>
-      <p class="c-erro" role="alert"></p><div class="c-bts"><button class="botao">Começar</button><button type="button" class="botao sec" data-depois>Agora não</button></div></form>`;
-    janela.appendChild(f); const fm = $("form", f), erro = $(".c-erro", f), bt = $(".c-bts .botao", f);
-    $("[data-pega]", f).onclick = () => J.api.post("/api/abrir", { alvo: "https://aistudio.google.com/apikey" }); $("[data-depois]", f).onclick = () => f.remove();
-    fm.onsubmit = async (e) => {
-      e.preventDefault(); if (!fm.chave.value.trim()) { erro.textContent = "Falta colar a chave."; return fm.chave.focus(); }
-      bt.disabled = true; bt.textContent = "Conferindo com o Google…"; erro.textContent = "";
-      const r = await J.api.post("/api/comecar", { nome: fm.nome.value, chave: fm.chave.value }).catch(() => ({ erro: "Não consegui guardar. Tente de novo." }));
-      bt.disabled = false; bt.textContent = "Começar"; if (!r.ok) { erro.textContent = r.erro; return; }
-      fm.chave.value = ""; await recarregar(); f.classList.add("saindo"); setTimeout(() => { f.remove(); ir("inicio"); }, 420);
-      J.api.post("/api/falar", { texto: "Acabei de te ligar pela primeira vez. Se apresente em duas frases curtas e me diga uma coisa para eu pedir agora." });
-    };
-    setTimeout(() => (nome ? fm.chave : fm.nome).focus(), 400);
+  // ---------------- boas-vindas (boas.js) ----------------
+  function boasVindas(denovo = false) {
+    Boas.abrir({ dados: S.d, janela, denovo, aoMudar: () => recarregar(), aoSair: async () => { await recarregar(); atualizarLado(); ir("inicio"); } });
   }
 
   // ---------------- começo ----------------
@@ -834,7 +831,8 @@
     PG.inicio.verTrabalhos(); setInterval(() => PG.inicio.verTrabalhos(), 20000);
     setInterval(() => { if (S.pagina === "inicio") PG.inicio.carregarResumo(); }, 90000);
     if (noQt) abrirJanela();
-    if (!S.d._.tem_chave) boasVindas();
+    const bv = S.d.boas || {};       // primeira vez, ou fechou no meio
+    if (!bv.visto && (!S.d._.tem_chave || bv.passo)) boasVindas();
     window.addEventListener("resize", posicionarMarcador);
   })();
 })();

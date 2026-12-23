@@ -1,7 +1,9 @@
 ; Instalador do Jarvis Ilha. Monte a pasta "pacote" (app + runtime) e rode:
 ;   ISCC /DPacote=C:\caminho\pacote /DSaida=C:\caminho JarvisIlha.iss
+; Quem a pessoa vê é a tela de animado/ (montar.py), que guarda este instalador dentro dela e roda ele sem janela.
+; /PROGRESSO=arquivo: escrevo ali de 0 a 1000 quanto já copiei.
 ; Por usuário, sem administrador. /TESTE=1 instala sem criar a tarefa do Windows nem mexer no Jarvis aberto.
-#define Versao "3.0"
+#define Versao "3.1"
 [Setup]
 AppId={{7C3C0B7E-2B0E-4B7C-9B53-6A1E51A30D22}
 AppName=Jarvis Ilha
@@ -55,6 +57,14 @@ begin
   Result := '';
   if (not Teste) and FileExists(ExpandConstant('{app}\instalacao.py')) then
     Exec(ExpandConstant('{app}\runtime\python.exe'), '"' + ExpandConstant('{app}\instalacao.py') + '" parar', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, R);
+end;
+
+procedure CurInstallProgressChanged(Feito, Total: Integer);
+var Arq: String;
+begin
+  Arq := ExpandConstant('{param:PROGRESSO|}');
+  if (Arq <> '') and (Total > 0) then
+    SaveStringToFile(Arq, IntToStr(Round(Feito * 1000.0 / Total)), False);
 end;
 
 procedure CurStepChanged(Passo: TSetupStep);

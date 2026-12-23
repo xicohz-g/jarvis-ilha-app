@@ -227,3 +227,13 @@ def test_batimento_retoma_morta_e_lembra(pasta, monkeypatch):
     assert any("lembrei" in f for f in feito)
     assert registro.ultimos(1)[0]["tipo"] == "batimento"
     assert (pasta / "batimento.md").exists()
+
+
+def test_sem_claude_code_avisa_antes_de_perguntar(pasta, monkeypatch):
+    """Num PC sem o Claude Code, o pedido de site para logo com a explicação, sem gastar pergunta nem cota."""
+    monkeypatch.setattr(gerente, "_claude_exe", lambda: None)
+    monkeypatch.setattr(redator, "escrever", lambda *a, **k: pytest.fail("não era para escrever o prompt"))
+    t = fila.nova("faz um site para uma padaria", quem="claude_code") if hasattr(fila, "nova") else gerente.receber("faz um site para uma padaria", quem="claude_code")
+    gerente._preparar(t["id"])
+    t = _esperar(lambda: (x := fila.pegar(t["id"]))["estado"] == "falhou" and x)
+    assert "claude.com/claude-code" in t["erro"] and t["titulo"]

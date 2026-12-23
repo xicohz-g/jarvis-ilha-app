@@ -30,6 +30,8 @@
   .ilha::after { right: -12px; background: radial-gradient(circle at 100% 100%, transparent 11.5px, #000 12px); }
   .ilha.engolir { animation: engolir .55s var(--mola-forte); }
   .ilha.cuspir { animation: cuspir .5s ease-out; }
+  .ilha.cutuca { animation: cutuca 1.1s ease-in-out; box-shadow: 0 10px 28px -6px rgba(0,0,0,.55), 0 0 0 2px var(--acento); }
+  @keyframes cutuca { 0%, 60%, 100% { transform: translateX(-50%); } 15%, 45% { transform: translateX(-50%) scale(1.13, 1.28); } 30% { transform: translateX(-50%) scale(.97, .92); } }
   @keyframes engolir { 0% { transform: translateX(-50%) scale(1); } 35% { transform: translateX(-50%) scale(1.14, 1.22); } 100% { transform: translateX(-50%) scale(1); } }
   @keyframes cuspir { 0% { transform: translateX(-50%) scale(1); } 40% { transform: translateX(-50%) scale(.92, .86); } 100% { transform: translateX(-50%) scale(1); } }
 
@@ -294,7 +296,7 @@
   function relogio() { const d = new Date(); $("#hora").textContent = d.toTimeString().slice(0, 5); }
   relogio(); setInterval(relogio, 5000);
 
-  function atualizarEspiar() { $("#espiar-txt").innerHTML = `<span class="texto apagado">Clique para abrir · ${atalhoTexto()} fala</span>`; }
+  function atualizarEspiar() { $("#espiar-txt").innerHTML = `<span class="texto apagado">Clique para ${appAberto ? "guardar" : "abrir"} · ${atalhoTexto()} fala</span>`; }
   function atalhoTexto() { return ({ "ctrl+space": "Ctrl+Espaço", "ctrl+alt+j": "Ctrl+Alt+J", f9: "F9", pagedown: "PageDown" })[ajustes.atalho] || "Ctrl+Espaço"; }
 
   function aplicarEntalho() {
@@ -330,9 +332,8 @@
     if (modo === "aviso") return J.api.post("/api/ilha", { acao: "repouso" });
     if (modo === "confirmar") return J.api.post("/api/host", { cmd: "abrir_app", pagina: "conversa" });
     if ((modo === "repouso" || modo === "espiar") && entalho.clique === "falar") return J.api.post("/api/ouvir", { acao: "comecar" });
-    if (modo === "trabalhando") return J.api.post("/api/host", { cmd: "abrir_app", pagina: "trabalhos" });
-    if (modo === "falando" || modo === "pensando") return J.api.post("/api/host", { cmd: "abrir_app", pagina: "conversa" });
-    J.api.post("/api/host", { cmd: "alternar_app" });
+    const pagina = modo === "trabalhando" ? "trabalhos" : modo === "falando" || modo === "pensando" ? "conversa" : "";
+    J.api.post("/api/host", { cmd: "alternar_app", pagina });
   });
 
   // ----- eventos ao vivo -----
@@ -342,8 +343,10 @@
     else if (ev.tipo === "mascote") { cfg = ev; J.aplicarTema(ajustes, cfg); desenharMascotes(); }
     else if (ev.tipo === "ajustes") { ajustes = ev; atualizarEspiar(); }
     else if (ev.tipo === "config" && ev.secao === "entalho") { entalho = ev.valores; aplicarEntalho(); }
+    else if (ev.tipo === "cutuca") { ilhaEl.classList.remove("cutuca", "engolir", "cuspir"); void ilhaEl.offsetWidth; ilhaEl.classList.add("cutuca"); }
     else if (ev.tipo === "app") {
-      appAberto = ev.aberto;
+      ilhaEl.classList.remove("cutuca");
+      appAberto = ev.aberto; atualizarEspiar();
       ilhaEl.classList.remove("engolir", "cuspir"); void ilhaEl.offsetWidth;
       ilhaEl.classList.add(ev.aberto ? "cuspir" : "engolir");
     }

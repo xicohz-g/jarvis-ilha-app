@@ -28,6 +28,7 @@ PADRAO = {
         "atalho": "ctrl+space", "modo_voz": "apertar", "iniciativa": True, "cidade": "São Paulo", "volume": 100, "microfone": "",
     },
     "obsidian": {"pasta": ""},
+    "boas": {"passo": 0, "visto": False},       # boas-vindas da primeira vez
     "conversar": {"tom": "amigo", "tamanho": "curto", "apelido": "", "regras": "", "usar_memoria": True},
     "cerebro": {"modelo": "auto", "velocidade": "esperto", "principal": "gemini_live"},
     "contas": [],

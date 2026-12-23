@@ -343,7 +343,7 @@
 
   // ── memória: as notas dele ──
   function notas() {
-    const f = folha(`<h2>Memória</h2><form class="mem-b"><input class="caixa" placeholder="Tempo de costas, preço do site…" aria-label="Procurar nas notas" enterkeyhint="search" autocomplete="off"></form><div class="mem-r"><p class="leve">Procure do seu jeito. Por voz é a mesma coisa: “qual meu tempo de cem costas?”.</p></div>`, { cls: "cheia" });
+    const f = folha(`<h2>Memória</h2><form class="mem-b"><input class="caixa" placeholder="Receita, viagem, ideia…" aria-label="Procurar nas notas" enterkeyhint="search" autocomplete="off"></form><div class="mem-r"><p class="leve">Procure do seu jeito. Por voz é a mesma coisa: “qual meu tempo de cem costas?”.</p></div>`, { cls: "cheia" });
     const i = $("input", f.corpo), r = $(".mem-r", f.corpo); let vez = 0, t, ach = "";
     const limpa = (x) => x.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, a, b) => b || a).replace(/[*`>]/g, "");
     const busca = async () => {
@@ -363,7 +363,7 @@
   function parear(sim) {
     let p = $("#parear"); if (!sim) { p?.remove(); return; } if (p) return;
     p = document.createElement("div"); p.id = "parear";
-    p.innerHTML = `<div class="m">${Mascote.svg(S.masc, "feliz")}</div><h1>Vamos ligar este celular ao seu PC</h1><ol><li>No PC, abra o Jarvis Ilha e entre em Configurações, Celular e agendas.</li><li>Ligue o acesso e toque em Parear um celular.</li><li>Leia o QR que aparecer.</li></ol>
+    p.innerHTML = `<div class="m">${Mascote.svg(S.masc, "feliz")}</div><h1>Vamos ligar este celular ao seu PC</h1><ol><li>No PC, abra o Jarvis e clique em Celular.</li><li>Clique em Ligar o celular.</li><li>Leia o QR que aparecer.</li></ol>
       <button class="bt casca" data-ler>${ic("qr")} Ler o QR do PC</button><button class="bt" data-colar>Tenho o código escrito</button><input class="caixa" placeholder="jarvisilha://parear?…" autocapitalize="off" autocomplete="off" hidden>`;
     document.body.appendChild(p); const i = $("input", p);
     $("[data-ler]", p).onclick = () => N.mandar("ler_qr"); $("[data-colar]", p).onclick = (e) => { if (i.hidden) { i.hidden = false; i.focus(); e.target.textContent = "Usar este código"; } else if (i.value.trim()) N.mandar("parear", { link: i.value }); };

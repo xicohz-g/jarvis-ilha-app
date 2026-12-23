@@ -22,6 +22,7 @@ import registro
 BASE = Path(__file__).resolve().parent
 PASTA = BASE / "dados"
 NTFY = "https://ntfy.sh"
+OFICIAL = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
 REPUBLICAR = 6 * 3600           # o ntfy guarda 12 h
 _CRIA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _URL = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")
@@ -67,6 +68,23 @@ def achar_exe() -> Path | None:
         return p
     w = shutil.which("cloudflared")
     return Path(w) if w else None
+
+
+def baixar_exe() -> Path:
+    """Quem roda pelo código não tem o cloudflared: vem do GitHub oficial da Cloudflare, uma vez só."""
+    p = PASTA / "bin" / "cloudflared.exe"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".baixando")
+    with urllib.request.urlopen(urllib.request.Request(OFICIAL, headers={"User-Agent": "jarvis"}), timeout=60) as r, open(tmp, "wb") as f:
+        while b := r.read(1 << 18):
+            f.write(b)
+    with open(tmp, "rb") as f:
+        inteiro = f.read(2) == b"MZ" and tmp.stat().st_size > 10_000_000
+    if not inteiro:
+        tmp.unlink(missing_ok=True)
+        raise OSError("o cloudflared veio pela metade")
+    os.replace(tmp, p)
+    return p
 
 
 class Tunel:
@@ -115,9 +133,14 @@ class Tunel:
         while not self._parar.is_set():
             exe = achar_exe()
             if not exe:
-                self._mudar("erro", "", "falta o cloudflared em dados/bin")
-                self._parar.wait(60)
-                continue
+                self._mudar("baixando", "")
+                try:
+                    exe = baixar_exe()
+                except OSError as e:
+                    registro.anotar("erro", f"cloudflared: {e}")
+                    self._mudar("erro", "", "Não consegui baixar o que falta para ligar o celular. Confira a internet; eu tento de novo sozinho.")
+                    self._parar.wait(60)
+                    continue
             self._mudar("ligando", "")
             inicio = time.time()
             try:

@@ -49,7 +49,8 @@ ILHA = "http://127.0.0.1:8790"
 RESERVA = "http://127.0.0.1:8798"       # a mesma cabeça dentro do núcleo, para quando a ilha está fechada
 LIBERADO_VALE = 1800                     # a digital vale 30 minutos para mexer no PC e ver a webcam
 BILHETE_VALE = 600
-PAREAR_VALE = 600
+PAREAR_VALE = 1800          # dá tempo de baixar, instalar e conectar
+APKS = ("Jarvis-Ilha.apk", "Jarvis-Ilha-COMPLETO.apk")      # ficam em celular-pronto/
 MAX_ARQUIVO = 60 * 1024 * 1024
 FOTOS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic")
 
@@ -114,7 +115,7 @@ def _valem(d: dict) -> list[dict]:
 
 
 def novo_aparelho() -> dict:
-    """Começa um pareamento. O código vale 10 minutos; quem entrar primeiro com ele fica."""
+    """Começa um pareamento. O código vale meia hora; quem entrar primeiro com ele fica."""
     with _trava:
         d = ler()
         d["aparelhos"] = [a for a in d["aparelhos"] if a.get("visto")]     # o código antigo não usado morre
@@ -526,6 +527,8 @@ class Portao:
         app.router.add_get("/b/{b}/{nome}", self._baixar)
         app.router.add_get("/v/{b}/{resto:.*}", self._previa)
         app.router.add_post("/subir/{b}", self._subir)
+        app.router.add_get("/baixar", self._pagina_app)
+        app.router.add_get("/baixar/{apk}", self._apk)
         if self.app_teste:      # só para testar a tela neste PC
             app.router.add_static("/app", BASE / "celular" / "app" / "src" / "main" / "assets")
             app.router.add_static("/app-teste", BASE / "celular" / "teste")
@@ -795,6 +798,23 @@ class Portao:
         if raiz not in alvo.parents or not alvo.is_file():
             return web.Response(status=404, text="não achei")
         return web.FileResponse(alvo, headers={"Cache-Control": "no-store", "Content-Type": mimetypes.guess_type(alvo.name)[0] or "application/octet-stream"})
+
+    @staticmethod
+    def app_pronto(nome: str = APKS[0]) -> Path | None:
+        a = BASE / "celular-pronto" / nome
+        return a if nome in APKS and a.is_file() else None
+
+    async def _pagina_app(self, req):
+        """A página que o QR do PC abre no celular: baixar, instalar e conectar. Não tem segredo nenhum nela."""
+        t = (BASE / "web" / "baixar.html").read_text(encoding="utf-8").replace("/*COMPLETO*/", "sim" if self.app_pronto(APKS[1]) else "")
+        return web.Response(text=t, content_type="text/html", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+    async def _apk(self, req):
+        a = self.app_pronto(req.match_info["apk"])
+        if not a:
+            return web.Response(status=404, text="não achei")
+        return web.FileResponse(a, headers={"Content-Type": "application/vnd.android.package-archive",
+                                            "Content-Disposition": f'attachment; filename="{a.name}"'})
 
     async def _previa(self, req):
         b = self._vale(req, "previa")
@@ -1081,7 +1101,10 @@ class Portao:
             if self.tunel.url:
                 threading.Thread(target=self.tunel.avisar, daemon=True).start()
             link = f"jarvisilha://parear?i={ap['id']}&k={ap['chave']}" + (f"&u={self.tunel.url[8:]}" if self.tunel.url else "")
-            return {"ok": True, "link": link, "qr": _qr(link), "vale": PAREAR_VALE, **self.situacao()}
+            # com a internet ligada, o QR abre no navegador do celular a página que baixa o app e já leva o código (depois do #)
+            pagina = f"{self.tunel.url}/baixar#i={ap['id']}&k={ap['chave']}" if self.tunel.url and self.app_pronto() else ""
+            return {"ok": True, "link": link, "pagina": pagina, "qr": _qr(pagina or link), "id": ap["id"],
+                    "vale": PAREAR_VALE, **self.situacao()}
         elif a == "tirar":
             tirar_aparelho(str(c.get("id")))
             self._derrubar(str(c.get("id")))
