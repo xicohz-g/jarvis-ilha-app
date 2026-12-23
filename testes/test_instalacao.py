@@ -1,7 +1,11 @@
 """O instalador: traz os dados sem estragar a cópia antiga e só mexe no que é do Jarvis."""
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import instalacao
+import onde
 
 
 def _velha(tmp_path):
@@ -46,6 +50,7 @@ def test_acha_a_antiga_pela_tarefa(tmp_path, monkeypatch):
 def test_para_o_tunel_so_o_da_pasta_dele():
     b = [Path("C:/Jarvis Ilha")]
     assert instalacao._do_jarvis(["C:/Jarvis Ilha/dados/bin/cloudflared.exe", "tunnel"], b)
+    assert instalacao._do_jarvis(["C:/Jarvis Ilha/bin/cloudflared.exe", "tunnel"], b)
     assert not instalacao._do_jarvis(["C:/outro/cloudflared.exe", "tunnel"], b)
     assert not instalacao._do_jarvis(["notepad.exe", "C:/Jarvis Ilha/servico.py"], b) and not instalacao._do_jarvis([], b)
 
@@ -59,3 +64,63 @@ def test_arquivo_preso_nao_para_a_instalacao(tmp_path, monkeypatch):
         raise instalacao.shutil.Error([("x", "y", "em uso")])
     monkeypatch.setattr(instalacao.shutil, "copytree", preso)
     assert instalacao.trazer(v, n) and (n / "dados/raiz.txt").exists()
+
+
+def _escolhe(app, pasta):
+    (app / "onde.txt").write_text(str(pasta) + "\n", encoding="utf-8-sig")      # o Inno grava assim, com BOM e linha no fim
+
+
+def test_pasta_escolhida_no_instalador(tmp_path):
+    app, minha = tmp_path / "app", tmp_path / "Meus Dados ção"
+    app.mkdir()
+    assert onde.achar(app) == app / "dados"
+    _escolhe(app, minha)
+    assert onde.achar(app) == minha
+
+
+def test_trocar_a_pasta_leva_os_dados_junto(tmp_path):
+    app, antes, nova = tmp_path / "app", tmp_path / "antes", tmp_path / "nova"
+    for p in (app, antes, nova):
+        p.mkdir()
+    (antes / "estado.json").write_text('{"a": 1}')
+    (antes / "cofre.json").write_text("{}")
+    (app / "onde-antes.txt").write_text(str(antes), encoding="utf-8-sig")
+    _escolhe(app, nova)
+    assert instalacao.trazer(None, app) and (nova / "cofre.json").exists() and (antes / "estado.json").exists()
+    assert (nova / "raiz.txt").read_text() == "" if (nova / "raiz.txt").exists() else True
+
+
+def test_sai_de_dentro_do_programa_para_a_pasta_nova(tmp_path):
+    app, nova = tmp_path / "app", tmp_path / "nova"
+    (app / "dados").mkdir(parents=True)
+    (app / "dados/estado.json").write_text('{"v": 31}')
+    _escolhe(app, nova)
+    assert instalacao.trazer(None, app) and "31" in (nova / "estado.json").read_text()
+
+
+def test_pasta_que_ja_tem_dados_vale_mais(tmp_path):
+    app, nova = tmp_path / "app", tmp_path / "nova"
+    (app / "dados").mkdir(parents=True)
+    nova.mkdir()
+    (app / "dados/estado.json").write_text("{}")
+    (nova / "estado.json").write_text('{"meu": 1}')
+    _escolhe(app, nova)
+    assert not instalacao.trazer(None, app) and "meu" in (nova / "estado.json").read_text()
+
+
+def test_nenhum_modulo_guarda_fora_da_pasta_escolhida(tmp_path):
+    """Com outra pasta escolhida, todo mundo grava nela."""
+    cod = ("import onde, dados, cofre, fila, gerente, ias_web, navegador, nucleo, orcamento, registro, tunel, celular_portao, maos, politica, habilidades\n"
+           "for m in (dados, cofre, fila, gerente, ias_web, navegador, nucleo, orcamento, registro, tunel, celular_portao):\n"
+           "    assert m.PASTA == onde.DADOS, m\n"
+           "assert maos.PASTA_DADOS == politica.PASTA_DADOS == onde.DADOS and onde.DADOS in habilidades.PASTAS[1].parents or onde.DADOS in habilidades.PASTAS[0].parents\n"
+           "print(onde.DADOS)")
+    r = subprocess.run([sys.executable, "-c", cod], capture_output=True, text=True, cwd=onde.BASE, env={**os.environ, "JARVIS_ILHA_DADOS": str(tmp_path)})
+    assert r.returncode == 0 and str(tmp_path) in r.stdout, r.stderr
+
+
+def test_nada_ligado_ao_banco_de_ninguem():
+    """O Jarvis Ilha não conversa com banco de dados nem site do autor."""
+    for a in [*onde.BASE.glob("*.py"), *(onde.BASE / "web").glob("*.*")]:
+        t = a.read_text(encoding="utf-8", errors="ignore").lower()
+        assert not any(x in t for x in ("supabase", "vercel.app", "firebaseio")), a.name

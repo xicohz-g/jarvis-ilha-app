@@ -13,8 +13,10 @@ import os
 import re
 from pathlib import Path
 
+import onde
+
 PORTA_NUCLEO = 8795
-PASTA_DADOS = Path(__file__).resolve().parent / "dados"
+PASTA_DADOS = onde.DADOS
 
 LEITURA = {"Read", "Glob", "Grep", "LS", "TodoWrite", "TodoRead", "WebSearch", "WebFetch", "NotebookRead", "Task",
            "Agent", "BashOutput", "KillShell", "KillBash", "Skill", "ToolSearch", "ExitPlanMode", "EnterPlanMode",

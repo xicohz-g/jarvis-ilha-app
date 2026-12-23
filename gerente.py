@@ -23,13 +23,14 @@ from pathlib import Path
 import claude_sessao
 import ecossistema
 import fila
+import onde
 import orcamento
 import politica
 import redator
 import registro
 
 BASE = Path(__file__).resolve().parent
-PASTA = BASE / "dados"
+PASTA = onde.DADOS
 PORTA = 8795
 PADRAO = {"confirmar_inicio": False, "max_paralelo": 3, "batimento_min": 20, "pasta_projetos": "",
           "expira_aprovacao_h": 6, "lembrar_min": 30, "claude": "", "modelo": ""}

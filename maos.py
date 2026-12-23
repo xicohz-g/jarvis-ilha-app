@@ -20,7 +20,9 @@ import unicodedata
 from ctypes import wintypes
 from pathlib import Path
 
-PASTA_DADOS = Path(__file__).resolve().parent / "dados"
+import onde
+
+PASTA_DADOS = onde.DADOS
 _CRIA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PEDE_SIM = {"lixeira"}
 ACOES = ["clicar", "duplo_clique", "clique_direito", "mover_mouse", "arrastar", "rolar", "digitar", "atalho",

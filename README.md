@@ -6,7 +6,7 @@
 
 **Um robozinho que mora no topo da sua tela. Você fala, ele faz no computador.**
 
-[**Baixar para Windows**](https://github.com/ferrreiraferreiro-commits/jarvis-ilha/releases/latest) · [No celular](#no-celular) · [Dúvidas](#dúvidas)
+[**Baixar para Windows**](https://github.com/ferrreiraferreiro-commits/jarvis-ilha/releases/latest) · [No celular](#no-celular) · [Dúvidas](#dúvidas) · [Estudar o código](COMO-FUNCIONA.md)
 
 Grátis · Windows 10 e 11 · app para Android · usa o Gemini com a sua chave gratuita
 
@@ -17,7 +17,8 @@ Grátis · Windows 10 e 11 · app para Android · usa o Gemini com a sua chave g
 ## Instalar
 
 1. [Baixe o **Instalar-Jarvis-Ilha.exe**](https://github.com/ferrreiraferreiro-commits/jarvis-ilha/releases/latest) e abra.
-2. Clique em **Instalar**. Não precisa de Python nem de senha de administrador.
+2. Clique em **Instalar**. Se quiser, troque antes a pasta onde ficam os seus dados. Não precisa de Python nem de
+   senha de administrador.
 3. Ele se apresenta, pergunta o seu nome e te ajuda a pegar a chave grátis do Gemini.
 
 <img src="docs/instalador.webp" width="820" alt="O instalador: o robozinho chega de barco e a ilha nasce enquanto os arquivos são copiados">
@@ -68,14 +69,21 @@ Só os trabalhos feitos pelo Claude Code usam a sua conta do Claude, se você ti
 
 <details><summary><b>Onde ficam os meus dados?</b></summary>
 
-No seu PC, em `%LOCALAPPDATA%\Programs\Jarvis Ilha\dados`. As senhas ficam no Gerenciador de Credenciais do Windows
-e a IA não vê. O que você fala vai para o Gemini, que é quem responde.
+Numa pasta do seu PC. O instalador cria uma sozinho (`Dados do Jarvis`, na sua pasta de usuário) ou você escolhe outra.
+Para abrir: Configurações → **Mais** → **Seus dados**.
+
+Não existe conta, servidor nem banco de dados do Jarvis: eu não recebo nada. O que sai do PC vai direto para os
+serviços que ele usa: a conversa vai para o Gemini, com a sua chave. A lista completa está em
+[Como funciona](COMO-FUNCIONA.md#onde-ficam-os-dados).
+
+As senhas ficam no Gerenciador de Credenciais do Windows e a IA não vê.
 </details>
 
 <details><summary><b>O acesso pelo celular é seguro?</b></summary>
 
 Só entra o celular que leu o código do seu PC, e você tira o acesso quando quiser. A ligação passa por um endereço
-temporário da Cloudflare. Quando o endereço muda, ele vai para o celular cifrado, pelo ntfy.sh.
+temporário da Cloudflare. Quando o endereço muda, ele vai para o celular cifrado, pelo ntfy.sh. São serviços de
+outras empresas, usados só com o celular ligado.
 </details>
 
 <details><summary><b>E no iPhone?</b></summary>
@@ -86,12 +94,15 @@ O app é só para Android.
 <details><summary><b>Como tiro a ilha da tela ou desinstalo?</b></summary>
 
 Diga “desativar ilha”, ou use o botão **Ilha na tela** na janela. Para desinstalar: Configurações do Windows →
-Aplicativos → **Jarvis Ilha**.
+Aplicativos → **Jarvis Ilha**. A pasta dos seus dados continua no PC; apague se não quiser mais.
 </details>
 
-## Para quem programa
+## Para estudar o código
 
-Precisa do [Python 3.12](https://www.python.org/downloads/):
+O código é aberto para você ler, mudar e aprender. Comece por [**Como funciona**](COMO-FUNCIONA.md): o caminho de um
+pedido, por onde começar a ler e onde mexer.
+
+Para rodar, precisa do [Python 3.12](https://www.python.org/downloads/):
 
 ```
 git clone https://github.com/ferrreiraferreiro-commits/jarvis-ilha.git
@@ -101,19 +112,9 @@ py -3.12 -m venv .venv
 .venv\Scripts\pythonw jarvis_ilha.py
 ```
 
-Rodando pelo código, o acesso pelo celular precisa do `cloudflared.exe`
-([site da Cloudflare](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)) em `dados\bin\`.
+Rodando pelo código, os dados ficam em `dados\`, dentro da pasta do projeto.
 
-| Pasta | O que tem |
-|---|---|
-| `jarvis_ilha.py`, `servidor.py` | A ilha, a janela e as páginas |
-| `nucleo.py`, `gerente.py` | A fila de trabalhos e o gerente do Claude Code |
-| `cerebro.py`, `aovivo.py` | A conversa com o Gemini |
-| `web/` | O visual |
-| `habilidades/` | Instruções para cada tipo de trabalho, em texto |
-| `celular/` | O app para Android |
-| `instalador/` | O instalador animado |
-| `testes/` | `python -m pytest testes -q` |
+Testes: `.venv\Scripts\python -m pip install pytest` e `.venv\Scripts\python -m pytest testes -q`.
 
 ## Licença
 

@@ -15,8 +15,10 @@ import re
 import unicodedata
 from pathlib import Path
 
+import onde
+
 BASE = Path(__file__).resolve().parent
-PASTAS = [BASE / "habilidades", BASE / "dados" / "habilidades"]
+PASTAS = [BASE / "habilidades", onde.DADOS / "habilidades"]
 
 
 def _sem_acento(t: str) -> str:

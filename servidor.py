@@ -54,7 +54,6 @@ def publicar(tipo: str, dados_: dict | None = None) -> None:
 # ---------------- estado da ilha ----------------
 ILHA = {"modo": "repouso", "texto": "", "sub": ""}
 _ilha_trava = threading.Lock()
-CEL = None  # celular.Celular (ligado pelo iniciar)
 
 
 def ilha(modo: str, texto: str = "", **extra) -> None:
@@ -67,8 +66,6 @@ def ilha(modo: str, texto: str = "", **extra) -> None:
         ILHA.clear()
         ILHA.update({"modo": modo, "texto": texto, **extra})
         publicar("ilha", dict(ILHA))
-    if CEL:
-        CEL.estado(modo)
     if HOST and not ilha_ligada():
         HOST.comando("sem_ilha", {"modo": modo, "texto": texto, "sub": extra.get("sub", "")})
 
@@ -379,13 +376,6 @@ def conversar_texto(texto: str, origem: str = "pc") -> None:
         v.legenda("eu", texto)
         ilha("pensando", texto)
         _responder(texto=texto, origem=origem)
-
-
-def conversar_audio(wav: bytes, origem: str = "celular") -> None:
-    with vez.abrir(origem) as v:
-        v.pensando()
-        ilha("pensando", "…")
-        _responder(audio=wav, origem=origem)
 
 
 def _ativas() -> set[str]:
@@ -873,11 +863,6 @@ def _gravar_conversa(r: dict, origem: str) -> None:
         d["conversa"] = d["conversa"][-300:]
     dados.mudar(guardar)
     publicar("conversa", {})
-    if CEL:
-        if r["ouvi"]:
-            CEL.log("eu", r["ouvi"])
-        if r["resposta"]:
-            CEL.log("jarvis", r["resposta"])
 
 
 def _pensar_e_agir(estado: dict, texto: str, audio: bytes | None, ativas: set[str]) -> dict:
@@ -943,15 +928,7 @@ def falar(texto: str, humor: str = "feliz", origem: str = "pc") -> None:
     mp3 = voz.preparar_fala(texto, aj.get("voz", "pt-BR-AntonioNeural")) if quer_voz else None
     if vez.cortada():                    # falou por cima enquanto a voz era gerada
         return
-    if mp3 and CEL and origem == "celular" and CEL.falar(str(mp3)):
-        # a voz foi para o celular: o PC fica quieto
-        time.sleep(min(20, 1.0 + len(texto) * 0.065))
-        try:
-            os.remove(mp3)
-        except OSError:
-            pass
-        _voltar_repouso()
-    elif mp3 and HOST and aj.get("falar", True):
+    if mp3 and HOST and aj.get("falar", True):
         FALA_ACABOU.clear()
         HOST.falar(str(mp3), texto)   # o host volta a ilha para repouso quando o som acabar
     else:
@@ -1071,17 +1048,11 @@ def _nucleo_ligar() -> None:
         print("[núcleo] estado:", e)
 
 
-def _avisar(titulo: str, sub: str = "", icone: str = "foguete", cor: str = "", falar_txt: str = "",
-            celular_txt: str = "") -> None:
+def _avisar(titulo: str, sub: str = "", icone: str = "foguete", cor: str = "", falar_txt: str = "") -> None:
     if ILHA.get("modo") in ("repouso", "espiar", "aviso", "trabalhando"):
         ilha("aviso", titulo[:80], sub=sub[:120], icone=icone, cor=cor, dur=6, som=True)
     if falar_txt:
         threading.Thread(target=_falar_aviso, args=(falar_txt,), daemon=True).start()
-    if CEL and (celular_txt or falar_txt):
-        try:
-            CEL.log("jarvis", celular_txt or falar_txt)
-        except Exception:
-            pass
 
 
 def _evento_nucleo(ev: dict) -> None:
@@ -1112,11 +1083,6 @@ def _evento_nucleo(ev: dict) -> None:
             threading.Thread(target=_falar_aviso, args=(ev.get("titulo", "") + " Confirme na tela ou no celular.",), daemon=True).start()
         else:
             _perguntar_por_voz("aprovacao", ev["id"], ev.get("titulo", "").rstrip("?") + ". Posso?")
-        if CEL:
-            try:
-                CEL.log("jarvis", ev.get("titulo", "") + " Responda sim ou não.")
-            except Exception:
-                pass
     elif tipo == "aprovacao_resolvida":
         antes = len(PENDENTES)
         PENDENTES[:] = [p for p in PENDENTES if p["id"] != ev.get("id")]
@@ -1127,17 +1093,16 @@ def _evento_nucleo(ev: dict) -> None:
     elif tipo == "pergunta":
         qs = " ".join(ev.get("perguntas") or [])
         quem = "O Claude Code perguntou" if ev.get("de") == "claude" else "Antes de mandar, preciso saber"
-        _avisar(quem, qs, icone="conversar", celular_txt=f"{quem}: {qs}")
+        _avisar(quem, qs, icone="conversar")
         _perguntar_por_voz("resposta", ev.get("tarefa", ""), f"{quem} sobre {ev.get('titulo', 'o trabalho')}: {qs}")
     elif tipo == "entrega":
         links = ev.get("links") or []
         sub = links[0] if links else ("prévia pronta" if ev.get("previa") else ev.get("pasta", ""))
         _avisar("Pronto: " + ev.get("titulo", ""), sub, icone="ok", cor="verde",
-                falar_txt=f"Terminei: {ev.get('titulo', 'o trabalho')}.",
-                celular_txt=f"Pronto: {ev.get('titulo', '')}\n{ev.get('resumo', '')}" + ("\n" + "\n".join(links) if links else ""))
+                falar_txt=f"Terminei: {ev.get('titulo', 'o trabalho')}.")
     elif tipo == "aviso":
         _avisar(ev.get("titulo") or "Aviso", ev.get("texto", ""), icone="alerta", cor="ambar",
-                falar_txt=ev.get("texto", "") if ev.get("tipo") == "falhou" else "", celular_txt=ev.get("texto", ""))
+                falar_txt=ev.get("texto", "") if ev.get("tipo") == "falhou" else "")
     elif tipo == "lembrar":
         _avisar("Lembrete", ev.get("texto", ""), icone="alerta", cor="ambar", falar_txt="Lembrete: " + ev.get("texto", ""))
         if ev.get("aprovacao") and not any(p["id"] == ev["aprovacao"] and p.get("qual") in ("senha", "pagar") for p in PENDENTES):
@@ -1569,23 +1534,7 @@ def _exemplo_voz(v: str) -> None:
         HOST.falar(str(mp3), texto, mudar_ilha=False)
 
 
-# ---------------- celular e resumo ----------------
-def _celular_info(qr: bool = False) -> dict:
-    import celular
-    if not CEL:
-        return {"disponivel": False}
-    info = {"disponivel": True, "estado": CEL.estado_ponte, "url": CEL.url, "conectados": CEL.conectados,
-            "acesso": dados.ler()["celular"].get("acesso", False), "jarvis_x_aberto": celular.jarvis_x_aberto()}
-    if qr:
-        try:
-            info["chave"] = CEL.chave()
-            info["link"] = CEL.link()
-            info["qr"] = CEL.qr_svg(info["link"])
-        except Exception as e:
-            info["erro"] = str(e)[:160]
-    return info
-
-
+# ---------------- resumo do dia ----------------
 _resumo_cache = {"t": 0.0, "v": {}}
 _clima = {"t": 0.0, "v": {}}
 
@@ -1689,7 +1638,8 @@ class Tratador(BaseHTTPRequestHandler):
                       "modelos": cerebro.ESCOLHIVEIS, "pendentes": PENDENTES,
                       "vozes": voz.VOZES, "host": HOST is not None, "funcoes": funcoes.resumo(), "clima": _clima_ja(),
                       "cerebros": cerebros.estado_lista(d.get("cerebro", {}).get("principal", "")),
-                      "recursos": _recursos_resumo(), "uso": _em_uso(), "jarvis_x": dados.pasta_agente() is not None}
+                      "recursos": _recursos_resumo(), "uso": _em_uso(), "jarvis_x": dados.pasta_agente() is not None,
+                      "pasta_dados": str(dados.PASTA)}
             return self._json(d)
         if p == "/api/musica":
             return self._json(sistema.tocando())
@@ -1717,8 +1667,6 @@ class Tratador(BaseHTTPRequestHandler):
         if p == "/api/conexoes":
             import conexoes
             return self._json({**conexoes.estado_todas(), "ligadas": dados.ler().get("conexoes_on", {})})
-        if p == "/api/celular":
-            return self._json(_celular_info(qr=True))
         if p == "/api/rosto":
             import rosto
             return self._json({**rosto.estado(), **dados.ler()["rosto"]})
@@ -1846,7 +1794,7 @@ class Tratador(BaseHTTPRequestHandler):
                 return {"ok": True, "recursos": _recursos_resumo()}
             if secao == "entalho" and "ligada" in val:
                 ligar_ilha(bool(val.pop("ligada")))
-            if secao in ("conversar", "cerebro", "entalho", "conexoes_on", "celular", "rosto"):
+            if secao in ("conversar", "cerebro", "entalho", "conexoes_on", "rosto"):
                 dados.mudar(lambda d: d.setdefault(secao, {}).update(val))
                 publicar("config", {"secao": secao, "valores": dados.ler()[secao]})
             return {"ok": True}
@@ -1902,17 +1850,6 @@ class Tratador(BaseHTTPRequestHandler):
             if acao == "cidade":
                 dados.mudar(lambda d: d["ajustes"].__setitem__("cidade", (c.get("cidade") or "São Paulo").strip()))
                 return {"ok": True, "clima": conexoes.clima()}
-        if p == "/api/celular":
-            if not CEL:
-                return {"ok": False, "erro": "celular indisponível"}
-            if acao == "ligar":
-                dados.mudar(lambda d: d["celular"].__setitem__("acesso", True))
-                CEL.ligar_acesso(log=lambda m: publicar("celular_log", {"texto": m}))
-            elif acao == "desligar":
-                dados.mudar(lambda d: d["celular"].__setitem__("acesso", False))
-                CEL.desligar_acesso()
-            publicar("celular", _celular_info())
-            return {"ok": True}
         if p == "/api/rosto":
             import rosto
             if acao == "testar":
@@ -1938,6 +1875,9 @@ class Tratador(BaseHTTPRequestHandler):
                 calar()
             elif HOST:
                 HOST.comando(c.get("cmd", ""), c)
+            return {"ok": True}
+        if p == "/api/meus_dados":
+            os.startfile(dados.PASTA)
             return {"ok": True}
         if p == "/api/ilha":  # a ilha avisa que acabou um aviso
             if acao == "repouso" and ILHA.get("modo") in ("aviso", "confirmar"):
@@ -2062,7 +2002,6 @@ def iniciar(porta: int = 8790) -> ThreadingHTTPServer:
     threading.Thread(target=_aquecer_mapa, daemon=True).start()
     threading.Thread(target=_aquecer_voz, daemon=True).start()
     threading.Thread(target=_nucleo_ligar, daemon=True).start()
-    _ligar_celular()
     return srv
 
 
@@ -2075,28 +2014,6 @@ def iniciar_reserva(porta: int, vale) -> ThreadingHTTPServer:
     threading.Thread(target=_aquecer_mapa, daemon=True).start()
     threading.Thread(target=_aquecer_voz, daemon=True).start()
     return srv
-
-
-def _ligar_celular() -> None:
-    global CEL
-    try:
-        import celular
-
-        def historico():
-            return [{"speaker": "user" if m["de"] == "eu" else "jarvis", "text": m["texto"]}
-                    for m in dados.ler()["conversa"][-40:]]
-
-        def cor():
-            h = dados.ler()["mascote"].get("olhos", "#5CE1FF").lstrip("#")
-            return [int(h[i:i + 2], 16) for i in (0, 2, 4)]
-        CEL = celular.Celular(ao_texto=lambda t: conversar_texto(t, "celular"),
-                              ao_audio=lambda w: conversar_audio(w, "celular"),
-                              historico=historico, nome=lambda: dados.ler()["perfil"].get("assistente", "Jarvis"), cor=cor)
-        CEL.ao_mudar = lambda e: publicar("celular", _celular_info())
-        if dados.ler()["celular"].get("acesso"):
-            CEL.ligar_acesso(log=lambda m: publicar("celular_log", {"texto": m}))
-    except Exception as e:
-        print("celular:", e)
 
 
 if __name__ == "__main__":  # só o servidor, para abrir no navegador

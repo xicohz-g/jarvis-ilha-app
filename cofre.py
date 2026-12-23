@@ -18,9 +18,10 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlparse
 
+import onde
 import registro
 
-PASTA = Path(__file__).resolve().parent / "dados"
+PASTA = onde.DADOS
 SERVICO = "JarvisIlha/cofre"
 NIVEIS = ("perguntar", "uma_vez", "regra")
 CATEGORIAS = ("comum", "pagamento")

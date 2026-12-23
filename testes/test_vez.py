@@ -29,7 +29,6 @@ class Host:
 def pc(pasta, monkeypatch):
     h = Host()
     monkeypatch.setattr(servidor, "HOST", h)
-    monkeypatch.setattr(servidor, "CEL", None)
     monkeypatch.setattr(servidor, "_ativas", set)
     monkeypatch.setattr(servidor, "PENDENTES", [])
     monkeypatch.setattr(servidor.voz, "preparar_fala", lambda t, v: "x.mp3")

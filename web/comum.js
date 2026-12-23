@@ -94,14 +94,29 @@
   };
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+  // ---------- cores ----------
+  const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const luz = (c) => c.map((v) => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((t, v, i) => t + v * [.2126, .7152, .0722][i], 0);
+  const contraste = (a, b) => { const x = luz(a), y = luz(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  // no tema claro a cor dos olhos quase some no branco: mesma cor, mais escura, até dar para ler (4,8 para 1)
+  function escurecer(cor, fundo) {
+    const c = rgb(cor), alto = Math.max(...c), baixo = Math.min(...c), meio = (alto + baixo) / 2;
+    const viva = (alto - baixo) / (255 - Math.abs(alto + baixo - 255) || 1);      // o quanto a cor é viva, para não virar cinza
+    for (let l = meio; l > 0; l -= 2) {
+      const larg = viva * (255 - Math.abs(2 * l - 255)), nova = c.map((v) => l + (alto > baixo ? (v - meio) / (alto - baixo) * larg : 0));
+      if (contraste(nova, fundo) >= 4.8) return nova;
+    }
+    return [0, 0, 0];
+  }
+
   function aplicarTema(ajustes, mascote) {
     const r = document.documentElement;
     r.dataset.tema = (ajustes && ajustes.tema) || "escuro";
     if (mascote && mascote.olhos) {
-      r.style.setProperty("--acento", mascote.olhos);
-      const n = parseInt(mascote.olhos.slice(1), 16);
-      const lum = ((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114;
-      r.style.setProperty("--sobre-acento", lum > 150 ? "#0b0c0f" : "#ffffff");
+      const c = r.dataset.tema === "claro" && !r.dataset.sempreEscuro ? escurecer(mascote.olhos, rgb("#EAEDF2")) : rgb(mascote.olhos);
+      r.style.setProperty("--olhos", mascote.olhos);
+      r.style.setProperty("--acento", `rgb(${c.map(Math.round).join(" ")})`);
+      r.style.setProperty("--sobre-acento", contraste(c, [255, 255, 255]) > 4.5 ? "#ffffff" : "#0b0c0f");
     }
   }
 

@@ -13,7 +13,9 @@ import time
 import uuid
 from pathlib import Path
 
-PASTA = Path(__file__).resolve().parent / "dados"
+import onde
+
+PASTA = onde.DADOS
 ABERTOS = ("nova", "perguntando", "aguardando_sim", "na_fila", "rodando", "esperando_resposta")
 FINAIS = ("pronta", "falhou", "cancelada")
 _JSON = ("perguntas", "respostas", "entrega", "habilidades", "todos", "suposicoes", "anexos")

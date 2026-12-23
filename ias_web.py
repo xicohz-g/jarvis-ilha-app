@@ -13,9 +13,10 @@ import unicodedata
 from pathlib import Path
 
 import navegador
+import onde
 
 BASE = Path(__file__).resolve().parent
-PASTA = BASE / "dados"
+PASTA = onde.DADOS
 CAIXAS = ("textarea:visible", "[contenteditable=true]:visible", "[role=textbox]:visible", "input[type=text]:visible")
 ESPERA_MAX = 240
 

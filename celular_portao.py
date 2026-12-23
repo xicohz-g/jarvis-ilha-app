@@ -38,12 +38,13 @@ from aiohttp import WSMsgType, web
 import cofre
 import fila
 import gerente
+import onde
 import registro
 import tunel
 
 ATUAL: "Portao | None" = None        # quem está neste processo (o núcleo roda como __main__, não dá para importar de lá)
 BASE = Path(__file__).resolve().parent
-PASTA = BASE / "dados"
+PASTA = onde.DADOS
 PORTA = 8797
 ILHA = "http://127.0.0.1:8790"
 RESERVA = "http://127.0.0.1:8798"       # a mesma cabeça dentro do núcleo, para quando a ilha está fechada

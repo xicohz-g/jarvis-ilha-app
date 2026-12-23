@@ -743,7 +743,7 @@
   const INDICE = () => [
     ...PAGINAS.map((p) => ({ nome: p.nome, onde: "Página", p: p.id, ic: p.icone, chave: p.nome + " " + (p.desc || "") })),
     ...[["Cérebro (IA)", "cerebro", "chip", "ia gemini modelo"], ["Voz", "voz", "som", "voz falar antonio"], ["Personalizar o mascote", "personalizar", "pincel", "mascote cor olhos gorro"],
-      ["Conexões: WhatsApp e e-mail", "conexoes", "link", "whatsapp email gmail conectar"], ["Celular e agendas", "celular", "celular", "celular app agenda google qr"],
+      ["Conexões: e-mail e agenda", "conexoes", "link", "whatsapp email gmail agenda conectar"], ["Celular e agendas", "celular", "celular", "celular app agenda google qr"],
       ["Proteção com rosto", "rosto", "olho", "rosto camera trancar"], ["Atalhos", "atalhos", "teclado", "tecla atalho"], ["Entalho (a ilha)", "entalho", "ilha", "ilha entalho topo"]]
       .map(([nome, cfg, icone, chave]) => ({ nome, onde: "Configurações", cfg, ic: icone, chave: chave + " " + nome })),
   ];

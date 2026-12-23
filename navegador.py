@@ -17,7 +17,9 @@ from concurrent.futures import Future
 from contextlib import contextmanager
 from pathlib import Path
 
-PASTA = Path(__file__).resolve().parent / "dados"
+import onde
+
+PASTA = onde.DADOS
 LARGURA, ALTURA = 1280, 800
 _eu = threading.local()      # .dono = trabalho desta thread
 _LOCAL_JARVIS = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)", re.I)

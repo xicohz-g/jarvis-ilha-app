@@ -68,8 +68,23 @@ begin
     SaveStringToFile(Arq, IntToStr(Round(Feito * 1000.0 / Total)), False);
 end;
 
+// A pasta dos dados vem em /DADOS=. Fica escrita em onde.txt, e a anterior em onde-antes.txt para os dados irem junto.
+procedure GravaOnde;
+var Nova, Arq: String;
+begin
+  Nova := RemoveBackslashUnlessRoot(ExpandConstant('{param:DADOS|}'));
+  if Nova = '' then Exit;
+  ForceDirectories(ExpandConstant('{app}'));
+  ForceDirectories(Nova);
+  Arq := ExpandConstant('{app}\onde.txt');
+  if FileExists(Arq) then
+    CopyFile(Arq, ExpandConstant('{app}\onde-antes.txt'), False);
+  SaveStringsToUTF8File(Arq, [Nova], False);
+end;
+
 procedure CurStepChanged(Passo: TSetupStep);
 begin
+  if Passo = ssInstall then GravaOnde;
   if (Passo = ssPostInstall) and Teste then
     SaveStringToFile(ExpandConstant('{app}\teste.txt'), 'instalado para teste', False);
 end;

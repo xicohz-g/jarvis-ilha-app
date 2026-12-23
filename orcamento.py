@@ -13,7 +13,9 @@ import threading
 import time
 from pathlib import Path
 
-PASTA = Path(__file__).resolve().parent / "dados"
+import onde
+
+PASTA = onde.DADOS
 PADRAO = {"limite": 10.0, "aviso_pct": 80, "contar_claude_code": False, "gastos": {}}
 _trava = threading.Lock()
 

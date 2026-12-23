@@ -1,4 +1,4 @@
-"""Conexões do Jarvis Ilha — reaproveita o que o Jarvis X já tem.
+"""Conexões: e-mail, agenda, clima, notas e arquivos. O que é do Jarvis X só aparece em quem tem ele (dados.pasta_agente).
 
 - WhatsApp ...... a Secretária do Jarvis X (jarvis-x/secretaria, Baileys) pela porta dela
                   (registro em %APPDATA%\\Xico\\agentes\\whatsapp.json, com token)

@@ -6,7 +6,7 @@ Duas janelas sem moldura, transparentes, com as páginas de web/:
 Mais: fala (Edge TTS tocado aqui), atalho para falar, área de transferência e
 um ícone perto do relógio para sair.
 
-Abrir:  <nucleo\\.venv>\\pythonw.exe jarvis_ilha.py
+Abrir:  pythonw jarvis_ilha.py
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ from PyQt6.QtWebEngineWidgets import QWebEngineView  # noqa: E402
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon  # noqa: E402
 
 import dados  # noqa: E402
+import onde  # noqa: E402
 import servidor  # noqa: E402
 
 LOG = dados.PASTA / "jarvis-ilha.log"
@@ -448,6 +449,10 @@ def uma_vez_so() -> bool:
 
 
 def main():
+    if onde.sumiu(dados.PASTA):
+        ctypes.windll.user32.MessageBoxW(None, f"Não achei a pasta dos seus dados:\n{dados.PASTA}\n\nLigue o disco em que ela está e abra o Jarvis de novo.",
+                                         "Jarvis Ilha", 0x30)
+        return
     if not uma_vez_so():
         # já está ligado (talvez sem a ilha na tela): abrir de novo mostra a janela
         import urllib.request

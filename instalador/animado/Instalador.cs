@@ -2,6 +2,7 @@
 // O trabalho pesado é do instalador do Inno, guardado no fim deste mesmo .exe e rodado sem janela.
 //   /TESTE=1        repassa para o Inno: não mexe na tarefa do Windows nem no Jarvis aberto, e não abre nada no fim
 //   /DIR=pasta      instala em outra pasta
+//   /DADOS=pasta    onde ficam os dados da pessoa (só a Ilha; sem isso, a pasta automática)
 //   /AUTO=1         aperta os botões sozinho (para testar)
 //   /FILME=pasta    desenha a animação quadro a quadro em .png, para os vídeos do README
 //   /FOTOS=pasta    só desenha alguns momentos em .png, sem instalar
@@ -36,7 +37,12 @@ class Motor
 {
     public volatile string Passo = "Preparando", Erro; public volatile bool Acabou; public double Alvo;
     readonly string extra; readonly bool teste; public string Pasta, Log;
-    public Motor(string dir, bool teste) { this.teste = teste; Pasta = dir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", Cfg.Nome); extra = (teste ? " /TESTE=1" : "") + (dir != null ? " /DIR=\"" + dir + "\"" : ""); }
+    public Motor(string dir, bool teste) { this.teste = teste; Pasta = dir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", Cfg.Nome); extra = (teste ? " /TESTE=1" : "") + (dir != null ? " /DIR=\"" + dir + "\"" : "");
+#if !FREE
+        Dados = global::Pasta.Atual(Pasta);
+#endif
+    }
+    public string Dados;       // só a Ilha
     public bool JaTem { get { return File.Exists(Path.Combine(Pasta, Cfg.Script)); } }
     public void Liga() { Erro = null; Acabou = false; Alvo = 0; new Thread(Faz) { IsBackground = true }.Start(); }
 
@@ -47,9 +53,14 @@ class Motor
         {
             var disco = new DriveInfo(Path.GetPathRoot(Pasta));
             if (disco.AvailableFreeSpace < Cfg.Precisa * 1e9) throw new Exception("Falta espaço no disco " + disco.Name.Substring(0, 2) + ". Libere uns " + Cfg.Precisa + " GB e tente de novo.");
+            if (Dados != null)
+            {
+                try { Directory.CreateDirectory(Dados); string teste = Path.Combine(Dados, "teste-" + Guid.NewGuid().ToString("N")); File.WriteAllText(teste, ""); File.Delete(teste); }
+                catch { throw new Exception("Não consigo gravar na pasta dos seus dados (" + Dados + "). Escolha outra e tente de novo."); }
+            }
             Directory.CreateDirectory(tmp); string exe = Path.Combine(tmp, "carga.exe"), prog = Path.Combine(tmp, "p.txt"); Log = Path.Combine(Path.GetTempPath(), "instalar-" + Cfg.Nome.ToLower().Replace(' ', '-') + ".log");
             Tira(exe); Passo = "Copiando os arquivos";
-            var p = Process.Start(new ProcessStartInfo(exe, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /LOG=\"" + Log + "\" /PROGRESSO=\"" + prog + "\"" + extra) { UseShellExecute = false, WorkingDirectory = tmp });
+            var p = Process.Start(new ProcessStartInfo(exe, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /LOG=\"" + Log + "\" /PROGRESSO=\"" + prog + "\"" + extra + (Dados != null ? " /DADOS=\"" + Dados + "\"" : "")) { UseShellExecute = false, WorkingDirectory = tmp });
             while (!p.WaitForExit(120))
             {
                 double v = Le(prog); if (v >= .995) { Passo = "Últimos ajustes"; Alvo = Math.Min(.985, Math.Max(Alvo, .95) + .0006); } else Alvo = Math.Max(Alvo, .06 + .89 * v);
@@ -88,7 +99,7 @@ class Tela : FrameworkElement
     const double PW = 960, PH = 600, LE = 440, DX = 478, DW = 444;       // painel, lado do mundo, coluna da direita
     public const double W = PW + 80; public readonly double Topo; public double H { get { return Topo + PH + 60; } }
     public Fase F = Fase.Pilula; public double Desde, Agora, Pr; public Motor M; public Action Fecha, Minimiza; public bool Auto; public int Quadros;
-    readonly Stopwatch rel = Stopwatch.StartNew(); double ultimo, demoT0, hover; string sobre = ""; Rect rBt, rX, rMin;
+    readonly Stopwatch rel = Stopwatch.StartNew(); double ultimo, demoT0, hover; string sobre = ""; Rect rBt, rX, rMin, rPa = Rect.Empty;
     static readonly Color Br = D.Cor("#F4F5F7"), Ci = D.Cor("#A3A5AD"), Fu = D.Cor("#0A0A0C");
 
     public Tela(double topo, Motor m) { Topo = topo; M = m; Width = W; Height = H; Focusable = true; }
@@ -111,9 +122,12 @@ class Tela : FrameworkElement
     {
         if (q == "x") { if (F == Fase.Instalando) return; if (F == Fase.Pronto) Vai(Fase.Saindo); else Fecha(); }
         else if (q == "min") Minimiza();
-        else if (q == "bt") { if (F == Fase.Oi || F == Fase.Erro) { Pr = 0; M.Liga(); Vai(Fase.Instalando); } else if (F == Fase.Pronto) { M.Abre(); Vai(Fase.Saindo); } }
+#if !FREE
+        else if (q == "pasta") { string p = Pasta.Escolhe(new System.Windows.Interop.WindowInteropHelper(Window.GetWindow(this)).Handle); if (p != null) M.Dados = Pasta.Arruma(p); }
+#endif
+        else if (q == "bt") { if (F == Fase.Erro && M.Dados != null && M.Erro.StartsWith("Não consigo gravar")) { Vai(Fase.Oi); return; } if (F == Fase.Oi || F == Fase.Erro) { Pr = 0; M.Liga(); Vai(Fase.Instalando); } else if (F == Fase.Pronto) { M.Abre(); Vai(Fase.Saindo); } }
     }
-    string Onde(Point p) { if (F != Fase.Pilula && F != Fase.Saindo) { if (rX.Contains(p) && F != Fase.Instalando) return "x"; if (rMin.Contains(p)) return "min"; if (rBt.Contains(p) && F != Fase.Instalando) return "bt"; } return ""; }
+    string Onde(Point p) { if (F != Fase.Pilula && F != Fase.Saindo) { if (rX.Contains(p) && F != Fase.Instalando) return "x"; if (rMin.Contains(p)) return "min"; if (F == Fase.Oi && rPa.Contains(p)) return "pasta"; if (rBt.Contains(p) && F != Fase.Instalando) return "bt"; } return ""; }
     protected override void OnMouseMove(MouseEventArgs e) { sobre = Onde(e.GetPosition(this)); Cursor = sobre == "" ? Cursors.Arrow : Cursors.Hand; }
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { string q = Onde(e.GetPosition(this)); if (q != "") Clica(q); else if (F != Fase.Pilula && F != Fase.Saindo) try { Window.GetWindow(this).DragMove(); } catch { } }
     protected override void OnKeyDown(KeyEventArgs e) { if (e.Key == Key.Enter || e.Key == Key.Space) Clica("bt"); else if (e.Key == Key.Escape) Clica("x"); }
@@ -159,10 +173,23 @@ class Tela : FrameworkElement
 #endif
         dc.DrawRoundedRectangle(D.B(D.Op(c, .10 + .14 * hover)), null, new Rect(DX - 5, y - 5, w + 10, 62), 31, 31); D.Caixa(dc, new Rect(DX, y, w, 52), 26, D.B(D.Mix(c, Colors.White, .3 * hover))); D.T(dc, s, DX + w / 2, y + 15, 17, D.Cor("#07141A"), true, 1, 0, D.Titulo); dc.Pop();
     }
+#if FREE
+    const double Y = 0;
+#else
+    const double Y = -36;       // sobe tudo para caber a pasta dos dados
+#endif
     void Oi(DrawingContext dc, double e)
     {
-        bool tem = M.JaTem; Entra(dc, e, .45, () => D.T(dc, Cfg.Oi, DX, 176, 42, Br, true, 0, DW, D.Titulo)); Entra(dc, e, .6, () => D.T(dc, tem ? "Você já me tem neste PC. Vou só me atualizar: seus dados continuam aqui." : Cfg.Sub, DX, 238, 18, Ci, false, 0, DW - 40));
-        Entra(dc, e, .78, () => Botao(dc, tem ? "Atualizar" : Cfg.Bt, 322, true)); Entra(dc, e, .95, () => D.T(dc, "Grátis. Fica só neste PC e ocupa " + Cfg.Tamanho + ".", DX, 394, 13.5, D.Cor("#7D808A")));
+        bool tem = M.JaTem; Entra(dc, e, .45, () => D.T(dc, Cfg.Oi, DX, Y + 176, 42, Br, true, 0, DW, D.Titulo)); Entra(dc, e, .6, () => D.T(dc, tem ? "Você já me tem neste PC. Vou só me atualizar: seus dados continuam aqui." : Cfg.Sub, DX, Y + 238, 18, Ci, false, 0, DW - 40));
+        Entra(dc, e, .78, () => Botao(dc, tem ? "Atualizar" : Cfg.Bt, Y + 322, true)); Entra(dc, e, .95, () => D.T(dc, "Grátis. Fica só neste PC e ocupa " + Cfg.Tamanho + ".", DX, Y + 394, 13.5, D.Cor("#8B8E98")));
+#if !FREE
+        Entra(dc, e, 1.1, () =>
+        {
+            var r = new Rect(DX, Y + 462, DW - 24, 50); rPa = new Rect(40 + r.X, Topo + r.Y, r.Width, r.Height); bool em = sobre == "pasta"; D.T(dc, "Seus dados ficam só nesta pasta do seu PC:", DX, Y + 436, 13.5, Ci);
+            D.Caixa(dc, r, 16, D.B(D.Cor(em ? "#1B1D22" : "#131418")), D.P(Color.FromArgb((byte)(em ? 60 : 26), 255, 255, 255), 1)); D.T(dc, Pasta.Curta(M.Dados, 38), DX + 18, Y + 478, 14, Br); D.T(dc, "Trocar", r.Right - 18, Y + 478, 14, Demos.Ac, true, 2);
+            if (Pasta.NaNuvem(M.Dados)) D.T(dc, "Essa pasta também é copiada para a nuvem pelo programa dela.", DX, Y + 520, 13, D.Cor("#FFB547"));
+        });
+#endif
     }
     void Deu(DrawingContext dc, double e, string a, string b, string bt, double tam) { Entra(dc, e, .1, () => D.T(dc, a, DX, 190, tam, Br, true, 0, DW, D.Titulo)); Entra(dc, e, .25, () => D.T(dc, b, DX, 252, 18, Ci, false, 0, DW - 30)); Entra(dc, e, .4, () => Botao(dc, bt, 344, true)); }
 
@@ -214,6 +241,9 @@ static class Programa
     static void Main(string[] a)
     {
         var m = new Motor(Arg(a, "DIR"), Arg(a, "TESTE") == "1"); string fotos = Arg(a, "FOTOS");
+#if !FREE
+        if (Arg(a, "DADOS") != null) m.Dados = Arg(a, "DADOS").TrimEnd('\\'); if (fotos != null || Arg(a, "FILME") != null) m.Dados = @"C:\Users\Ana\Dados do Jarvis";
+#endif
         if (Arg(a, "FILME") != null) { Directory.CreateDirectory(Arg(a, "FILME")); m.Passo = "Copiando os arquivos"; m.Pasta = "x"; new Tela(40, m).Filme(Arg(a, "FILME"), 15); return; }
         if (fotos != null)
         {

@@ -1,0 +1,121 @@
+# Como o Jarvis Ilha funciona
+
+Um guia para quem quer estudar o código. Todo arquivo `.py` começa dizendo o que ele faz e por quê: leia essa parte
+antes do resto. Os nomes de funções e variáveis estão em português.
+
+O código está aqui como está. Não há promessa de versões novas.
+
+## A ideia em um minuto
+
+São dois programas no seu PC, que conversam entre si por endereços que só existem dentro dele (`127.0.0.1`):
+
+```
+ você fala                                              celular
+    │                                                      │
+    ▼                                                      ▼  internet (túnel da Cloudflare)
+┌──────────────── a ilha ────────────────┐     ┌──────── o núcleo ─────────┐
+│ jarvis_ilha.py   janelas, som, atalho  │     │ nucleo.py    porta 8795   │
+│ servidor.py      telas e API  (8790)   │◄───►│ gerente.py   trabalhos    │
+│ web/             o que você vê         │     │ celular_portao.py  (8797) │
+└───────────────┬────────────────────────┘     └───────────┬───────────────┘
+                ▼                                          ▼
+        Gemini (com a sua chave)                 Claude Code, se você tiver
+                         │                          │
+                         └────► a sua pasta de dados ◄┘
+```
+
+- **A ilha** é o que aparece. Fechou, ela some.
+- **O núcleo** não tem tela e fica sempre ligado: cuida dos trabalhos longos e do celular. O `servico.py` liga ele com
+  o Windows e religa se cair.
+
+Por que dois? Se a tela travar ou for fechada, um trabalho de vinte minutos continua.
+
+## O caminho de um pedido
+
+Você aperta Ctrl+Espaço e diz “coloca o volume em 30”:
+
+1. `jarvis_ilha.py` percebe o atalho e chama o servidor.
+2. `vez.py` abre uma *vez de falar*. Só existe uma por vez, e a mais nova ganha: é por isso que dá para interromper.
+3. `voz.py` grava o microfone e corta sozinho quando você para.
+4. `aovivo.py` manda o som para o Gemini Live, que ouve e já responde falando.
+5. Se precisa fazer algo, a IA não faz: ela **pede uma ferramenta**. A lista está em `ferramentas.py`.
+6. `servidor.py` recebe o pedido e chama quem sabe fazer. Neste caso, `maos.py`.
+7. O resultado volta para a IA, ela responde, e a ilha mostra tudo ao vivo por `/api/eventos`.
+
+Pedidos simples escritos no chat nem passam pela IA: `rapido.py` reconhece e faz na hora.
+
+## Por onde começar a ler
+
+Nesta ordem, do menor para o maior:
+
+| Leia | Para entender |
+|---|---|
+| `onde.py`, `dados.py` | Onde tudo fica guardado e como se grava sem perder nada |
+| `ferramentas.py` | O que a IA pode pedir e o texto que diz a ela como se comportar |
+| `rapido.py` | Como entender uma frase sem usar IA |
+| `vez.py` | Como interromper uma conversa no meio |
+| `politica.py` | O que o Claude Code pode fazer sozinho e o que precisa do seu sim |
+| `aovivo.py` | Voz ao vivo com o Gemini |
+| `fila.py`, `gerente.py` | Trabalhos longos que sobrevivem a desligar o PC |
+| `tunel.py`, `celular_portao.py` | O celular falando com o PC de qualquer lugar |
+| `servidor.py` | Onde tudo se junta. É o maior: deixe por último |
+
+Os testes em `testes/` também servem de exemplo: cada um mostra uma situação e o que tem que acontecer.
+
+## O resto, por assunto
+
+| Assunto | Arquivos |
+|---|---|
+| Quem pensa | `cerebro.py` (Gemini por texto), `cerebros.py` (qual IA e a reserva), `pipeline.py` (as que não falam ao vivo) |
+| Mexer no PC | `maos.py`, `sistema.py`, `operador.py` (olha a tela e age passo a passo), `superficies.py`, `navegador.py` |
+| Ver | `visao.py` |
+| Funções criadas na conversa | `funcoes.py`, `modelos_funcoes.py` |
+| Trabalhos com o Claude Code | `redator.py`, `claude_sessao.py`, `executores.py`, `aprovador_mcp.py`, `orcamento.py`, `habilidades/` |
+| Outras IAs pelo navegador | `ias.py`, `ias_web.py`, `fichas_ia/` |
+| Notas, e-mail, agenda, clima | `notas.py`, `conexoes.py` |
+| Senhas | `cofre.py` |
+| Celular | `celular_voz.py`, `celular_mao.py`, `celular/` (o app, em Java, com as telas em HTML) |
+| O Jarvis falando de si | `eu.py`, `ajustar.py`, `iniciativa.py`, `registro.py`, `recursos.py` |
+| Telas | `web/`: `app.js` (janela), `config.js` (configurações), `ilha.html`, `cena.js` (a paisagem), `mascote.js` |
+| Instalador | `instalador/animado/` (o que você vê, em C#), `instalador/JarvisIlha.iss` (o que copia), `instalacao.py` |
+
+As telas são HTML, CSS e JavaScript puros, sem framework e sem etapa de compilar: mude o arquivo e abra de novo.
+
+O código cita às vezes o *Jarvis X*. É um projeto anterior do autor, que não foi publicado. Sem ele no PC, essas partes
+ficam desligadas e não fazem falta.
+
+## Onde ficam os dados
+
+Numa pasta só, no PC de quem usa. O instalador pergunta qual e grava o caminho em `onde.txt`; o `onde.py` lê. Quem roda
+pelo código usa a pasta `dados/`. Nos comentários, `dados/algum-arquivo` quer dizer “dentro dessa pasta”.
+
+| Arquivo | O que tem |
+|---|---|
+| `estado.json` | Conversa, tarefas, lembretes, ajustes |
+| `funcoes.json` | As funções que você criou |
+| `fila.db` | Os trabalhos (SQLite) |
+| `registro.jsonl` | Tudo que ele fez, uma linha por vez |
+| `chave.txt` | A sua chave do Gemini |
+| `celular.json` | Os celulares que podem entrar |
+
+As senhas do cofre ficam no Gerenciador de Credenciais do Windows, não nessa pasta.
+
+**Não existe servidor nem banco de dados do Jarvis.** O que sai do PC vai direto para o serviço que você usa:
+
+| Serviço | O que recebe | Quando |
+|---|---|---|
+| Google Gemini | O que você fala, e a tela ou a foto quando você pede para olhar | Ao conversar |
+| Microsoft Edge TTS | O texto que ele vai falar | Quando a voz não vem do Gemini |
+| Open-Meteo | A cidade | Ao mostrar o tempo |
+| Cloudflare | O tráfego do celular, que passa por ela | Só com o celular ligado |
+| ntfy.sh | O endereço do PC, cifrado | Só com o celular ligado |
+| O que você conectar | E-mail, agenda, outras IAs | Só se você conectar |
+
+## Ideias para mexer
+
+- **Um comando novo na hora:** copie um exemplo de `rapido.py` e escreva o teste em `testes/test_rapido.py`.
+- **Um tipo de trabalho novo:** crie um `.md` em `habilidades/`. Não precisa de código.
+- **Uma ferramenta nova para a IA:** descreva em `ferramentas.py` e trate o pedido em `servidor.py`.
+- **Outra cara:** as cores estão no topo de `web/app.css`, e o robozinho em `web/mascote.js`.
+
+Rode os testes antes e depois: `python -m pytest testes -q`.

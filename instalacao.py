@@ -2,7 +2,7 @@
 
     python instalacao.py parar     antes de copiar os arquivos (atualização)
     python instalacao.py depois    no fim: traz os dados, cria a tarefa do Windows e abre
-    python instalacao.py tirar     ao desinstalar (os dados ficam na pasta)
+    python instalacao.py tirar     ao desinstalar (a pasta dos dados fica como está)
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import urllib.request
 from pathlib import Path
 
 import dados
+import onde
 import servico
 
 BASE = Path(__file__).resolve().parent
@@ -42,7 +43,7 @@ def _post(url: str, corpo: dict, token: str = "") -> None:
 
 def _do_jarvis(linha: list[str], bases: list[Path]) -> bool:
     """Só o que é do Jarvis Ilha de uma dessas pastas: os três programas dele e o túnel do celular."""
-    if linha and Path(linha[0].strip('"')) in [b / "dados" / "bin" / "cloudflared.exe" for b in bases]:
+    if linha and Path(linha[0].strip('"')) in [p / "bin" / "cloudflared.exe" for b in bases for p in (b, b / "dados", onde.achar(b))]:
         return True
     if not linha or not Path(linha[0].strip('"')).name.lower().startswith("python"):
         return False
@@ -60,7 +61,7 @@ def parar(espera: float = 6) -> None:
     _post("http://127.0.0.1:8790/api/host", {"cmd": "sair"})
     for b in bases:
         try:
-            _post(f"http://127.0.0.1:{servico.PORTA_NUCLEO}/desligar", {}, (b / "dados" / "nucleo.token").read_text(encoding="utf-8").strip())
+            _post(f"http://127.0.0.1:{servico.PORTA_NUCLEO}/desligar", {}, (onde.achar(b) / "nucleo.token").read_text(encoding="utf-8").strip())
         except OSError:
             pass
     fim = time.time() + espera
@@ -82,19 +83,41 @@ def parar(espera: float = 6) -> None:
 
 
 def trazer(velha: Path | None, nova: Path = BASE) -> bool:
-    """Copia as funções, a conversa, os celulares pareados e a chave. A pasta antiga fica como estava."""
-    if not velha or velha == nova or not (velha / "dados" / "estado.json").is_file() or (nova / "dados" / "estado.json").exists():
+    """Copia as funções, a conversa, os celulares pareados e a chave para a pasta escolhida. A pasta antiga fica como estava."""
+    destino = onde.achar(nova)
+    if (destino / "estado.json").exists():          # a pasta escolhida já tem dados: são eles que valem
+        return False
+    antes = [_antes(nova), nova / "dados"] + ([onde.achar(velha)] if velha else [])
+    origem = next((p for p in antes if p and p != destino and (p / "estado.json").is_file()), None)
+    if not origem:
         return False
     try:
-        shutil.copytree(velha / "dados", nova / "dados", dirs_exist_ok=True,
+        shutil.copytree(origem, destino, dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns("*.log", "bin", "tarefa-jarvis.xml", "raiz.txt", "*Cache*", "nucleo.token"))
     except shutil.Error:          # um arquivo preso por outro programa não pode parar a instalação; o resto já veio
-        if not (nova / "dados" / "estado.json").is_file():
+        if not (destino / "estado.json").is_file():
             raise
-    raiz = next((c for c in velha.parents if (c / "jarvis-x/motor/config/api_keys.json").exists() and (c / "jarvis-x/nucleo/.venv").is_dir()), None)
+    raiz = _raiz_antiga(origem, velha)
     if raiz:
-        (nova / "dados" / "raiz.txt").write_text(str(raiz), encoding="utf-8")
+        (destino / "raiz.txt").write_text(raiz, encoding="utf-8")
     return True
+
+
+def _antes(base: Path) -> Path | None:
+    """A pasta de dados que esta cópia usava antes de a pessoa escolher outra no instalador."""
+    try:
+        return Path((base / "onde-antes.txt").read_text(encoding="utf-8-sig").strip())
+    except OSError:
+        return None
+
+
+def _raiz_antiga(origem: Path, velha: Path | None) -> str:
+    """Onde está o Jarvis X, para quem já tinha um. Sem ele, fica vazio e o Jarvis Ilha segue sozinho."""
+    try:
+        return (origem / "raiz.txt").read_text(encoding="utf-8-sig").strip()
+    except OSError:
+        return str(next((c for c in (velha.parents if velha else [])
+                         if (c / "jarvis-x/motor/config/api_keys.json").exists() and (c / "jarvis-x/nucleo/.venv").is_dir()), ""))
 
 
 def depois() -> str:

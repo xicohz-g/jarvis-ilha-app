@@ -1,4 +1,4 @@
-"""Tudo que o Jarvis Ilha guarda: um JSON só, em dados/estado.json (fora do git).
+"""Tudo que o Jarvis Ilha guarda: um JSON só, estado.json, na pasta que a pessoa escolheu (veja onde.py).
 
 Gravação atômica (.tmp + replace) e uma trava, porque o servidor responde em
 várias threads ao mesmo tempo.
@@ -13,7 +13,9 @@ import time
 import uuid
 from pathlib import Path
 
-PASTA = Path(__file__).resolve().parent / "dados"
+import onde
+
+PASTA = onde.DADOS
 ARQ = PASTA / "estado.json"
 _trava = threading.RLock()
 
@@ -35,7 +37,6 @@ PADRAO = {
     "entalho": {"ligada": True, "hora": True, "clique": "abrir", "esconder_tela_cheia": True, "tamanho": "normal"},
     "conexoes_on": {"whatsapp": True, "email": True, "agenda": True, "clima": True, "obsidian": True,
                     "arquivos": True, "pc": True},
-    "celular": {"acesso": False},
     "rosto": {"ligado": False},
     "rotinas": [
         {"id": "bomdia", "nome": "Bom dia", "ligada": False, "gatilho": {"tipo": "hora", "hora": "07:30", "dias": [0, 1, 2, 3, 4]},
@@ -50,10 +51,10 @@ PADRAO = {
 }
 
 
-
 def pasta_agente() -> Path | None:
-    """A pasta que tem o Jarvis X configurado (chaves, Gmail, WhatsApp, rosto). A versão instalada fica em outro lugar do PC:
-    ela lê o caminho em dados/raiz.txt, que o instalador grava quando acha a antiga."""
+    """A pasta do Jarvis X, um projeto anterior do autor que não foi publicado. Se ele existe neste PC, a Ilha aproveita as
+    chaves, o WhatsApp e o rosto dele; em qualquer outro PC isto devolve None e essas partes não aparecem.
+    A versão instalada fica em outro lugar: lê o caminho em raiz.txt, que o instalador grava quando acha a antiga."""
     cs = list(Path(__file__).resolve().parents)
     try:
         cs.insert(0, Path((PASTA / "raiz.txt").read_text(encoding="utf-8-sig").strip()))

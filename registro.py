@@ -10,7 +10,9 @@ import threading
 import time
 from pathlib import Path
 
-PASTA = Path(__file__).resolve().parent / "dados"
+import onde
+
+PASTA = onde.DADOS
 _trava = threading.Lock()
 _ouvintes: list = []   # funções chamadas a cada linha nova (o núcleo publica nos eventos)
 

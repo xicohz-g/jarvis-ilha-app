@@ -21,6 +21,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+import onde
+
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 
@@ -161,7 +163,7 @@ def _usuario() -> str:
 
 def instalar() -> str:
     xml = xml_tarefa(_usuario(), python_sem_janela(), str(BASE / "servico.py"), str(BASE))
-    arq = BASE / "dados" / "tarefa-jarvis.xml"
+    arq = onde.DADOS / "tarefa-jarvis.xml"
     arq.parent.mkdir(parents=True, exist_ok=True)
     arq.write_text(xml, encoding="utf-16")
     r = subprocess.run(["schtasks", "/Create", "/TN", NOME_TAREFA, "/XML", str(arq), "/F"], capture_output=True,

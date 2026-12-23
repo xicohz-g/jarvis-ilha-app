@@ -17,10 +17,11 @@ import time
 import urllib.request
 from pathlib import Path
 
+import onde
 import registro
 
 BASE = Path(__file__).resolve().parent
-PASTA = BASE / "dados"
+PASTA = onde.DADOS
 NTFY = "https://ntfy.sh"
 OFICIAL = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
 REPUBLICAR = 6 * 3600           # o ntfy guarda 12 h
@@ -71,9 +72,9 @@ def nome_existe(url: str) -> bool:
 # ---------------- cloudflared ----------------
 def achar_exe() -> Path | None:
     import shutil
-    p = PASTA / "bin" / "cloudflared.exe"
-    if p.is_file():
-        return p
+    for p in (PASTA / "bin" / "cloudflared.exe", onde.BASE / "bin" / "cloudflared.exe"):      # o segundo vem com o instalador
+        if p.is_file():
+            return p
     w = shutil.which("cloudflared")
     return Path(w) if w else None
 

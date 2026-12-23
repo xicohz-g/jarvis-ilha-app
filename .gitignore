@@ -8,3 +8,6 @@ __pycache__/
 *.keystore
 *.apk
 !celular-pronto/*.apk
+onde.txt
+onde-antes.txt
+/bin/

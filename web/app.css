@@ -15,7 +15,8 @@
 html[data-tema="claro"] {
   --fundo: #F3F5F8; --painel: #EAEDF2; --cartao: #FFFFFF; --cartao-2: #F1F3F7; --campo: #F6F7FA;
   --linha: rgba(15,20,35,.08); --linha-2: rgba(15,20,35,.14);
-  --texto: #15171C; --texto-2: #5B5F6A; --texto-3: #8D919C;
+  --texto: #15171C; --texto-2: #5B5F6A; --texto-3: #646873;
+  --verde: #12753A; --vermelho: #C1272D; --ambar: #8F5400;
   --sombra: 0 40px 90px -24px rgba(30,40,70,.35), 0 10px 30px -12px rgba(30,40,70,.25);
   color-scheme: light;
 }
@@ -25,6 +26,7 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 body { font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: var(--texto); -webkit-font-smoothing: antialiased; }
 body.navegador { background: radial-gradient(120% 90% at 20% 0%, #e7a38f 0%, #9a7fd0 45%, #4c64b8 100%); }
 button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--acento); }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 ::selection { background: color-mix(in srgb, var(--acento) 40%, transparent); }
@@ -220,7 +222,6 @@ body.max .janela { border-radius: 0; box-shadow: none; }
 .md th, .md td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--linha); vertical-align: top; }
 .md th { color: var(--texto-3); font-weight: 500; white-space: nowrap; }
 .liga, .link { border: 0; background: none; padding: 0; color: var(--acento); text-align: left; }
-html[data-tema="claro"] :is(.liga, .link) { color: color-mix(in srgb, var(--acento) 50%, #0b2a55); }
 :is(.liga, .link):hover { text-decoration: underline; }
 
 /* ---------- uma parte nova chega no lado ---------- */
@@ -541,3 +542,14 @@ body.config .dica { display: none; }
 .ilha-liga[aria-checked="true"] i { background: var(--acento); }
 .ilha-liga[aria-checked="true"] i::after { transform: translateX(12px); }
 @media (prefers-reduced-motion: reduce) { .ilha-liga i, .ilha-liga i::after { transition: none; } }
+
+/* tema claro: verde escuro pede letra branca, e a cor de cada função escurece quando vira texto */
+html[data-tema="claro"] .botao.verde { color: #fff; }
+html[data-tema="claro"] :is(.fn-data b, .fn-lin.hoje b, .fs-l strong, .fs-ms .ic2) { color: color-mix(in srgb, var(--fc) 45%, #10131A); }
+/* a página inicial é uma paisagem: o que fica em cima dela usa as cores do escuro nos dois temas */
+html[data-tema="claro"] .praia { --acento: var(--olhos, #5CE1FF); --sobre-acento: #0b0c0f; --texto: #ECEDF0; --texto-2: #C3C6CF; --texto-3: #9DA1AC; --verde: #5BE38A; --vermelho: #FF5D62; --ambar: #FFB547;
+  --cartao: #141518; --cartao-2: #1B1C20; --campo: #0F1012; --linha: rgba(255,255,255,.06); --linha-2: rgba(255,255,255,.1); color: var(--texto); }
+html[data-tema="claro"] .praia .botao.verde { color: #08130c; }
+.praia .aviso-chave { background: rgba(14, 16, 24, .86); }
+/* botão com a cor do Jarvis: a letra acompanha */
+html .pt { --fs: var(--sobre-acento); }
