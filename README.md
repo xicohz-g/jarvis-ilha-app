@@ -6,9 +6,11 @@
 
 **Um robozinho que mora no topo da sua tela. Você fala, ele faz no computador.**
 
-[**Baixar para Windows**](https://github.com/ferrreiraferreiro-commits/jarvis-ilha/releases/latest) · [No celular](#no-celular) · [Dúvidas](#dúvidas) · [Estudar o código](COMO-FUNCIONA.md)
+[**Baixar para Windows**](https://github.com/ferrreiraferreiro-commits/jarvis-ilha/releases/latest) · [Faça o seu](#faça-o-seu) · [No celular](#no-celular) · [Dúvidas](#dúvidas) · [Estudar o código](COMO-FUNCIONA.md)
 
 Grátis · Windows 10 e 11 · app para Android · usa o Gemini com a sua chave gratuita
+
+**Criado por [Gabriel Yamashita](https://instagram.com/criadoordesites)** · pode usar e mudar, **não pode vender**
 
 </div>
 
@@ -47,6 +49,28 @@ Grátis · Windows 10 e 11 · app para Android · usa o Gemini com a sua chave g
 <img src="docs/funcoes.png" width="820" alt="A página Funções, com corrida, vestibular, leitura e natação">
 
 Antes de publicar, apagar, mandar mensagem ou comprar, ele pergunta.
+
+## Faça o seu
+
+A ideia do Jarvis Ilha é esta: você pega e põe nele o que **só você** precisa. Não precisa saber programar, a sua IA faz.
+
+**Pelo próprio Jarvis**, com qualquer IA (ChatGPT, Claude, Gemini…):
+
+1. Abra Configurações → **Criar com IA** e escreva o que você quer.
+2. Clique em **Copiar o pedido para a IA** e cole na sua IA.
+3. Copie a resposta, cole de volta e clique em **Colocar no Jarvis**. Já pode pedir falando.
+
+<img src="docs/criar.png" width="820" alt="A página Criar com IA: escreva o que quer, copie o pedido, cole a resposta">
+
+Deu erro? Clique em **Pedir conserto para a IA**: o pedido novo já leva o erro junto.
+
+**Com Claude Code, Cursor ou outra IA que mexe em arquivos:** abra a pasta do Jarvis nela e peça, por exemplo “quero que ele me
+avise quando o dólar passar de 6 reais”. O arquivo [AGENTS.md](AGENTS.md) já explica o projeto para a IA. Assim ela também
+consegue mudar o visual e o resto.
+
+Quem prefere escrever: uma função é um arquivo de umas dez linhas em [`minhas_funcoes`](minhas_funcoes/LEIA-ME.md).
+
+> Uma função é um programa e pode mexer no seu PC. Coloque só as que você pediu ou de quem você confia.
 
 ## Ligações
 
@@ -128,7 +152,7 @@ Aplicativos → **Jarvis Ilha**. A pasta dos seus dados continua no PC; apague s
 
 ## Para estudar o código
 
-O código é aberto para você ler, mudar e aprender. Comece por [**Como funciona**](COMO-FUNCIONA.md): o caminho de um
+O código está todo aqui para você ler, mudar e aprender. Comece por [**Como funciona**](COMO-FUNCIONA.md): o caminho de um
 pedido, por onde começar a ler e onde mexer.
 
 Para rodar, precisa do [Python 3.12](https://www.python.org/downloads/):
@@ -147,6 +171,15 @@ Testes: `.venv\Scripts\python -m pip install pytest` e `.venv\Scripts\python -m 
 
 ## Licença
 
-[MIT](LICENSE): use, modifique e distribua à vontade.
+O Jarvis Ilha foi criado por **Gabriel Yamashita** ([@criadoordesites](https://instagram.com/criadoordesites)).
+
+| Pode | Não pode |
+|---|---|
+| Usar, estudar e mudar | Vender, mudado ou não |
+| Criar as suas funções | Cobrar por um serviço que seja só ele |
+| Dar uma cópia, de graça | Tirar o crédito de quem criou |
+
+O texto completo está em [LICENSE](LICENSE) (MIT com a Commons Clause). As bibliotecas que ele usa têm
+[as licenças delas](LICENCAS-DE-TERCEIROS.md).
 
 Conhece o outro? O [**Jarvis Free**](https://github.com/ferrreiraferreiro-commits/jarvis-free) tem um rosto 3D e se liga a mais de 30 serviços.

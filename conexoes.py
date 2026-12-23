@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Conexões: e-mail, agenda, clima, notas e arquivos. O que é do Jarvis X só aparece em quem tem ele (dados.pasta_agente).
 
 - WhatsApp ...... a Secretária do Jarvis X (jarvis-x/secretaria, Baileys) pela porta dela

@@ -1,3 +1,4 @@
+/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
 /* Configurações do Jarvis: janela própria, aberta pelo item "Configurações" do app. */
 (() => {
   const $ = (s, el = document) => el.querySelector(s);
@@ -15,6 +16,7 @@
     { id: "funcoes", nome: "O que ele pode ver", icone: "olho", c: ["#FF9A70", "#E8530C"], desc: "Desligue o que você não quer que ele olhe." },
     { id: "voz", nome: "Voz", icone: "som", c: ["#FF6B8A", "#D7264D"], desc: "Como ele fala e por qual microfone ouve." },
     { id: "rotinas", nome: "Rotinas", icone: "raio", c: ["#FFD15C", "#E09400"], desc: "Várias coisas de uma vez, por um horário ou um pedido." },
+    { id: "criar", nome: "Criar com IA", icone: "foguete", c: ["#FFB36B", "#F0561D"], desc: "Precisa de algo que só você usa? Descreva, a sua IA escreve e ele passa a saber fazer." },
     { id: "entalho", nome: "Entalho", icone: "ilha", c: ["#7A9BFF", "#3D5AFE"], desc: "A ilha preta no topo da tela." },
     { id: "celular", nome: "Celular e agendas", icone: "celular", c: ["#4BE38B", "#13A04A"], grupo: "Conexões", desc: "Fale com o Jarvis pelo celular, de qualquer lugar, e ligue sua agenda." },
     { id: "rosto", nome: "Proteção com rosto", icone: "cadeado", c: ["#5CE1FF", "#0E8FB5"], desc: "O app só abre quando ele vê você." },
@@ -74,7 +76,7 @@
   const PALAVRAS = { conversar: "tom jeito falar apelido regras memoria", personalizar: "mascote cor olhos gorro acessorio nome visor corpo",
     cerebro: "ia gemini modelo inteligencia rapido", funcoes: "permissao olhar privacidade ligar desligar", voz: "voz falar microfone antonio francisca",
     rotinas: "bom dia horario automatico", entalho: "ilha topo hora tela cheia", celular: "celular app qr chave agenda google calendario 4g",
-    rosto: "rosto camera trancar seguranca", conexoes: "whatsapp email gmail outlook hotmail drive google agenda calendario lg thinq casa ar tv obsidian clima arquivos spotify", ligacoes: "ligar atender telefone chamada whatsapp secretaria recado qr", atalhos: "tecla atalho ctrl espaço", mais: "sobre sair dados versao" };
+    rosto: "rosto camera trancar seguranca", conexoes: "whatsapp email gmail outlook hotmail drive google agenda calendario lg thinq casa ar tv obsidian clima arquivos spotify", ligacoes: "ligar atender telefone chamada whatsapp secretaria recado qr", criar: "minhas funcoes nova funcao codigo programar chatgpt claude cursor extensao personalizar", atalhos: "tecla atalho ctrl espaço", mais: "sobre sair dados versao licenca criador quem fez vender" };
   const sem = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   $("#busca-cfg").addEventListener("input", (e) => {
     const q = sem(e.target.value.trim());
@@ -87,6 +89,7 @@
   // ---------- navegação ----------
   let atual = null;
   function ir(id) {
+    if (!S.d) { S.quer = id; return; }        // pediram uma página antes de os dados chegarem
     if (!P[id]) id = "inicio";
     S.pagina = id;
     $$(".item").forEach((b) => b.classList.toggle("ativo", b.dataset.p === id));
@@ -530,6 +533,71 @@
     sair() { clearInterval(this.tt); },
   };
 
+  // ---------- Criar com IA ----------
+  PG.criar = {
+    ideia: "", consertar: "",
+    lista() {
+      const m = S.minhas; if (!m) return '<div class="vazio">Olhando…</div>';
+      return m.lista.map((f) => `<div class="cr-item ${f.erro ? "ruim" : ""}" data-f="${h(f.nome)}"><div class="rot-topo"><div class="t"><b>${h(f.nome.replace(/_/g, " "))}</b><div class="mini-t">${h(f.descricao)}</div>
+          ${f.exemplo ? `<div class="sub">“${h(S.d.perfil.assistente)}, ${h(f.exemplo[0].toLowerCase() + f.exemplo.slice(1))}”</div>` : ""}${f.cada ? `<div class="mini-t">Roda sozinha a cada ${f.cada} min.</div>` : ""}</div>${alternar(f.ligada, `data-cr="ligar" aria-label="${h(f.nome)}"`)}</div>
+        ${f.erro ? `<div class="cr-erro">${h(f.erro)}</div>` : ""}
+        ${f.precisa.map((s) => `<form class="cr-chave" data-chave="${h(s.nome)}"><label class="mini-t">${h(s.texto)}</label><div class="linha-campo"><input class="campo" type="password" autocomplete="off" placeholder="${s.tem ? "Guardada. Cole outra para trocar" : h(s.nome)}" aria-label="${h(s.nome)}"><button class="botao sec">Guardar</button></div></form>`).join("")}
+        <div class="acoes-c"><button class="link" data-cr="mudar">${f.erro ? "Pedir conserto para a IA" : "Mudar com a IA"}</button><button class="link" data-cr="tirar">Mandar para a Lixeira</button></div></div>`).join("")
+        || '<div class="vazio">As funções que você criar aparecem aqui.</div>';
+    },
+    html() {
+      const c = this.consertar;
+      return `<div class="cartao"><ol class="cr-passos">
+          <li><b>${c ? `O que mudar em “${h(c.replace(/_/g, " "))}”?` : "Diga o que você quer"}</b>${c ? ' <button class="link" id="cr-nova">criar outra nova</button>' : ""}
+            <textarea class="campo" id="cr-ideia" rows="3" maxlength="4000" placeholder="${c ? "Ex.: quero que avise também no celular." : "Ex.: quero que ele diga que horas passa o próximo ônibus da linha 875A no meu ponto."}">${h(this.ideia)}</textarea>
+            <button class="botao" id="cr-copiar">Copiar o pedido para a IA</button></li>
+          <li><b>Cole na IA que você usa</b><div class="mini-t">ChatGPT, Claude, Gemini, qualquer uma. O pedido já ensina para ela como o ${h(S.d.perfil.assistente)} funciona.</div></li>
+          <li><b>Copie a resposta e cole aqui</b><textarea class="campo" id="cr-cod" rows="3" spellcheck="false" placeholder="Cole a resposta inteira da IA"></textarea>
+            <button class="botao" id="cr-por">Colocar no ${h(S.d.perfil.assistente)}</button><div class="cr-msg" id="cr-msg" role="status"></div></li></ol>
+          <div class="mini-t">Uma função é um programa e pode mexer no seu PC. Coloque só as que você pediu para a sua IA ou de quem você confia.</div></div>
+        <div class="cartao" style="margin-top:14px"><h3>Suas funções</h3><div id="cr-lista">${this.lista()}</div></div>
+        <div class="cartao" style="margin-top:14px;padding:4px 18px">${ajuste("Usa Claude Code, Cursor ou parecido?", "Abra a pasta do Jarvis nele e peça. As instruções para a IA já estão lá, no arquivo AGENTS.md, e ela também consegue mudar o visual e o resto.", `<button class="botao sec" id="cr-pasta">Abrir a pasta</button>`)}
+        ${ajuste("Pode mudar à vontade", h(S.d._.criador) + ". " + h(S.d._.licenca), "")}</div>`;
+    },
+    async buscar() { S.minhas = await J.api.get("/api/minhas").catch(() => S.minhas); const el = $("#cr-lista"); if (S.pagina === "criar" && el && !el.contains(document.activeElement)) el.innerHTML = this.lista(); },
+    montar(el, re) {
+      const manda = async (acao, c = {}) => { const r = await J.api.post("/api/minhas", { acao, ...c }).catch(() => ({ ok: false, erro: "Não consegui falar com o Jarvis." })); if (r.lista) S.minhas = r; return r; };
+      const msg = (t, bom) => { $("#cr-msg").textContent = t; $("#cr-msg").className = "cr-msg " + (bom ? "bom" : "ruim"); $("#cr-msg").scrollIntoView({ block: "center" }); };
+      $("#cr-ideia").oninput = (e) => this.ideia = e.target.value;
+      $("#cr-nova") && ($("#cr-nova").onclick = () => { this.consertar = ""; redesenhar(); });
+      $("#cr-copiar").onclick = async (e) => {
+        const b = e.currentTarget, c = this.consertar;
+        if (!this.ideia.trim() && !c) { $("#cr-ideia").focus(); return; }
+        const r = await manda("pedido", { ideia: this.ideia, nome: c });
+        if (!r.ok) return msg(r.erro);
+        await J.api.post("/api/host", { cmd: "copiar", texto: r.texto }); if (noQt) navigator.clipboard?.writeText(r.texto).catch(() => {});
+        b.textContent = "Copiado. Agora cole na IA"; setTimeout(() => b.isConnected && (b.textContent = "Copiar o pedido para a IA"), 4000);
+      };
+      $("#cr-por").onclick = async (e) => {
+        const b = e.currentTarget; b.disabled = true;
+        const r = await manda("colar", { texto: $("#cr-cod").value, nome: this.consertar }); b.disabled = false;
+        if (!r.ok) return msg(r.erro);
+        const f = r.lista.find((x) => x.nome === r.nome); this.consertar = f.erro ? f.nome : ""; if (!f.erro) this.ideia = "";
+        redesenhar();
+        msg(f.erro ? "Coloquei, mas ela tem um erro. Copie o pedido de novo: ele já leva o erro para a IA consertar." : `Pronto, já sei fazer. ${f.exemplo ? `Peça: “${f.exemplo}”` : ""}`, !f.erro);
+      };
+      $("#cr-pasta").onclick = () => manda("abrir");
+      $("#cr-lista").onclick = async (e) => {
+        const b = e.target.closest("[data-cr]"); if (!b) return; const nome = b.closest("[data-f]").dataset.f, a = b.dataset.cr;
+        if (a === "ligar") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); await manda("ligar", { nome, on }); }
+        if (a === "mudar") { this.consertar = nome; redesenhar(); $("#cr-ideia").focus(); }
+        if (a === "tirar") { const r = await manda("tirar", { nome }); $("#cr-lista").innerHTML = this.lista(); if (!r.ok) msg(r.erro); }
+      };
+      $("#cr-lista").onsubmit = async (e) => {
+        e.preventDefault(); const f = e.target, v = $("input", f); if (!v.value.trim()) return;
+        const r = await manda("segredo", { nome: f.closest("[data-f]").dataset.f, chave: f.dataset.chave, valor: v.value }); v.value = ""; v.placeholder = r.ok ? "Guardada. Cole outra para trocar" : r.erro;
+      };
+      if (re) return;
+      this.buscar(); clearInterval(this.tt); this.tt = setInterval(() => this.buscar(), 4000);       // a IA pode estar mexendo na pasta agora
+    },
+    sair() { clearInterval(this.tt); },
+  };
+
   // ---------- Atalhos ----------
   PG.atalhos = {
     html() {
@@ -547,7 +615,7 @@
   PG.mais = {
     html() {
       return `<div class="cartao" style="padding:4px 18px">
-        ${ajuste(`Jarvis Ilha ${h(S.d._.versao)}`, S.d._.jarvis_x ? "Usa a mesma chave, o WhatsApp e o rosto do Jarvis X." : "Grátis e de código aberto.", "")}
+        ${ajuste(`Jarvis Ilha ${h(S.d._.versao)}`, `<b class="credito">${h(S.d._.criador)}</b>${h(S.d._.licenca)}${S.d._.jarvis_x ? "<br>Usa a mesma chave, o WhatsApp e o rosto do Jarvis X." : ""}`, `<button class="botao sec" id="m-site">Ver no GitHub</button>`)}
         ${ajuste("Seus dados", `Ficam só neste PC: ${h(S.d._.pasta_dados)}`, `<button class="botao sec" id="m-dados">Abrir a pasta</button>`)}
         ${ajuste("Boas-vindas", "Mostra de novo como eu funciono, passo a passo.", `<button class="botao sec" id="m-boas">Ver de novo</button>`)}
         ${ajuste("Tema", "", `<div class="chips"><button class="chip ${S.d.ajustes.tema !== "claro" ? "on" : ""}" data-tema="escuro">${ic("lua")} Escuro</button><button class="chip ${S.d.ajustes.tema === "claro" ? "on" : ""}" data-tema="claro">${ic("sol")} Claro</button></div>`)}
@@ -559,6 +627,7 @@
         const t = e.target.closest("[data-tema]"); if (t) { S.d.ajustes.tema = t.dataset.tema; J.api.post("/api/ajustes", { tema: t.dataset.tema }); J.aplicarTema(S.d.ajustes, S.d.mascote); redesenhar(); }
       };
       $("#m-boas").onclick = () => J.api.post("/api/host", { cmd: "abrir_app", pagina: "boas" });
+      $("#m-site").onclick = () => J.api.post("/api/abrir", { alvo: S.d._.site });
       $("#m-dados").onclick = () => J.api.post("/api/meus_dados", {});
       $("#m-app").onclick = () => J.api.post("/api/host", { cmd: "abrir_app" });
       $("#m-sair").onclick = () => J.api.post("/api/host", { cmd: "sair" });
@@ -592,7 +661,7 @@
     if (!S.d._.jarvis_x) { PAGINAS.splice(PAGINAS.findIndex((p) => p.id === "rosto"), 1); CONSULTAS.splice(CONSULTAS.findIndex(([k]) => k === "whatsapp"), 1); }      // rosto e WhatsApp do PC vêm do Jarvis X
     montarNav(); lado();
     euM = Mascote.montar($("#eu-mascote"), S.d.mascote, "repouso");
-    ir(new URLSearchParams(location.search).get("p") || "inicio");
+    ir(S.quer || new URLSearchParams(location.search).get("p") || "inicio");
     carregarCx(); carregarCel().then(() => { if (S.pagina === "inicio") redesenhar(); });
     if (noQt) abrirJanela();
     window.addEventListener("resize", marcador);

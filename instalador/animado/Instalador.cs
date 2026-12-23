@@ -1,3 +1,4 @@
+// Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 // Instalador animado. A ilha desce do topo da tela, abre num painel e mostra o que o Jarvis faz enquanto instala.
 // O trabalho pesado é do instalador do Inno, guardado no fim deste mesmo .exe e rodado sem janela.
 //   /TESTE=1        repassa para o Inno: não mexe na tarefa do Windows nem no Jarvis aberto, e não abre nada no fim
@@ -17,7 +18,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-[assembly: AssemblyTitle(Cfg.Nome)] [assembly: AssemblyProduct(Cfg.Nome)] [assembly: AssemblyDescription("Instalador do " + Cfg.Nome)] [assembly: AssemblyVersion(Cfg.Versao + ".0.0")] [assembly: AssemblyFileVersion(Cfg.Versao + ".0.0")]
+[assembly: AssemblyTitle(Cfg.Nome)] [assembly: AssemblyProduct(Cfg.Nome)] [assembly: AssemblyCompany("Gabriel Yamashita")] [assembly: AssemblyCopyright(Cfg.Autor)] [assembly: AssemblyDescription("Instalador do " + Cfg.Nome)] [assembly: AssemblyVersion(Cfg.Versao + ".0.0")] [assembly: AssemblyFileVersion(Cfg.Versao + ".0.0")]
 
 static partial class Cfg
 {
@@ -174,14 +175,15 @@ class Tela : FrameworkElement
         dc.DrawRoundedRectangle(D.B(D.Op(c, .10 + .14 * hover)), null, new Rect(DX - 5, y - 5, w + 10, 62), 31, 31); D.Caixa(dc, new Rect(DX, y, w, 52), 26, D.B(D.Mix(c, Colors.White, .3 * hover))); D.T(dc, s, DX + w / 2, y + 15, 17, D.Cor("#07141A"), true, 1, 0, D.Titulo); dc.Pop();
     }
 #if FREE
-    const double Y = 0;
+    const double Y = 0, CR = 416;
 #else
-    const double Y = -36;       // sobe tudo para caber a pasta dos dados
+    const double Y = -36, CR = 556;       // sobe tudo para caber a pasta dos dados
 #endif
     void Oi(DrawingContext dc, double e)
     {
         bool tem = M.JaTem; Entra(dc, e, .45, () => D.T(dc, Cfg.Oi, DX, Y + 176, 42, Br, true, 0, DW, D.Titulo)); Entra(dc, e, .6, () => D.T(dc, tem ? "Você já me tem neste PC. Vou só me atualizar: seus dados continuam aqui." : Cfg.Sub, DX, Y + 238, 18, Ci, false, 0, DW - 40));
         Entra(dc, e, .78, () => Botao(dc, tem ? "Atualizar" : Cfg.Bt, Y + 322, true)); Entra(dc, e, .95, () => D.T(dc, "Grátis. Fica só neste PC e ocupa " + Cfg.Tamanho + ".", DX, Y + 394, 13.5, D.Cor("#8B8E98")));
+        Entra(dc, e, 1.2, () => D.T(dc, Cfg.Autor, DX, Y + CR, 12.5, D.Cor("#8B8E98")));
 #if !FREE
         Entra(dc, e, 1.1, () =>
         {

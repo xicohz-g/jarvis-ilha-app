@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Ouvir (microfone com corte automático) e preparar a fala (Edge TTS).
 
 A fala toca no host (Qt), que sabe quando o som acabou.

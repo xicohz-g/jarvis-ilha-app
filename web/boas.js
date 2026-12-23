@@ -1,3 +1,4 @@
+/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
 /* Boas-vindas: a primeira conversa. Cada passo faz o dia andar na ilha e deixa nela um marco do que a pessoa acabou de ligar. */
 (function () {
   const $ = (s, el = document) => el.querySelector(s), h = J.esc, ic = J.icone;
@@ -15,7 +16,7 @@
     const PASSOS = [
       { id: "oi", hora: 6.3, cara: "feliz", fala: `Oi! Eu sou o ${assist}. Moro no topo da sua tela e faço as coisas no computador quando você pede. Como eu te chamo?`,
         html: () => `<h1>Oi, eu sou o ${h(assist)}</h1><p>Moro no topo da sua tela. Você fala, eu faço no computador.</p>
-          <form><label for="b-nome">Como eu te chamo?</label><input class="campo" id="b-nome" maxlength="40" autocomplete="off" value="${h(nome())}" placeholder="Seu nome"></form>`,
+          <form><label for="b-nome">Como eu te chamo?</label><input class="campo" id="b-nome" maxlength="40" autocomplete="off" value="${h(nome())}" placeholder="Seu nome"></form><p class="b-criador">${h(d._.criador)}. Grátis, com venda proibida.</p>`,
         ligar(el) { const c = $("#b-nome", el); setTimeout(() => c.focus(), 700); $("form", el).onsubmit = (e) => { e.preventDefault(); proximo(); }; },
         async antes(el) { const n = $("#b-nome", el).value.trim(); if (n) { await J.api.post("/api/comecar", { nome: n }); d.perfil.nome = n; } return true; } },
 

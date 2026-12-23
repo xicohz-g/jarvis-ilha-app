@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Como a ilha (servidor.py) fala com o núcleo: pedidos com token e eventos ao vivo.
 
     nucleo_cliente.garantir_ligado()                  # se o núcleo não responde, liga o supervisor

@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Cofre de senhas do Jarvis. A IA nunca vê a senha.
 
 A senha fica no Gerenciador de Credenciais do Windows. Em dados/cofre.json ficam só site, usuário, nível, categoria e

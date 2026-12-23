@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Tudo que o Jarvis Ilha guarda: um JSON só, estado.json, na pasta que a pessoa escolheu (veja onde.py).
 
 Gravação atômica (.tmp + replace) e uma trava, porque o servidor responde em

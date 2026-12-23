@@ -3,7 +3,11 @@
 Um guia para quem quer estudar o código. Todo arquivo `.py` começa dizendo o que ele faz e por quê: leia essa parte
 antes do resto. Os nomes de funções e variáveis estão em português.
 
-O código está aqui como está. Não há promessa de versões novas.
+O Jarvis Ilha foi criado por **Gabriel Yamashita** ([@criadoordesites](https://instagram.com/criadoordesites)). O código está aqui
+como está, sem promessa de versões novas, para você pegar e deixar do seu jeito. Só não pode vender: veja a [licença](LICENSE).
+
+**Não programa?** Abra esta pasta no Claude Code, no Cursor ou em outra IA que mexe em arquivos e peça o que quer. Ela lê o
+[AGENTS.md](AGENTS.md), que explica o projeto para ela. Ou use a página **Criar com IA**, nas Configurações do Jarvis.
 
 ## A ideia em um minuto
 
@@ -70,7 +74,9 @@ Os testes em `testes/` também servem de exemplo: cada um mostra uma situação 
 | Quem pensa | `cerebro.py` (Gemini por texto), `cerebros.py` (qual IA e a reserva), `pipeline.py` (as que não falam ao vivo) |
 | Mexer no PC | `maos.py`, `sistema.py`, `operador.py` (olha a tela e age passo a passo), `superficies.py`, `navegador.py` |
 | Ver | `visao.py` |
+| As suas funções em Python | `extensoes.py`, `minhas_funcoes/` (cada arquivo vira uma coisa que ele sabe fazer) |
 | Funções criadas na conversa | `funcoes.py`, `modelos_funcoes.py` |
+| Quem criou e a licença | `creditos.py`, `LICENSE` |
 | Trabalhos com o Claude Code | `redator.py`, `claude_sessao.py`, `executores.py`, `aprovador_mcp.py`, `orcamento.py`, `habilidades/` |
 | Outras IAs pelo navegador | `ias.py`, `ias_web.py`, `fichas_ia/` |
 | Notas, arquivos, clima | `notas.py`, `conexoes.py` |
@@ -138,9 +144,10 @@ As senhas do cofre e das contas ficam no Gerenciador de Credenciais do Windows, 
 
 ## Ideias para mexer
 
+- **Uma função só sua:** crie um arquivo em `minhas_funcoes/`. O [guia](minhas_funcoes/LEIA-ME.md) mostra o formato. É o melhor começo.
 - **Um comando novo na hora:** copie um exemplo de `rapido.py` e escreva o teste em `testes/test_rapido.py`.
 - **Um tipo de trabalho novo:** crie um `.md` em `habilidades/`. Não precisa de código.
-- **Uma ferramenta nova para a IA:** descreva em `ferramentas.py` e trate o pedido em `servidor.py`.
+- **Uma ferramenta que mexe por dentro do Jarvis:** descreva em `ferramentas.py` e trate o pedido em `servidor.py`.
 - **Outra cara:** as cores estão no topo de `web/app.css`, e o robozinho em `web/mascote.js`.
 
 Rode os testes antes e depois: `python -m pytest testes -q`.

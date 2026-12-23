@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Jarvis Ilha — o Jarvis que mora numa ilha no topo da tela.
 
 Duas janelas sem moldura, transparentes, com as páginas de web/:
@@ -21,12 +22,12 @@ AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--enable-gpu-rasterization --autoplay-policy=no-user-gesture-required")
 
-from PyQt6.QtCore import QObject, QPoint, QRect, Qt, QTimer, QUrl, pyqtSignal  # noqa: E402
-from PyQt6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap, QRegion  # noqa: E402
-from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer  # noqa: E402
-from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings  # noqa: E402
-from PyQt6.QtWebEngineWidgets import QWebEngineView  # noqa: E402
-from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon  # noqa: E402
+from PySide6.QtCore import QObject, QPoint, QRect, Qt, QTimer, QUrl, Signal  # noqa: E402
+from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap, QRegion  # noqa: E402
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer  # noqa: E402
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings  # noqa: E402
+from PySide6.QtWebEngineWidgets import QWebEngineView  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon  # noqa: E402
 
 import dados  # noqa: E402
 import onde  # noqa: E402
@@ -83,8 +84,8 @@ def icone_mascote(tam: int = 64, olhos: str = "#5CE1FF") -> QIcon:
 
 class Ponte(QObject):
     """Recebe pedidos das threads do servidor e executa na thread do Qt."""
-    comando = pyqtSignal(str, dict)
-    fala = pyqtSignal(str, str, bool)
+    comando = Signal(str, dict)
+    fala = Signal(str, str, bool)
 
     # o servidor chama estes dois (de qualquer thread)
     def falar(self, caminho: str, texto: str, mudar_ilha: bool = True) -> None:
@@ -411,6 +412,8 @@ class Jarvis(QObject):
 
     def _apagar_audio(self, caminho: str, tentativa: int = 0) -> None:
         """O player pode ainda estar segurando o mp3: tenta de novo depois, sem nunca derrubar o app."""
+        if self._fala_atual is None:
+            self.player.setSource(QUrl())        # solta o arquivo que acabou de tocar
         try:
             if os.path.exists(caminho):
                 os.remove(caminho)

@@ -1,3 +1,4 @@
+/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
 /* Conversa com o motor nativo. No navegador do PC (teste), quem responde é o /app-teste/teste.js, que não vai no APK. */
 (() => {
   let i = 0; const esperas = {};

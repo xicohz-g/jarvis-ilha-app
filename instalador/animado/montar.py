@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+AUTOR = {"ilha": "Criado por Gabriel Yamashita. Venda proibida.", "free": "Versão de Gabriel Yamashita, a partir do MARK, de FatihMakes. Venda proibida."}
 AQUI = Path(__file__).resolve().parent
 NET = Path(os.environ["WINDIR"]) / "Microsoft.NET" / "Framework64" / "v4.0.30319"
 
@@ -23,7 +24,7 @@ p.add_argument("--tamanho", default="1,1 GB")
 a = p.parse_args()
 with tempfile.TemporaryDirectory() as tmp:
     cfg = Path(tmp) / "Cfg.cs"
-    cfg.write_text(f'static partial class Cfg {{ public const string Versao = "{a.versao}", Tamanho = "{a.tamanho}"; }}', encoding="utf-8")
+    cfg.write_text(f'static partial class Cfg {{ public const string Versao = "{a.versao}", Tamanho = "{a.tamanho}", Autor = "{AUTOR[a.qual]}"; }}', encoding="utf-8")
     tela = Path(tmp) / "tela.exe"
     cmd = [NET / "csc.exe", "/nologo", "/target:winexe", "/optimize+", "/platform:x64", "/codepage:65001", f"/out:{tela}", f"/win32icon:{a.icone}",
            f"/win32manifest:{AQUI / 'app.manifest'}", f"/resource:{a.icone},icone.ico"]

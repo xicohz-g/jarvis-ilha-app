@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """As contas que a pessoa liga no Jarvis: Gmail, agenda do Google e aparelhos LG ThinQ.
 
 O que é segredo (senha de app, endereço secreto da agenda, token) vai para o Gerenciador de Credenciais do Windows.

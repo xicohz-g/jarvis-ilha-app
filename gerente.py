@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Gerente do Claude: o Jarvis não faz o projeto, ele manda o Claude Code fazer e acompanha.
 
     gerente.receber("quero um site pra academia, escuro, com whatsapp", origem="celular")

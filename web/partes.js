@@ -1,3 +1,4 @@
+/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
 /* Peças iguais no PC e no celular: página de uma função, lista de funções e "Tudo que eu faço". Quem usa diz como pedir ao PC. */
 (function () {
   const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Servidor local do Jarvis Ilha (127.0.0.1): entrega as telas (web/) e a API.
 
 A ilha e o app são duas páginas que conversam com este servidor e recebem
@@ -24,7 +25,9 @@ from urllib.parse import parse_qs, urlparse
 import aovivo
 import cerebros
 import cerebro
+import creditos
 import dados
+import extensoes
 import notas
 import funcoes
 import sistema
@@ -32,7 +35,7 @@ import vez
 import voz
 
 WEB = Path(__file__).resolve().parent / "web"
-VERSAO = "3.2"
+VERSAO = "3.3"
 
 HOST = None  # objeto com .falar(caminho_mp3, texto) e .comando(nome, dict)
 
@@ -505,6 +508,8 @@ def ao_ferramenta(nome: str, args: dict) -> str:
         return _ferramenta_celular(args)
     if nome == "ligacao":
         return _ferramenta_ligacao(args)
+    if nome.startswith(extensoes.PREFIXO):
+        return _ferramenta_minha(nome, args)
     if nome == "aprender_ia":
         import ias_web
         f = ias_web.aprender(args.get("nome") or "", args.get("endereco") or "", args.get("bom_para") or "")
@@ -1007,6 +1012,8 @@ def resolver_pendente(pid: str, mandar: bool, sempre: bool = False) -> dict:
     publicar("pendentes", {"lista": PENDENTES})
     if p["tipo"] in ("ligar", "tocando"):
         return _resolver_ligacao(p, mandar)
+    if p["tipo"] == "minha":
+        return _resolver_minha(p, mandar)
     if p["tipo"] == "nucleo":
         import nucleo_cliente
         try:
@@ -1040,6 +1047,68 @@ def resolver_pendente(pid: str, mandar: bool, sempre: bool = False) -> dict:
     except Exception as e:
         ilha("aviso", "Não consegui mandar", sub=str(e)[:90], icone="alerta", cor="vermelho", dur=5)
         return {"ok": False, "erro": str(e)[:200]}
+
+
+# ---------------- as funções que a pessoa ou a IA dela colocou (extensoes.py) ----------------
+def _ferramenta_minha(nome: str, args: dict) -> str:
+    f = extensoes.pegar(nome)
+    if not f.confirmar:
+        ilha("trabalhando", f.nome.replace("_", " ").capitalize()[:40], icone="raio")
+        return f.rodar(args)
+    args = f.argumentos(args)
+    if not any(p["tipo"] == "minha" and p["dados"] == {"nome": f.nome, "args": args} for p in PENDENTES):
+        PENDENTES.append({"id": dados.novo_id(), "tipo": "minha", "titulo": f"{f.nome.replace('_', ' ').capitalize()}: pode fazer?",
+                          "resumo": "; ".join(f"{k}: {v}" for k, v in args.items())[:300], "dados": {"nome": f.nome, "args": args},
+                          "icone": "raio", "sim": "Pode", "nao": "Não"})
+        publicar("pendentes", {"lista": PENDENTES})
+        if ILHA.get("modo") in ("repouso", "aviso", "trabalhando"):
+            _mostrar_pendente()
+    return "Preparei; ele confirma na tela do PC ou do celular."
+
+
+def _resolver_minha(p: dict, sim: bool) -> dict:
+    d = p["dados"]
+    if not sim:
+        ilha("aviso", "Cancelado", sub="não fiz nada", icone="x", cor="ambar", dur=2.5)
+        return {"ok": True, "resultado": "Não fiz."}
+    try:
+        r = extensoes.pegar(d["nome"]).rodar(d["args"])
+        ilha("aviso", "Feito", sub=r[:110], icone="ok", cor="verde", dur=6)
+        return {"ok": True, "resultado": r}
+    except Exception as e:
+        ilha("aviso", "Não consegui", sub=str(e)[:110], icone="alerta", cor="vermelho", dur=6)
+        return {"ok": False, "erro": str(e)[:200]}
+
+
+def _minha_avisou(titulo: str, texto: str, falar_: bool) -> None:
+    publicar("lembrete", {"titulo": titulo, "texto": texto})        # o celular também avisa
+    _avisar(titulo, texto, icone="raio", falar_txt=f"{titulo}. {texto}" if falar_ else "")
+
+
+def _rota_minhas(acao: str, c: dict) -> dict:
+    nome = str(c.get("nome") or "")
+    try:
+        if acao == "pedido":
+            return {"ok": True, "texto": extensoes.pedido(str(c.get("ideia") or "")[:4000], nome)}
+        if acao == "colar":
+            nome = extensoes.colar(str(c.get("texto") or "")[:200_000], nome)
+            import registro
+            registro.anotar("funcao_colocada", nome)
+            return {"ok": True, "nome": nome, **extensoes.estado()}
+        if acao == "abrir":
+            os.startfile(extensoes.CODIGO if c.get("qual") == "funcoes" else extensoes.CODIGO.parent)
+        elif acao == "ligar":
+            extensoes.ligar(nome, bool(c.get("on")))
+        elif acao == "segredo":
+            extensoes.guardar_segredo(nome, str(c.get("chave") or ""), str(c.get("valor") or ""))
+        elif acao == "tirar":
+            import maos
+            f = next(x for x in extensoes.todas() if x.nome == nome)
+            if not maos._sis.lixeira(str(f.arq)):
+                raise RuntimeError("não consegui mandar para a Lixeira")
+        return {"ok": True, **extensoes.estado()}
+    except Exception as e:
+        return {"ok": False, "erro": str(e)[:300]}
 
 
 # ---------------- ligações do WhatsApp (ligacoes.py) ----------------
@@ -1793,7 +1862,7 @@ class Tratador(BaseHTTPRequestHandler):
                       "vozes": voz.VOZES, "host": HOST is not None, "funcoes": funcoes.resumo(), "clima": _clima_ja(),
                       "cerebros": cerebros.estado_lista(d.get("cerebro", {}).get("principal", "")),
                       "recursos": _recursos_resumo(), "uso": _em_uso(), "jarvis_x": dados.pasta_agente() is not None,
-                      "pasta_dados": str(dados.PASTA)}
+                      "pasta_dados": str(dados.PASTA), "criador": creditos.CURTO, "licenca": creditos.REGRA, "site": creditos.SITE}
             return self._json(d)
         if p == "/api/musica":
             return self._json(sistema.tocando())
@@ -1821,6 +1890,8 @@ class Tratador(BaseHTTPRequestHandler):
         if p == "/api/conexoes":
             import conexoes
             return self._json({**conexoes.estado_todas(), "ligadas": dados.ler().get("conexoes_on", {})})
+        if p == "/api/minhas":
+            return self._json(extensoes.estado())
         if p == "/api/ligacoes":
             return self._json(_estado_ligacoes())
         if p == "/api/rosto":
@@ -2008,6 +2079,8 @@ class Tratador(BaseHTTPRequestHandler):
             if acao == "cidade":
                 dados.mudar(lambda d: d["ajustes"].__setitem__("cidade", (c.get("cidade") or "São Paulo").strip()))
                 return {"ok": True, "clima": conexoes.clima()}
+        if p == "/api/minhas":
+            return _rota_minhas(acao, c)
         if p == "/api/ligacoes":
             return _rota_ligacoes(acao, c)
         if p == "/api/rosto":
@@ -2162,6 +2235,8 @@ def iniciar(porta: int = 8790) -> ThreadingHTTPServer:
     threading.Thread(target=_aquecer_mapa, daemon=True).start()
     threading.Thread(target=_aquecer_voz, daemon=True).start()
     threading.Thread(target=_nucleo_ligar, daemon=True).start()
+    extensoes.AVISAR = _minha_avisou
+    threading.Thread(target=extensoes.relogio, daemon=True, name="minhas-funcoes").start()
     if dados.ler()["ligacoes"].get("ligado"):
         _telefone().ligar()
     return srv

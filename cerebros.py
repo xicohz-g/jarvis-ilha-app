@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Qual IA pensa pelo Jarvis, e a reserva quando ela falha.
 
     cerebros.conversar(estado, ativas, texto=..., microfone=..., ao_consultar=..., ...)

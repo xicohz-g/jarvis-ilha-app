@@ -124,3 +124,14 @@ def test_nada_ligado_ao_banco_de_ninguem():
     for a in [*onde.BASE.glob("*.py"), *(onde.BASE / "web").glob("*.*")]:
         t = a.read_text(encoding="utf-8", errors="ignore").lower()
         assert not any(x in t for x in ("supabase", "vercel.app", "firebaseio")), a.name
+
+
+def test_as_funcoes_da_pessoa_vao_para_a_pasta_nova(tmp_path):
+    velha, nova = tmp_path / "velha", tmp_path / "nova"
+    for p, arqs in ((velha, {"dolar.py": "do dono", "_modelo_dolar.py": "x", "treino.py": "velho"}), (nova, {"treino.py": "novo"})):
+        (p / "minhas_funcoes").mkdir(parents=True)
+        for n, c in arqs.items():
+            (p / "minhas_funcoes" / n).write_text(c, encoding="utf-8")
+    assert instalacao.trazer_funcoes(velha, nova) == 1 and instalacao.trazer_funcoes(nova, nova) == 0
+    assert sorted(a.name for a in (nova / "minhas_funcoes").iterdir()) == ["dolar.py", "treino.py"]
+    assert (nova / "minhas_funcoes/treino.py").read_text(encoding="utf-8") == "novo"

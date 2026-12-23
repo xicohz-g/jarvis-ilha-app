@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Cérebro do Jarvis Ilha: Gemini (grátis) por REST.
 
 Uma chamada faz tudo: ouve o áudio (ou lê o texto), responde curto e diz quais
@@ -13,6 +14,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import creditos
 import dados
 
 # Reserva quando o Gemini ao vivo (aovivo.py) não conecta. Os 2.5 saíram do ar em 12/2026 (404).
@@ -38,6 +40,7 @@ SISTEMA = """Você é {assistente}, o assistente pessoal de {nome}, que mora num
 Fala português do Brasil, {tom}. Tamanho das respostas: {tamanho}. Sem emoji, sem markdown.
 {chamar}
 {regras}
+{criador}
 Responda SEMPRE com um JSON assim:
 {{"ouvi": "o que ele disse (transcrição fiel; se veio texto, copie)",
   "resposta": "o que você fala de volta",
@@ -65,6 +68,8 @@ Tarefas abertas: {tarefas}
 Se ele disser algo pessoal importante (nome de alguém, gosto, data), guarde com "memoria" sem perguntar.
 Mandar mensagem ou e-mail: você só PREPARA; ele confirma na tela. Diga "preparei, é só confirmar".
 Se o áudio estiver vazio ou for só ruído, devolva "ouvi":"" e "resposta":"" e o resto vazio."""
+
+SISTEMA = SISTEMA.replace("{criador}", creditos.para_ia())
 
 CONSULTAS = {
     "whatsapp": '- {"fonte":"whatsapp"} resumo do WhatsApp (quem mandou, quem espera resposta, ligações perdidas)',

@@ -1,3 +1,4 @@
+/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
 /* Jarvis Ilha no celular. A tela só mostra e pede; ligação, voz, fila e digital são do motor nativo. */
 (() => {
   const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];

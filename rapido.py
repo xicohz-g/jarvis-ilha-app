@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Comandos simples que o Jarvis faz NA HORA, sem IA e sem virar trabalho: abrir, fechar, volume, música, bloquear…
 
     rapido.tentar("abre a steam e coloca o volume em 30")  -> "Abri Steam. Volume em 30%."

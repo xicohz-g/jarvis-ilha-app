@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Cérebros que não falam ao vivo: ouvir (Whisper local) → IA com ferramentas → texto (a voz sai pelo Edge TTS).
 
     r = conversar("claude", estado, ativas, texto="...", ao_consultar=..., ao_agir=..., ao_ferramenta=...)

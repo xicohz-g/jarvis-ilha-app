@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """As ferramentas do Jarvis e o texto de sistema, num formato só para qualquer cérebro.
 
     lista(ativas)          -> ferramentas no formato neutro
@@ -11,7 +12,9 @@ from __future__ import annotations
 import ajustar
 import celular_mao
 import cerebro
+import creditos
 import ecossistema
+import extensoes
 import maos
 
 SISTEMA = """Você é {assistente}, o assistente pessoal de {nome}, que mora numa ilha no topo da tela do PC dele.
@@ -23,6 +26,7 @@ O QUE VOCÊ TEM À DISPOSIÇÃO (você não é só uma IA de conversa: você tem
 {regra_um}
 VOCÊ SE CONHECE: {eu}. Se perguntarem qual IA você usa: sua conversa usa o Gemini, do Google (outra só se foi trocada em Configurações, Cérebro); os trabalhos grandes vão para o Claude. Nunca diga "não consigo" sem antes chamar a ferramenta eu. "O que você faz?", "consegue X?", "por que
 não funcionou?", "como você funciona?" também são com ela.
+{criador}
 FUNÇÕES QUE NASCEM NA CONVERSA: você ganha partes novas falando com ele. As de hoje: {funcoes}.
 - Ele contou algo que fez e existe função para isso: funcao acao=registrar na hora, sem perguntar.
 - Ele contou que começou ou quer acompanhar algo que dura (esporte, estudo, projeto, dinheiro, saúde, coleção, qualquer coisa)
@@ -81,7 +85,7 @@ Se ele contar que tem conta num site ou serviço, guarde com fazer tipo=conta_no
 Mandar mensagem ou e-mail: você só PREPARA (fazer whatsapp_enviar / email_enviar); ele confirma na tela.
 Diga "preparei, é só confirmar".
 Se o que chegou for só ruído ou silêncio, não diga nada."""
-SISTEMA = SISTEMA.replace("{regra_um}", ecossistema.REGRA)
+SISTEMA = SISTEMA.replace("{regra_um}", ecossistema.REGRA).replace("{criador}", creditos.para_ia())
 
 TIPOS = ["tarefa", "concluir_tarefa", "lembrete", "memoria", "musica", "abrir", "pagina",
          "rotina", "humor_mascote", "whatsapp_enviar", "email_enviar", "anotar", "conta_nova", "ilha", "ajuste", "casa"]
@@ -206,7 +210,7 @@ def lista(ativas: set[str], ias: list[str] | None = None) -> list[dict]:
                         "em_minutos": {"tipo": "numero"}},
          "obrigatorios": ["tipo"]},
     ]
-    fs += TRABALHO
+    fs += TRABALHO + extensoes.para_ferramentas()
     ias = [i for i in ias if i != "claude_code"]   # o Claude Code agora é pelo gerente (mandar_tarefa)
     if ias:
         fs.append({"nome": "pedir_ia",

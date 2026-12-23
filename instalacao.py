@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """O que o instalador chama: para o Jarvis que está aberto, traz os dados da instalação antiga e liga a nova com o Windows.
 
     python instalacao.py parar     antes de copiar os arquivos (atualização)
@@ -103,6 +104,19 @@ def trazer(velha: Path | None, nova: Path = BASE) -> bool:
     return True
 
 
+def trazer_funcoes(velha: Path | None, nova: Path = BASE) -> int:
+    """As funções que a pessoa criou moram ao lado do programa: se ele mudou de pasta, elas vêm junto."""
+    if not velha or velha == nova:
+        return 0
+    n = 0
+    for arq in (velha / "minhas_funcoes").glob("*.py"):
+        if not arq.name.startswith("_") and not (nova / "minhas_funcoes" / arq.name).exists():
+            (nova / "minhas_funcoes").mkdir(exist_ok=True)
+            shutil.copy2(arq, nova / "minhas_funcoes" / arq.name)
+            n += 1
+    return n
+
+
 def _antes(base: Path) -> Path | None:
     """A pasta de dados que esta cópia usava antes de a pessoa escolher outra no instalador."""
     try:
@@ -125,6 +139,7 @@ def depois() -> str:
     parar()
     dados.PASTA.mkdir(parents=True, exist_ok=True)
     trouxe = trazer(velha)
+    trazer_funcoes(velha)
     return ("Trouxe os seus dados. " if trouxe else "") + servico.instalar()
 
 

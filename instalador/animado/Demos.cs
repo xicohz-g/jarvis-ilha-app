@@ -1,3 +1,4 @@
+// Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 // As demonstrações do lado direito: cada uma mostra, em poucos segundos, uma coisa que ele faz.
 using System;
 using System.Windows;

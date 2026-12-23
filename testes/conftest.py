@@ -15,6 +15,7 @@ def pasta(tmp_path, monkeypatch):
     import ligacoes
     import dados
     import executores
+    import extensoes
     import fila
     import gerente
     import ias_web
@@ -26,7 +27,7 @@ def pasta(tmp_path, monkeypatch):
     d = tmp_path / "dados"
     d.mkdir()
     fila.fechar()
-    for m in (fila, registro, orcamento, gerente, nucleo, cofre, ias_web, navegador, celular_portao, tunel, contas, ligacoes):
+    for m in (fila, registro, orcamento, gerente, nucleo, cofre, ias_web, navegador, celular_portao, tunel, contas, ligacoes, extensoes):
         monkeypatch.setattr(m, "PASTA", d)
     monkeypatch.setattr(dados, "PASTA", d)
     monkeypatch.setattr(dados, "ARQ", d / "estado.json")

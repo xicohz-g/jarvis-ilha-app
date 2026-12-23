@@ -1,3 +1,4 @@
+/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
 /* O mapa das notas: cada bolinha é uma nota, cada linha uma ligação. Assenta e para: parado não gasta nada.
    Mapa.montar(palco, {nos, ligas}, {cor(pasta), abrir(id), claro()}) -> {acender(ids|null), escolher(id), sair()} */
 window.Mapa = (() => {

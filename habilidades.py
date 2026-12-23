@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Habilidades em arquivos: cada tipo de trabalho tem um .md com "quando usar" e os passos.
 
 Pastas: habilidades/ (vem com o Jarvis) e dados/habilidades/ (as do dono, fora do git; a do dono ganha se o nome

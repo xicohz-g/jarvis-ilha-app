@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """O Jarvis sabendo de si mesmo: tudo que ele faz, como se pede, o que falta ligar, o que nunca faz e o que falhou.
 
 Nada aqui é decorado à parte do código: um teste (test_eu.py) exige que toda ferramenta, ação do PC, ação do celular, rota do
@@ -12,6 +13,7 @@ import ast
 import time
 from pathlib import Path
 
+import creditos
 import dados
 
 BASE = Path(__file__).resolve().parent
@@ -73,6 +75,7 @@ Ligações | Atender por você | Se tocar e você não atender, atendo, pergunto
 Meu dia | WhatsApp do PC | Resumo, conversa e envio com o seu sim | Quem está esperando resposta? | whatsapp | fonte:whatsapp fonte:whatsapp_conversa tipo:whatsapp_enviar
 Meu dia | Suas notas do Obsidian | Já sei o que tem lá, acho pelo assunto mesmo com outra palavra, leio a nota inteira e escrevo; a página Memória mostra o mapa | O que eu anotei sobre a viagem? | | fonte:obsidian tipo:anotar rota:notas
 Meu dia | Abrir minhas páginas | Vou para qualquer parte do app | Abre as minhas funções | | tipo:pagina
+Funções | Aprender o que só você precisa | Você descreve, a sua IA escreve o arquivo e eu passo a saber fazer (Configurações, Criar com IA) | | |
 Segurança | Cofre de senhas | Preencho logins sem nenhuma IA ver a senha | | | rota:cofre
 Segurança | Desligar um celular | O aparelho perdido para de entrar | | | rota:sair
 """
@@ -204,12 +207,13 @@ def retrato() -> dict:
     import servidor
     f = faltando()
     caps = [{**{k: c[k] for k in ("grupo", "nome", "faz", "exemplo")}, "falta": [f[p] for p in c["precisa"] if p in f][:1]} for c in capacidades()]
-    return {"versao": servidor.VERSAO, "capacidades": caps, "nunca": NUNCA, "limites": LIMITES, "falhas": falhas(),
+    return {"versao": servidor.VERSAO, "criador": creditos.CURTO, "regra": creditos.REGRA, "capacidades": caps, "nunca": NUNCA, "limites": LIMITES, "falhas": falhas(),
             "funcoes": [x["nome"] for x in funcoes.ler()["funcoes"]], "modelos": len(funcoes.modelos()), "celular": _celular()}
 
 
 def responder(pergunta: str = "") -> str:
     """Tudo que o cérebro precisa para falar de si sem inventar."""
+    import extensoes
     import funcoes
     r = retrato()
     q = funcoes.limpo(pergunta)
@@ -224,6 +228,8 @@ def responder(pergunta: str = "") -> str:
          f"Versão {r['versao']}. Já nasceram {len(r['funcoes'])} funções na conversa ({', '.join(r['funcoes']) or 'nenhuma ainda'}); sei montar mais {r['modelos']} na hora "
          "e qualquer outra que ele descrever.\n" + "\n".join(ls)
          + "\n[Celular agora] " + (f"{cel.get('nome')}, bateria {(cel.get('sobre') or {}).get('bateria', '?')}%" if cel else "desligado de mim")
+         + "\n[Quem me criou e a licença] " + creditos.para_ia()
+         + ("\n[Funções que ele ou a IA dele colocou] " + "; ".join(f"{x.nome}: {x.descricao}" for x in extensoes.prontas()) if extensoes.prontas() else "")
          + "\n[Nunca faço] " + " ".join(NUNCA) + "\n[Limites] " + " ".join(LIMITES)
          + "\n[Falhou nas últimas 48 h] " + ("; ".join(r["falhas"]) or "nada"))
     if any(p in q.split() for p in ("codigo", "dentro", "funciona", "arquivo", "arquivos", "feito", "programado", "tecnico", "arquitetura")):

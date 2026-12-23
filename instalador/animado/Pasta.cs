@@ -1,3 +1,4 @@
+// Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 // A pasta onde ficam os dados da pessoa: a automática, a que ela já usa ou a que ela escolher. Só a Ilha usa.
 #if !FREE
 using System;

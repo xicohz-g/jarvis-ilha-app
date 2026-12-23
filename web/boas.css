@@ -1,3 +1,4 @@
+/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
 /* Boas-vindas e "ligar o celular" */
 #comeco { position: absolute; inset: 0; z-index: 40; display: grid; grid-template-columns: 44% 1fr; background: var(--fundo); transition: opacity .55s, transform .6s cubic-bezier(.5,0,.2,1); }
 #comeco.saindo { opacity: 0; transform: scale(1.04); pointer-events: none; }
@@ -99,3 +100,4 @@
 
 @media (max-width: 760px) { #comeco { grid-template-columns: 1fr; } .b-cena { display: none; } }
 @media (prefers-reduced-motion: reduce) { #comeco *, .lg, .lg * { animation: none !important; transition: none !important; } }
+#comeco p.b-criador { margin-top: 18px; font-size: 12.5px; line-height: 1.4; color: var(--texto-3); }

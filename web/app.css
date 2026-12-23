@@ -1,3 +1,4 @@
+/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
 @property --p { syntax: "<number>"; inherits: true; initial-value: 0; }
 :root {
   --acento: #5CE1FF; --sobre-acento: #0b0c0f;
@@ -566,3 +567,20 @@ html .pt { --fs: var(--sobre-acento); }
 .lig-reg:first-of-type { border-top: 0; }
 .lig-reg summary { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; list-style: none; }
 .lig-reg summary::-webkit-details-marker { display: none; }
+
+/* ---------- Criar com IA ---------- */
+.cr-passos { margin: 0 0 12px; padding: 0; list-style: none; counter-reset: p; display: grid; gap: 18px; }
+.cr-passos > li { counter-increment: p; position: relative; padding-left: 38px; }
+.cr-passos > li::before { content: counter(p); position: absolute; left: 0; top: -2px; width: 25px; height: 25px; border-radius: 50%; display: grid; place-items: center; background: var(--acento); color: var(--sobre-acento, #0B0D12); font: 700 13px var(--titulo); }
+.cr-passos textarea { width: 100%; margin: 8px 0; resize: vertical; }
+.cr-msg { margin-top: 8px; font-size: 13.5px; }
+.cr-msg:empty { display: none; }
+.cr-msg.bom { color: var(--verde, #2FBF71); }
+.cr-msg.ruim, .cr-erro { color: var(--vermelho, #FF6B6B); }
+.cr-item { border-top: 1px solid var(--linha); padding: 12px 0; }
+.cr-item:first-child { border-top: 0; }
+.cr-item .t { min-width: 0; }
+.cr-item .acoes-c { display: flex; gap: 16px; margin-top: 8px; }
+.cr-erro { font-size: 13px; margin-top: 6px; overflow-wrap: anywhere; }
+.cr-chave { margin-top: 10px; }
+.credito { color: var(--texto); }

@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Registro de tudo o que o Jarvis fez: dados/registro.jsonl, uma linha por acontecimento. Só acrescenta.
 
     registro.anotar("tarefa_nova", "Site da academia", tarefa="a1b2", origem="celular")

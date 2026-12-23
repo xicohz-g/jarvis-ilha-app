@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Funções prontas do Jarvis, uma por linha. Quem lê é funcoes.py.
 
     id | nome | grupo | ícone | cor | campos | metas | contas | botão de IA

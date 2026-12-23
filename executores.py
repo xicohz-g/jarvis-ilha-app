@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Trabalhos que o próprio Jarvis faz (sem o Claude Code): mãos no PC e outras IAs pelo navegador.
 
 Vários ao mesmo tempo: cada um tem a sua aba no navegador do Jarvis. Só quem precisa da tela do Windows espera a vez,

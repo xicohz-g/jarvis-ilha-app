@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """O que o Jarvis tem à disposição: o PC, os programas, as IAs instaladas, as contas e as conexões.
 
     mapa = mapear()          # usa o cache de dados/recursos.json (6 h) ou refaz

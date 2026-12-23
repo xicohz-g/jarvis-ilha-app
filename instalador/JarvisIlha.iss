@@ -4,12 +4,14 @@
 ; Quem a pessoa vê é a tela de animado/ (montar.py), que guarda este instalador dentro dela e roda ele sem janela.
 ; /PROGRESSO=arquivo: escrevo ali de 0 a 1000 quanto já copiei.
 ; Por usuário, sem administrador. /TESTE=1 instala sem criar a tarefa do Windows nem mexer no Jarvis aberto.
-#define Versao "3.2"
+#define Versao "3.3"
 [Setup]
 AppId={{7C3C0B7E-2B0E-4B7C-9B53-6A1E51A30D22}
 AppName=Jarvis Ilha
 AppVersion={#Versao}
-AppPublisher=Jarvis Ilha
+AppPublisher=Gabriel Yamashita
+AppPublisherURL=https://github.com/ferrreiraferreiro-commits/jarvis-ilha
+AppCopyright=Criado por Gabriel Yamashita. Grátis, venda proibida.
 DefaultDirName={localappdata}\Programs\Jarvis Ilha
 DisableDirPage=yes
 DisableProgramGroupPage=yes

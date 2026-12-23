@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Olhos do Jarvis: "o que é isso?" → print da tela ou foto da câmera + pergunta → resposta curta.
 
     visao.olhar("que erro é esse?", "tela")

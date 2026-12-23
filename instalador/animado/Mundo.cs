@@ -1,3 +1,4 @@
+// Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 // O lado esquerdo do painel. Na Ilha, o mundo é construído enquanto instala; no Free, o rosto se junta ponto a ponto.
 using System;
 using System.IO;

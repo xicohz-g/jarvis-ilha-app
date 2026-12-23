@@ -1,3 +1,4 @@
+/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
 /* Vida do mascote: piscar, falar, respirar. */
 .mascote { display: block; width: 100%; height: 100%; overflow: visible; }
 .mascote .m-rosto { transition: transform .5s cubic-bezier(.3, 1.4, .5, 1); }

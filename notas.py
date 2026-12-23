@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """As notas do dono (Obsidian): acha pelo assunto, mesmo com outra palavra, sem acento ou ouvida errado.
 
     buscar("quanto é meu tempo de sem costas")  -> trechos das notas certas, para o cérebro responder

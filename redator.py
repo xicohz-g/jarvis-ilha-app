@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Redator: transforma a ideia do dono num prompt profissional para o Claude Code.
 
     r = redator.escrever("quero um site pra academia do Marcos, escuro, com whatsapp", pasta_base="C:/Projetos")

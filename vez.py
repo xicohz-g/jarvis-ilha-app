@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """A vez de falar: uma conversa por vez, e a mais nova sempre ganha.
 
 Antes havia uma trava: se a IA não respondesse, ninguém mais conseguia falar. Agora quem chama abre uma vez nova,

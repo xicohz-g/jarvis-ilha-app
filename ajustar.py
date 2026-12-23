@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """O Jarvis mudando o próprio jeito quando o dono reclama ou pede: some com a ilha, fala menos, troca de voz, de cor, de nome.
 
     entender("respostas", "curtas")  -> ("conversar", "tamanho", "curto", "Vou responder mais curto.")

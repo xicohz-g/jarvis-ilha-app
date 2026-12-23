@@ -1,3 +1,4 @@
+/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
 /* Mascote do Jarvis: cabeça arredondada com orelhinhas, antena que brilha na cor
    dos olhos e um visor escuro. Tudo em SVG, gerado aqui. */
 (function () {

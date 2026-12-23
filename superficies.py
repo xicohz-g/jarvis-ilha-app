@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Onde o "faz pra mim" trabalha: a TELA do Windows ou o NAVEGADOR do Jarvis. As duas têm os mesmos métodos.
 
 Coordenadas sempre de 0 a 1000 nos dois eixos. Nenhum método devolve senha.

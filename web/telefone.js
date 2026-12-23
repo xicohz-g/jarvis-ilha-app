@@ -1,3 +1,4 @@
+/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
 /* Entra na página do WhatsApp Web que o Jarvis abre escondida (ligacoes.py) e faz três coisas:
    1. no lugar do microfone do PC, entrega a voz do Jarvis (o microfone de verdade nunca é tocado);
    2. escuta o som da outra pessoa e manda para o Jarvis;

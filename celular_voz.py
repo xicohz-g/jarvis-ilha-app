@@ -1,3 +1,4 @@
+# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
 """Voz do celular dentro da ilha: o portão (no núcleo) manda o microfone e recebe a voz de volta, por HTTP local.
 
     POST /api/cel_voz/comecar {texto, voz}   -> {sid}      texto vazio = vem voz
