@@ -84,7 +84,7 @@ Se o que chegou for só ruído ou silêncio, não diga nada."""
 SISTEMA = SISTEMA.replace("{regra_um}", ecossistema.REGRA)
 
 TIPOS = ["tarefa", "concluir_tarefa", "lembrete", "memoria", "musica", "abrir", "pagina",
-         "rotina", "humor_mascote", "whatsapp_enviar", "email_enviar", "anotar", "conta_nova", "ilha", "ajuste"]
+         "rotina", "humor_mascote", "whatsapp_enviar", "email_enviar", "anotar", "conta_nova", "ilha", "ajuste", "casa"]
 
 _T = {"texto": "STRING", "inteiro": "INTEGER", "numero": "NUMBER"}
 _J = {"texto": "string", "inteiro": "integer", "numero": "number"}
@@ -162,6 +162,13 @@ TRABALHO = [
      "parametros": {"acao": {"tipo": "texto", "opcoes": list(celular_mao.ACOES)}, "alvo": {"tipo": "texto"}, "texto": {"tipo": "texto"},
                     "valor": {"tipo": "texto"}, "quando": {"tipo": "texto"}},
      "obrigatorios": ["acao"]},
+    {"nome": "ligacao",
+     "descricao": "Ligação de voz do WhatsApp em que VOCÊ conversa no lugar dele. ligar{quem=nome ou número, texto=o que falar, perguntar ou "
+                  "combinar} (ele confirma) para 'liga pra X e pergunta/avisa/marca Y' · atender · recusar · desligar · dizer{texto} no meio da "
+                  "ligação · historico{quem} quem ligou e o que disse. Se ele só quer ligar para ELE falar, é celular acao=ligar.",
+     "parametros": {"acao": {"tipo": "texto", "opcoes": ["ligar", "atender", "recusar", "desligar", "dizer", "historico"]},
+                    "quem": {"tipo": "texto"}, "texto": {"tipo": "texto"}},
+     "obrigatorios": ["acao"]},
     {"nome": "aprender_ia", "descricao": "Cria a ficha de uma IA nova para poder usar pelo navegador (ou pela tela, se não tiver site).",
      "parametros": {"nome": {"tipo": "texto"}, "endereco": {"tipo": "texto", "descricao": "site da conversa, se tiver"},
                     "bom_para": {"tipo": "texto"}},
@@ -175,7 +182,7 @@ def lista(ativas: set[str], ias: list[str] | None = None) -> list[dict]:
     t = {"tipo": "texto"}
     fs = [
         {"nome": "consultar",
-         "descricao": "Busca uma informação para responder (WhatsApp, e-mail, agenda, clima, notas, arquivos, PC, "
+         "descricao": "Busca uma informação para responder (WhatsApp, e-mail, agenda, Drive, casa, clima, notas, arquivos, PC, "
                       "programas instalados).",
          "parametros": {"fonte": {"tipo": "texto", "opcoes": fontes},
                         "termo": {"tipo": "texto", "descricao": "nome do contato, cidade, assunto, programa ou arquivo"},
@@ -187,9 +194,10 @@ def lista(ativas: set[str], ias: list[str] | None = None) -> list[dict]:
              "quando='AAAA-MM-DD HH:MM'; 'me avisa em 10 minutos' também é lembrete} · memoria{texto, grupo=pessoas|gostos|trabalho|"
              "saude|outras} · musica{cmd=tocar|pausar|proxima|anterior|mais_alto|mais_baixo} · abrir{alvo=nome de "
              "qualquer programa instalado, site, url ou caminho} · pagina{nome=inicio|conversa|memoria|"
-             "funcoes|afazer|rotinas|celular|cofre|eu|configuracoes} · "
+             "funcoes|afazer|rotinas|celular|cofre|eu|ligacoes|configuracoes} · "
              "rotina{nome} · humor_mascote{expressao} · whatsapp_enviar{para, texto} · "
-             "email_enviar{para, assunto, texto} · anotar{texto, onde=diario|ideia} · conta_nova{nome=site, texto=para que serve} · "
+             "email_enviar{para, assunto, texto, onde=outlook só se ele pedir por lá} · "
+             "casa{nome=aparelho, cmd=ligar|desligar} (aparelhos LG) · anotar{texto, onde=diario|ideia} · conta_nova{nome=site, texto=para que serve} · "
              "ilha{cmd=ligar|desligar} (a ilha no topo da tela do PC) · ajuste{nome, texto=valor} muda você mesmo; nomes: "
              + ajustar.para_ia() + "; desfazer = volta o último"),
          "parametros": {"tipo": {"tipo": "texto", "opcoes": TIPOS},

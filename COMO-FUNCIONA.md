@@ -58,6 +58,7 @@ Nesta ordem, do menor para o maior:
 | `aovivo.py` | Voz ao vivo com o Gemini |
 | `fila.py`, `gerente.py` | Trabalhos longos que sobrevivem a desligar o PC |
 | `tunel.py`, `celular_portao.py` | O celular falando com o PC de qualquer lugar |
+| `ligacoes.py`, `web/telefone.js` | Uma conversa por telefone: como a voz da IA entra na ligação e a da pessoa chega nela |
 | `servidor.py` | Onde tudo se junta. É o maior: deixe por último |
 
 Os testes em `testes/` também servem de exemplo: cada um mostra uma situação e o que tem que acontecer.
@@ -72,7 +73,10 @@ Os testes em `testes/` também servem de exemplo: cada um mostra uma situação 
 | Funções criadas na conversa | `funcoes.py`, `modelos_funcoes.py` |
 | Trabalhos com o Claude Code | `redator.py`, `claude_sessao.py`, `executores.py`, `aprovador_mcp.py`, `orcamento.py`, `habilidades/` |
 | Outras IAs pelo navegador | `ias.py`, `ias_web.py`, `fichas_ia/` |
-| Notas, e-mail, agenda, clima | `notas.py`, `conexoes.py` |
+| Notas, arquivos, clima | `notas.py`, `conexoes.py` |
+| Gmail, Google Agenda, LG ThinQ | `contas.py` |
+| Google Drive e Outlook (pelo navegador) | `contas_web.py` |
+| Ligações do WhatsApp | `ligacoes.py`, `web/telefone.js` |
 | Senhas | `cofre.py` |
 | Celular | `celular_voz.py`, `celular_mao.py`, `celular/` (o app, em Java, com as telas em HTML) |
 | O Jarvis falando de si | `eu.py`, `ajustar.py`, `iniciativa.py`, `registro.py`, `recursos.py` |
@@ -83,6 +87,22 @@ As telas são HTML, CSS e JavaScript puros, sem framework e sem etapa de compila
 
 O código cita às vezes o *Jarvis X*. É um projeto anterior do autor, que não foi publicado. Sem ele no PC, essas partes
 ficam desligadas e não fazem falta.
+
+## Como ele fala ao telefone
+
+O WhatsApp Web faz e recebe chamadas. O Jarvis abre ele escondido, num Chrome só para isso, e põe o `web/telefone.js`
+dentro da página antes de ela carregar:
+
+1. A página pede o microfone. Em vez do seu, ela recebe a voz do Jarvis. O microfone do Windows não é tocado.
+2. O som da outra pessoa, que iria para a caixa de som, vai também para o `ligacoes.py`, que manda para o Gemini Live.
+3. O Gemini responde falando, e essa voz volta para o passo 1.
+
+Quem atende é sempre a IA pronta: o botão de atender só é apertado depois que o Gemini conectou. E ele não consegue
+desligar antes de a pessoa ter falado: quem decide é o código (`Chamada.pode_encerrar`), não a IA.
+
+Para mexer sem gastar ligação, `testes/telefone_falso.html` imita a página do WhatsApp.
+
+Não é um caminho oficial. Se o WhatsApp mudar a página, essa parte pode parar até alguém ajustar o código.
 
 ## Onde ficam os dados
 
@@ -97,8 +117,11 @@ pelo código usa a pasta `dados/`. Nos comentários, `dados/algum-arquivo` quer 
 | `registro.jsonl` | Tudo que ele fez, uma linha por vez |
 | `chave.txt` | A sua chave do Gemini |
 | `celular.json` | Os celulares que podem entrar |
+| `contas.json` | Quais contas estão ligadas (sem as senhas) |
+| `ligacoes.json` | As últimas ligações, com o resumo e a conversa |
+| `navegador/`, `navegador-whatsapp/` | As sessões dos sites em que você entrou. Trate como senha: não mande para ninguém |
 
-As senhas do cofre ficam no Gerenciador de Credenciais do Windows, não nessa pasta.
+As senhas do cofre e das contas ficam no Gerenciador de Credenciais do Windows, não nessa pasta.
 
 **Não existe servidor nem banco de dados do Jarvis.** O que sai do PC vai direto para o serviço que você usa:
 
@@ -109,7 +132,9 @@ As senhas do cofre ficam no Gerenciador de Credenciais do Windows, não nessa pa
 | Open-Meteo | A cidade | Ao mostrar o tempo |
 | Cloudflare | O tráfego do celular, que passa por ela | Só com o celular ligado |
 | ntfy.sh | O endereço do PC, cifrado | Só com o celular ligado |
-| O que você conectar | E-mail, agenda, outras IAs | Só se você conectar |
+| Google Gemini, nas ligações | O que você e a outra pessoa dizem | Só com as ligações ligadas |
+| WhatsApp | A ligação, como em qualquer chamada | Só com as ligações ligadas |
+| O que você conectar | Gmail, Agenda, Drive, Outlook, LG, outras IAs | Só se você conectar |
 
 ## Ideias para mexer
 

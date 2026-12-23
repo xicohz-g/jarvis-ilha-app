@@ -10,6 +10,7 @@ import json
 import os
 import threading
 import time
+import unicodedata
 import uuid
 from pathlib import Path
 
@@ -36,8 +37,10 @@ PADRAO = {
     "contas": [],
     "entalho": {"ligada": True, "hora": True, "clique": "abrir", "esconder_tela_cheia": True, "tamanho": "normal"},
     "conexoes_on": {"whatsapp": True, "email": True, "agenda": True, "clima": True, "obsidian": True,
-                    "arquivos": True, "pc": True},
+                    "arquivos": True, "pc": True, "drive": True, "outlook": True, "casa": True},
     "rosto": {"ligado": False},
+    # ligações do WhatsApp: ele atende por você depois de tantos segundos tocando (ligacoes.py)
+    "ligacoes": {"ligado": False, "atender": True, "segundos": 20, "instrucoes": ""},
     "rotinas": [
         {"id": "bomdia", "nome": "Bom dia", "ligada": False, "gatilho": {"tipo": "hora", "hora": "07:30", "dias": [0, 1, 2, 3, 4]},
          "passos": [{"tipo": "resumo_dia"}], "ultima": ""},
@@ -49,6 +52,10 @@ PADRAO = {
     "lembretes": [],
     "memorias": [],
 }
+
+
+def sem_acento(t: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", (t or "").lower()) if unicodedata.category(c) != "Mn").strip()
 
 
 def pasta_agente() -> Path | None:

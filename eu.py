@@ -66,6 +66,10 @@ Meu dia | Tarefas e lembretes | Anoto e aviso na hora, no PC e no celular | Me l
 Meu dia | Rotinas | Várias coisas com um pedido ou num horário | Roda o modo foco | | tipo:rotina
 Meu dia | Tempo | Previsão da sua cidade | Vai chover hoje? | | consultar fonte:clima
 Meu dia | Agenda e e-mail | Leio compromissos e e-mails e preparo resposta | Tenho e-mail novo? | email | fonte:email fonte:agenda tipo:email_enviar
+Meu dia | Google Drive e Outlook | Acho e leio documentos do Drive e vejo os e-mails do Outlook | Acha o contrato no meu Drive | web | fonte:drive fonte:outlook
+Meu dia | Casa | Ligo, desligo e digo como estão os aparelhos LG ThinQ | Liga o ar do quarto | casa | fonte:casa tipo:casa
+Ligações | Ligar por você | Ligo no WhatsApp, converso como seu assistente e conto o que ficou combinado; você confirma antes | Liga para a oficina e pergunta se o carro ficou pronto | ligacoes | ligacao
+Ligações | Atender por você | Se tocar e você não atender, atendo, pergunto o que é e anoto o recado | Quem me ligou hoje? | ligacoes | ligacao
 Meu dia | WhatsApp do PC | Resumo, conversa e envio com o seu sim | Quem está esperando resposta? | whatsapp | fonte:whatsapp fonte:whatsapp_conversa tipo:whatsapp_enviar
 Meu dia | Suas notas do Obsidian | Já sei o que tem lá, acho pelo assunto mesmo com outra palavra, leio a nota inteira e escrevo; a página Memória mostra o mapa | O que eu anotei sobre a viagem? | | fonte:obsidian tipo:anotar rota:notas
 Meu dia | Abrir minhas páginas | Vou para qualquer parte do app | Abre as minhas funções | | tipo:pagina
@@ -81,9 +85,10 @@ NUNCA = ["Ver, falar ou repetir uma senha: o Cofre preenche direto, sem IA no me
 LIMITES = ["Com o PC desligado eu não respondo: o cérebro mora nele.",
            "Com o celular bloqueado eu ligo a lanterna, leio notificações e tiro foto, mas não mexo dentro dos apps.",
            "Função criada na conversa registra, calcula, lembra e responde. Se precisar de programa novo, vira trabalho do Claude Code.",
-           "Não atendo ligação: o Android só deixa o app de telefone. Eu ligo, leio quem ligou e respondo por mensagem.",
+           "Converso só em ligação do WhatsApp, com o PC ligado. Na linha comum do celular eu só disco: o Android não deixa um app ouvir nem falar nela.",
            "Leio só as mensagens do celular que chegaram como notificação depois que o app ligou."]
-FALTA = {"gemini": "falta a chave do Gemini (Configurações, Cérebro)", "claude": "falta o Claude Code no PC", "webcam": "não achei webcam no PC",
+FALTA = {"web": "Drive ou Outlook sem ligar (Conexões)", "casa": "LG ThinQ sem ligar (Conexões)",
+         "ligacoes": "ligue em Configurações, Ligações, e leia o QR com o WhatsApp do celular", "gemini": "falta a chave do Gemini (Configurações, Cérebro)", "claude": "falta o Claude Code no PC", "webcam": "não achei webcam no PC",
          "whatsapp": "o WhatsApp do PC não está ligado (Conexões)", "email": "e-mail ou agenda sem conectar (Conexões)",
          "celular": "o celular não está ligado a mim agora", "cel_camera": "libere a câmera no app do celular",
          "cel_tela": "ligue “Mexer na tela” no app do celular", "cel_silencio": "libere “Não perturbe” no app do celular",
@@ -147,6 +152,14 @@ def faltando() -> dict[str, str]:
         out["webcam"] = FALTA["webcam"]
     try:
         import conexoes
+        import contas
+        if not (contas.ligada("drive") or contas.ligada("outlook")):
+            out["web"] = FALTA["web"]
+        if not contas.ligada("lg"):
+            out["casa"] = FALTA["casa"]
+        import dados
+        if not dados.ler()["ligacoes"].get("ligado"):
+            out["ligacoes"] = FALTA["ligacoes"]
         if not conexoes._wpp_reg():
             out["whatsapp"] = FALTA["whatsapp"]
         if not (conexoes.email_estado().get("conectado") or conexoes.agenda_estado().get("conectado")):

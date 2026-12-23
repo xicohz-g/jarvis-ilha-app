@@ -19,6 +19,7 @@
     { id: "celular", nome: "Celular e agendas", icone: "celular", c: ["#4BE38B", "#13A04A"], grupo: "Conexões", desc: "Fale com o Jarvis pelo celular, de qualquer lugar, e ligue sua agenda." },
     { id: "rosto", nome: "Proteção com rosto", icone: "cadeado", c: ["#5CE1FF", "#0E8FB5"], desc: "O app só abre quando ele vê você." },
     { id: "conexoes", nome: "Conexões", icone: "link", c: ["#8FA6FF", "#4F63D9"], desc: "E-mail, agenda e o resto que o Jarvis pode olhar por você." },
+    { id: "ligacoes", nome: "Ligações", icone: "telefone", c: ["#4BE38B", "#0E8F5A"], desc: "Ele liga e atende no seu WhatsApp, conversa como seu assistente e conta o que ficou combinado." },
     { id: "atalhos", nome: "Atalhos", icone: "teclado", c: ["#B5BBC8", "#5D6370"], desc: "Teclas e frases para chamar o Jarvis." },
     { id: "mais", nome: "Mais", icone: "mais3", c: ["#C9B8FF", "#7C6BD6"], desc: "Sobre, dados e sair." },
   ];
@@ -73,7 +74,7 @@
   const PALAVRAS = { conversar: "tom jeito falar apelido regras memoria", personalizar: "mascote cor olhos gorro acessorio nome visor corpo",
     cerebro: "ia gemini modelo inteligencia rapido", funcoes: "permissao olhar privacidade ligar desligar", voz: "voz falar microfone antonio francisca",
     rotinas: "bom dia horario automatico", entalho: "ilha topo hora tela cheia", celular: "celular app qr chave agenda google calendario 4g",
-    rosto: "rosto camera trancar seguranca", conexoes: "whatsapp email gmail obsidian clima arquivos spotify", atalhos: "tecla atalho ctrl espaço", mais: "sobre sair dados versao" };
+    rosto: "rosto camera trancar seguranca", conexoes: "whatsapp email gmail outlook hotmail drive google agenda calendario lg thinq casa ar tv obsidian clima arquivos spotify", ligacoes: "ligar atender telefone chamada whatsapp secretaria recado qr", atalhos: "tecla atalho ctrl espaço", mais: "sobre sair dados versao" };
   const sem = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   $("#busca-cfg").addEventListener("input", (e) => {
     const q = sem(e.target.value.trim());
@@ -110,7 +111,7 @@
   PG.inicio = {
     html() {
       const d = S.d, cx = S.cx || {}, cel = S.cel || {};
-      const nCx = ["whatsapp", "email", "agenda", "obsidian"].filter((k) => cx[k] && (cx[k].conectado || cx[k].rodando)).length;
+      const nCx = ["email", "agenda", "drive", "outlook", "lg", "obsidian"].filter((k) => cx[k] && (cx[k].conectado || cx[k].rodando)).length;
       const card = (id, titulo, valor, on) => `<button class="mini-card" data-ir="${id}"><span class="mini-ic" style="--c:${P[id].c[0]}">${ic(P[id].icone)}</span><b style="font-size:16px">${titulo}</b><span>${valor}</span>${on !== undefined ? `<small style="color:${on ? "var(--verde)" : "var(--texto-3)"}">${on ? "ligado" : "desligado"}</small>` : ""}</button>`;
       return `<div class="cartao" style="display:flex;align-items:center;gap:18px;margin-bottom:14px"><div style="width:84px;height:84px">${Mascote.svg(d.mascote, "feliz")}</div>
         <div><div style="font:600 20px var(--titulo)">Oi, ${h(d.perfil.nome)}. Aqui você ajusta tudo do ${h(d.perfil.assistente)}.</div>
@@ -119,7 +120,8 @@
         ${card("cerebro", "Cérebro", d._.tem_chave ? "Gemini conectado" : "Sem chave do Gemini", d._.tem_chave)}
         ${card("voz", "Voz", (d._.vozes.find((v) => v.id === d.ajustes.voz) || {}).nome || "Antônio", d.ajustes.falar)}
         ${card("celular", "Celular", cel.estado === "online" ? `online · ${cel.conectados || 0} conectado(s)` : "acesso desligado", cel.estado === "online")}
-        ${card("conexoes", "Conexões", `${nCx} de 4 contas ligadas`)}
+        ${card("conexoes", "Conexões", `${nCx} de 6 contas ligadas`)}
+        ${card("ligacoes", "Ligações", d.ligacoes.ligado ? (d.ligacoes.atender ? "liga e atende por você" : "só liga por você") : "ainda não ligadas", d.ligacoes.ligado)}
         ${!d._.jarvis_x ? "" : card("rosto", "Proteção com rosto", d.rosto.ligado ? "pede seu rosto" : "abre direto", d.rosto.ligado)}
         ${card("funcoes", "O que ele pode ver", `${CONSULTAS.filter(([k]) => d.conexoes_on[k] !== false).length} de ${CONSULTAS.length} ligados`)}
         ${card("rotinas", "Rotinas", `${d.rotinas.length} criadas`)}
@@ -258,7 +260,7 @@
   };
 
   // ---------- O que ele pode ver ----------
-  const CONSULTAS = [["whatsapp", "WhatsApp", "chat", "Ler quem mandou mensagem e preparar respostas"], ["email", "E-mail", "email", "Ler os não lidos e preparar e-mails"], ["agenda", "Agenda", "calendario", "Ver seus compromissos"],
+  const CONSULTAS = [["whatsapp", "WhatsApp", "chat", "Ler quem mandou mensagem e preparar respostas"], ["email", "E-mail", "email", "Ler os não lidos e preparar e-mails"], ["agenda", "Agenda", "calendario", "Ver seus compromissos"], ["drive", "Google Drive", "nuvem", "Achar e ler seus documentos"], ["outlook", "Outlook", "email", "Ler os e-mails não lidos"], ["casa", "Casa (LG ThinQ)", "casa", "Ver e ligar os aparelhos"],
     ["clima", "Clima", "sol", "Dizer o tempo da sua cidade"], ["obsidian", "Obsidian", "livro", "Procurar e anotar nas suas notas"], ["arquivos", "Arquivos do PC", "pasta", "Achar arquivos pelo nome"], ["pc", "Estado do PC", "monitor", "Memória, processador e disco"]];
   PG.funcoes = {
     html() {
@@ -379,10 +381,10 @@
       this.ligarNovo();
       $("#ag-form")?.addEventListener("submit", async (e) => {
         e.preventDefault(); $("#ag-msg").textContent = "Testando…";
-        const r = await J.api.post("/api/conexoes", { acao: "agenda_conectar", url: $("#ag-url").value });
+        const r = await J.api.post("/api/conexoes", { acao: "ligar", conta: "agenda", url: $("#ag-url").value });
         if (r.ok) { await carregarCx(); redesenhar(); } else $("#ag-msg").textContent = r.erro;
       });
-      $("#ag-sair")?.addEventListener("click", async () => { await J.api.post("/api/conexoes", { acao: "agenda_desconectar" }); await carregarCx(); redesenhar(); });
+      $("#ag-sair")?.addEventListener("click", async () => { await J.api.post("/api/conexoes", { acao: "desligar", conta: "agenda" }); await carregarCx(); redesenhar(); });
       if ($("#ag-lista")) {
         const r = await J.api.get("/api/resumo");
         const ag = r.agenda || [];
@@ -423,14 +425,23 @@
       if (!cx) return `<div class="vazio">Olhando suas conexões…</div>`;
       const card = (id, nome, cor, icone, on, selo, desc, acoes) => `<div class="conexao ${on ? "on" : ""}" data-cx="${id}"><div class="topo"><span class="tile" style="--c1:${cor[0]};--c2:${cor[1]}">${ic(icone)}</span><b>${nome}</b><span class="selo">${selo}</span></div><div class="sub">${desc}</div>${acoes ? `<div class="acoes-c">${acoes}</div>` : ""}</div>`;
       const w = cx.whatsapp, em = cx.email, ob = cx.obsidian;
+      const web = (id, nome, cor, icone, desc) => { const c = cx[id]; return card(id, nome, cor, icone, c.conectado, c.conectado ? "Conectado" : c.esperando ? "Esperando você" : "Conectar",
+        c.esperando ? "Entre na sua conta na janela que abriu e feche a janela. Eu confiro sozinho." : desc,
+        c.conectado ? `<button class="botao sec" data-acao="sair_conta" data-conta="${id}">Desconectar</button>` : c.esperando ? "" : `<button class="botao" data-acao="web_conta" data-conta="${id}">Entrar</button>`); };
       return `<div class="cfg-grade">
         ${!S.d._.jarvis_x ? "" : card("whatsapp", "WhatsApp", ["#4BE38B", "#13A04A"], "chat", w.rodando, w.rodando ? "Conectado" : w.instalado ? "Desligado" : "Não instalado",
           w.rodando ? "Ele lê quem mandou mensagem e prepara respostas. Você confirma antes de mandar." : w.instalado ? "Usa a Secretária do WhatsApp do Jarvis X. Ligue para ele poder ler." : "Precisa da Secretária do WhatsApp do Jarvis X.",
           w.rodando ? `<button class="botao sec" data-acao="wpp_ver">Quem espera resposta</button>` : w.instalado ? `<button class="botao" data-acao="wpp_ligar">Ligar</button><button class="botao sec" data-acao="wpp_qr">Ver QR</button>` : "")}
         ${card("email", "E-mail (Gmail)", ["#FF7A6B", "#D93025"], "email", em.conectado, em.conectado ? "Conectado" : "Conectar",
           em.conectado ? `Lendo ${h(em.conta)}. Ele prepara e-mails e você confirma antes de sair.` : `Precisa de uma <a href="#" data-abrir="https://myaccount.google.com/apppasswords" style="color:var(--acento)">senha de app do Google</a> (16 letras), não a senha normal.`,
-          em.conectado ? `<button class="botao sec" data-acao="email_sair">Desconectar</button>` : `<form id="em-form" style="width:100%"><input class="campo" id="em-conta" placeholder="seu@gmail.com"><input class="campo" id="em-senha" type="password" placeholder="senha de app" autocomplete="off"><button class="botao">Conectar</button><div class="mini-t" id="em-msg"></div></form>`)}
+          em.conectado ? `<button class="botao sec" data-acao="sair_conta" data-conta="email">Desconectar</button>` : `<form id="em-form" style="width:100%"><input class="campo" id="em-conta" placeholder="seu@gmail.com"><input class="campo" id="em-senha" type="password" placeholder="senha de app" autocomplete="off"><button class="botao">Conectar</button><div class="mini-t" id="em-msg"></div></form>`)}
         ${card("agenda", "Google Agenda", ["#7AA2FF", "#1A73E8"], "calendario", cx.agenda.conectado, cx.agenda.conectado ? "Conectada" : "Conectar", "Compromissos do dia no Início e por voz.", `<button class="botao sec" data-ir="celular">${cx.agenda.conectado ? "Ver" : "Conectar"}</button>`)}
+        ${web("drive", "Google Drive", ["#7ED78B", "#1E8E3E"], "nuvem", "Acha e lê seus documentos. Você entra na conta uma vez, no site do Google.")}
+        ${web("outlook", "Outlook", ["#6CC1FF", "#0F6CBD"], "email", "Lê os não lidos e prepara e-mails. Serve Outlook, Hotmail e o do trabalho.")}
+        ${card("lg", "Casa (LG ThinQ)", ["#FF7E9C", "#A50034"], "casa", cx.lg.conectado, cx.lg.conectado ? "Conectada" : "Conectar",
+          cx.lg.conectado ? "Liga, desliga e diz como estão seus aparelhos LG. Fale “liga o ar da sala”." : `Entre com a conta do app ThinQ em <a href="#" data-abrir="https://connect-pat.lgthinq.com" style="color:var(--acento)">connect-pat.lgthinq.com</a>, crie um token com todas as permissões e cole aqui.`,
+          cx.lg.conectado ? `<button class="botao sec" data-acao="lg_ver">Ver aparelhos</button><button class="botao sec" data-acao="sair_conta" data-conta="lg">Desconectar</button>` : `<form id="lg-form" style="width:100%"><input class="campo" id="lg-token" type="password" placeholder="token (thinqpat_…)" autocomplete="off"><button class="botao">Conectar</button><div class="mini-t" id="lg-msg"></div></form>`)}
+        ${card("ligacoescx", "Ligações", ["#4BE38B", "#0E8F5A"], "telefone", S.d.ligacoes.ligado, S.d.ligacoes.ligado ? "Ligadas" : "Ligar", "Liga e atende no WhatsApp como seu assistente.", `<button class="botao sec" data-ir="ligacoes">Abrir</button>`)}
         ${card("obsidian", "Obsidian", ["#B48CFF", "#6C3FD9"], "livro", ob.conectado, ob.conectado ? "Conectado" : "Não achei", ob.conectado ? `Seu cofre com ${ob.notas} notas. Ele procura e anota no diário e em Ideias.` : "Não achei seu cofre do Obsidian.", "")}
         ${card("clima", "Clima", ["#FFD15C", "#E09400"], "sol", true, "Ligado", "Tempo agora e previsão do dia, sem cadastro.", `<form id="cl-form" class="linha-campo" style="width:100%"><input class="campo" id="cl-cidade" value="${h(cx.clima.cidade || "São Paulo")}"><button class="botao sec">Salvar</button></form>`)}
         ${card("arquivos", "Arquivos do PC", ["#9BB1D6", "#4F6A9A"], "pasta", true, "Ligado", "Acha arquivos pelo nome na Área de Trabalho, Documentos, Downloads, Imagens e Vídeos.", "")}
@@ -449,16 +460,74 @@
         if (a.dataset.acao === "wpp_ligar") { a.textContent = "Ligando…"; await J.api.post("/api/conexoes", { acao: "whatsapp_ligar" }); setTimeout(async () => { await carregarCx(); redesenhar(); }, 6000); }
         if (a.dataset.acao === "wpp_qr") { saida.hidden = false; saida.innerHTML = `<b>Escaneie com o WhatsApp do celular</b> (Aparelhos conectados → Conectar um aparelho)<br><img src="/api/whatsapp_qr?t=${Date.now()}" style="width:240px;margin-top:10px;border-radius:12px;background:#fff" alt="QR do WhatsApp" onerror="this.replaceWith('Sem QR agora: ligue a secretária e espere alguns segundos.')">`; }
         if (a.dataset.acao === "wpp_ver") { saida.hidden = false; saida.textContent = "Olhando…"; const r = await J.api.get("/api/resumo"); saida.textContent = (r.whatsapp && r.whatsapp.esperando) || "Ninguém esperando resposta."; }
-        if (a.dataset.acao === "email_sair") { await J.api.post("/api/conexoes", { acao: "email_desconectar" }); await carregarCx(); redesenhar(); }
+        if (a.dataset.acao === "web_conta") { a.disabled = true; const r = await J.api.post("/api/conexoes", { acao: "ligar", conta: a.dataset.conta }); saida.hidden = false; saida.textContent = r.ok ? r.aviso : r.erro; await carregarCx(); redesenhar(); $("#cx-saida").hidden = false; $("#cx-saida").textContent = r.ok ? r.aviso : r.erro; }
+        if (a.dataset.acao === "lg_ver") { saida.hidden = false; saida.textContent = "Olhando…"; const r = await J.api.post("/api/conexoes", { acao: "casa" }); saida.textContent = r.texto || r.erro; }
+        if (a.dataset.acao === "sair_conta") { await J.api.post("/api/conexoes", { acao: "desligar", conta: a.dataset.conta }); await carregarCx(); redesenhar(); }
       };
       $("#em-form")?.addEventListener("submit", async (e) => {
         e.preventDefault(); $("#em-msg").textContent = "Testando com o Google…";
-        const r = await J.api.post("/api/conexoes", { acao: "email_conectar", email: $("#em-conta").value, senha: $("#em-senha").value });
+        const r = await J.api.post("/api/conexoes", { acao: "ligar", conta: "email", email: $("#em-conta").value, senha: $("#em-senha").value });
         if (r.ok) { await carregarCx(); redesenhar(); } else $("#em-msg").textContent = r.erro;
+      });
+      $("#lg-form")?.addEventListener("submit", async (e) => {
+        e.preventDefault(); $("#lg-msg").textContent = "Testando com a LG…";
+        const r = await J.api.post("/api/conexoes", { acao: "ligar", conta: "lg", token: $("#lg-token").value });
+        if (r.ok) { await carregarCx(); redesenhar(); } else $("#lg-msg").textContent = r.erro;
       });
       $("#cl-form")?.addEventListener("submit", async (e) => { e.preventDefault(); const b = $("button", e.target); b.textContent = "…"; await J.api.post("/api/conexoes", { acao: "cidade", cidade: $("#cl-cidade").value }); b.textContent = "Salvo"; });
       if (!re) { await Promise.all([carregarCx(), carregarCel()]); if (S.pagina === "conexoes") redesenhar(); }
     },
+  };
+
+  // ---------- Ligações ----------
+  const LINHA = { abrindo: ["ligando", "Abrindo o WhatsApp…"], entrando: ["ligando", "Entrando no seu WhatsApp…"], qr: ["ligando", "Falta ler o QR"], pronta: ["online", "Pronta para ligar e atender"],
+    sem_ligacao: ["erro", "O WhatsApp ainda não liberou ligações pelo computador nesta conta. Ele está liberando aos poucos; quando chegar, funciona sozinho."], erro: ["erro", "Deu erro"], desligada: ["desligada", "Desligadas"] };
+  const relogio = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  PG.ligacoes = {
+    vivo() {
+      const l = S.lig; if (!l) return `<div class="cartao"><div class="vazio">Olhando…</div></div>`;
+      const c = l.chamada, [cls, txt] = LINHA[l.linha] || LINHA.erro;
+      const falas = (fs, quem) => fs.map(([q, t]) => `<div class="lig-fala ${q}"><small>${q === "jarvis" ? h(S.d.perfil.assistente) : h(quem)}</small>${h(t)}</div>`).join("");
+      return `<div class="cartao"><div class="rot-topo"><div><b>Ligações do WhatsApp</b><div class="mini-t">Funciona com o PC ligado. Seu microfone não é usado e nada é instalado no Windows.</div></div>${alternar(l.cfg.ligado, 'id="lg-on" aria-label="Ligações do WhatsApp"')}</div>
+        ${l.cfg.ligado ? `<div style="margin-top:12px"><span class="estado-dot ${cls}"><i></i>${h(l.linha === "erro" && l.erro ? "Não abriu: " + l.erro : txt)}</span></div>` : ""}
+        ${l.qr ? `<div class="lig-qr"><img src="data:image/png;base64,${l.qr}" alt="QR do WhatsApp"><ol><li>Abra o WhatsApp no celular.</li><li>Vá em Configurações, Aparelhos conectados, Conectar um aparelho.</li><li>Aponte para este código.</li></ol></div>` : ""}
+        ${c ? `<div class="lig-agora"><div class="rot-topo"><b>${c.estado === "conversando" ? "Em ligação com" : c.minha ? "Ligando para" : "Está ligando:"} ${h(c.quem)}</b><span class="mini-t">${c.seg ? relogio(c.seg) : ""}</span></div>${falas(c.falas, c.quem)}
+          <div class="acoes-c">${!c.minha && c.estado === "tocando" ? `<button class="botao verde" data-lg="atender">Atende por mim</button><button class="botao perigo" data-lg="recusar">Recusar</button>` : `<button class="botao perigo" data-lg="desligar">Desligar</button>`}</div></div>` : ""}</div>
+        <div class="cartao" style="margin-top:14px"><h3>Últimas ligações</h3>${l.historico.map((r) => `<details class="lig-reg"><summary><span class="tile" style="--c1:${r.duracao ? "#4BE38B" : "#FFB4A2"};--c2:${r.duracao ? "#0E8F5A" : "#D7263D"}">${ic("telefone")}</span><div class="t"><div>${h(r.quem)}</div><div class="mini-t">${r.minha ? "ele ligou" : "recebida"} · ${new Date(r.quando * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${r.duracao ? " · " + relogio(r.duracao) : ""}</div><div class="sub">${h(r.resumo || r.fim)}</div></div></summary>${falas(r.falas, r.quem) || '<div class="mini-t">Sem conversa.</div>'}<button class="link" data-apagar="${h(r.id)}">Apagar</button></details>`).join("") || '<div class="vazio">As ligações dele aparecem aqui, com o resumo e a conversa inteira.</div>'}</div>`;
+    },
+    html() {
+      const c = S.d.ligacoes;
+      return `<div id="lg-vivo">${this.vivo()}</div>
+        <div class="cartao" style="margin-top:14px;padding:4px 18px">
+        ${ajuste("Atender por mim", "Se tocar e você não atender, ele atende, pergunta o que é e anota o recado.", alternar(c.atender, 'id="lg-atender" aria-label="Atender por mim"'))}
+        ${ajuste("Depois de quanto tempo", "Dá tempo de você atender no celular antes.", `<select class="campo" id="lg-seg" style="width:150px">${[5, 10, 15, 20, 30, 40].map((s) => `<option value="${s}" ${+c.segundos === s ? "selected" : ""}>${s} segundos</option>`).join("")}</select>`)}
+        <div class="ajuste" style="display:block"><b>O que ele precisa saber</b><div class="mini-t">Ele só fala o que estiver aqui ou no seu pedido. Não escreva senha nem documento.</div><textarea class="campo" id="lg-instr" rows="4" maxlength="1500" style="width:100%;margin-top:8px" placeholder="Ex.: atendo clientes das 9h às 18h. Se for orçamento, pegue o nome e o que a pessoa precisa.">${h(c.instrucoes)}</textarea></div>
+        ${ajuste("Para ele ligar", `Diga “${h(S.d.perfil.assistente)}, liga para a oficina e pergunta se o carro ficou pronto”. Você confirma na ilha antes de tocar.`, "")}
+        ${c.ligado ? ajuste("Desconectar meu WhatsApp", "Tira o seu WhatsApp deste PC. No celular nada muda.", `<button class="botao sec" id="lg-sair">Desconectar</button>`) : ""}</div>
+        <div class="mini-t" style="margin:12px 4px">O WhatsApp não tem um jeito oficial de um assistente ligar por você. O Jarvis usa o WhatsApp Web no seu nome, então existe o risco de o WhatsApp limitar a conta, principalmente com muitas ligações para quem você não conhece. Use com gente que espera sua ligação.</div>`;
+    },
+    async buscar() {
+      const l = await J.api.get("/api/ligacoes").catch(() => null); if (!l) return;
+      S.lig = l; S.d.ligacoes = l.cfg; const el = $("#lg-vivo"); if (S.pagina !== "ligacoes" || !el) return;
+      const abertos = $$("details[open] [data-apagar]", el).map((b) => b.dataset.apagar); el.innerHTML = this.vivo();
+      $$("details", el).forEach((d) => d.open = abertos.includes($("[data-apagar]", d).dataset.apagar));
+    },
+    montar(el, re) {
+      const manda = (acao, c = {}) => J.api.post("/api/ligacoes", { acao, ...c }).then(() => this.buscar());
+      $("#lg-vivo").onclick = (e) => {
+        const on = e.target.closest("#lg-on"), b = e.target.closest("[data-lg]"), a = e.target.closest("[data-apagar]");
+        if (on) { const v = !on.classList.contains("on"); on.classList.toggle("on", v); manda("ajustar", { ligado: v }).then(redesenhar); }
+        if (b) { b.disabled = true; manda(b.dataset.lg); }
+        if (a) manda("apagar", { id: a.dataset.apagar });
+      };
+      $("#lg-atender").onclick = (e) => { const v = !e.currentTarget.classList.contains("on"); e.currentTarget.classList.toggle("on", v); manda("ajustar", { atender: v }); };
+      $("#lg-seg").onchange = (e) => manda("ajustar", { segundos: e.target.value });
+      $("#lg-instr").onchange = (e) => manda("ajustar", { instrucoes: e.target.value });
+      const s = $("#lg-sair"); if (s) s.onclick = () => { s.disabled = true; s.textContent = "Saindo…"; manda("sair").then(redesenhar); };
+      if (re) return;
+      this.buscar(); clearInterval(this.tt); this.tt = setInterval(() => (S.lig && (S.lig.chamada || !["pronta", "desligada"].includes(S.lig.linha))) && this.buscar(), 1500);
+    },
+    sair() { clearInterval(this.tt); },
   };
 
   // ---------- Atalhos ----------
@@ -469,7 +538,7 @@
       const linha = (tecla, o) => `<div class="linha"><kbd class="chip" style="display:inline-flex;align-items:center">${tecla}</kbd><div class="t">${o}</div></div>`;
       return `<div class="cartao" style="padding:4px 18px">${ajuste("Falar com o Jarvis", "Aperte uma vez para ele ouvir. Se ele estiver falando, corta e já ouve.", `<select class="campo" id="at-falar" style="width:200px">${ops.map(([k, n]) => `<option value="${k}" ${a.atalho === k ? "selected" : ""}>${n}</option>`).join("")}</select>`)}</div>
         <div class="ajustes-grade" style="margin-top:14px"><div class="cartao"><h3>No app</h3>${linha("Esc", "Guarda o app na ilha")}${linha("Ctrl K", "Ir para qualquer tela")}${linha("Clique na ilha", "Abre o app")}${linha("Mouse na ilha", "Mostra o microfone")}</div>
-        <div class="cartao"><h3>Frases que funcionam</h3>${[...(S.d._.jarvis_x ? ["quem me mandou mensagem hoje?", "manda no WhatsApp pro Pedro que já tô indo"] : []), "tenho e-mail novo?", "o que tenho na agenda amanhã?", "anota no Obsidian que…", "acha o arquivo do contrato", "bom dia (roda a rotina)", "verifica meu PC"].map((f) => `<div class="linha"><span class="mini-t">“${h(S.d.perfil.assistente)}, ${h(f)}”</span></div>`).join("")}</div></div>`;
+        <div class="cartao"><h3>Frases que funcionam</h3>${[...(S.d._.jarvis_x ? ["quem me mandou mensagem hoje?", "manda no WhatsApp pro Pedro que já tô indo"] : []), "tenho e-mail novo?", "liga para a oficina e pergunta se ficou pronto", "quem me ligou hoje?", "acha o contrato no meu Drive", "o que tenho na agenda amanhã?", "anota no Obsidian que…", "acha o arquivo do contrato", "bom dia (roda a rotina)", "verifica meu PC"].map((f) => `<div class="linha"><span class="mini-t">“${h(S.d.perfil.assistente)}, ${h(f)}”</span></div>`).join("")}</div></div>`;
     },
     montar() { $("#at-falar").onchange = (e) => { S.d.ajustes.atalho = e.target.value; J.api.post("/api/ajustes", { atalho: e.target.value }); lado(); }; },
   };
@@ -510,6 +579,8 @@
       $("#eu-status span").textContent = nomes[ev.modo] || "Pronto";
     } else if (ev.tipo === "mascote") { S.d.mascote = ev; J.aplicarTema(S.d.ajustes, ev); euM.config(ev); }
     else if (ev.tipo === "dados" && ev.parte === "rotinas") { await recarregar(); if (S.pagina === "rotinas") redesenhar(); }
+    else if (ev.tipo === "dados" && ev.parte === "conexoes") { await carregarCx(); if (S.pagina === "conexoes") redesenhar(); }
+    else if (ev.tipo === "ligacao") { if (S.pagina === "ligacoes") PG.ligacoes.buscar(); }
     else if (ev.tipo === "perfil") { S.d.perfil = ev; lado(); }
     else if (ev.tipo === "ir_config") { ir(ev.pagina); }
   });
@@ -518,7 +589,7 @@
   (async () => {
     await recarregar();
     J.aplicarTema(S.d.ajustes, S.d.mascote);
-    if (!S.d._.jarvis_x) { PAGINAS.splice(PAGINAS.findIndex((p) => p.id === "rosto"), 1); CONSULTAS.splice(0, 1); }      // rosto e WhatsApp do PC vêm do Jarvis X
+    if (!S.d._.jarvis_x) { PAGINAS.splice(PAGINAS.findIndex((p) => p.id === "rosto"), 1); CONSULTAS.splice(CONSULTAS.findIndex(([k]) => k === "whatsapp"), 1); }      // rosto e WhatsApp do PC vêm do Jarvis X
     montarNav(); lado();
     euM = Mascote.montar($("#eu-mascote"), S.d.mascote, "repouso");
     ir(new URLSearchParams(location.search).get("p") || "inicio");

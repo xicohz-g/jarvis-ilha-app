@@ -11,6 +11,8 @@ def pasta(tmp_path, monkeypatch):
     """Tudo o que a base e o gerente gravam vai para uma pasta temporária."""
     import celular_portao
     import cofre
+    import contas
+    import ligacoes
     import dados
     import executores
     import fila
@@ -24,13 +26,15 @@ def pasta(tmp_path, monkeypatch):
     d = tmp_path / "dados"
     d.mkdir()
     fila.fechar()
-    for m in (fila, registro, orcamento, gerente, nucleo, cofre, ias_web, navegador, celular_portao, tunel):
+    for m in (fila, registro, orcamento, gerente, nucleo, cofre, ias_web, navegador, celular_portao, tunel, contas, ligacoes):
         monkeypatch.setattr(m, "PASTA", d)
     monkeypatch.setattr(dados, "PASTA", d)
     monkeypatch.setattr(dados, "ARQ", d / "estado.json")
     monkeypatch.setattr(dados, "_cache", None)
     monkeypatch.setattr(gerente, "ouvintes", [])
     monkeypatch.setattr(cofre, "CHAVEIRO", cofre.Falso())
+    monkeypatch.setattr(contas, "_do_jarvis_x", dict)
+    monkeypatch.setattr(contas, "_cache", {})
     monkeypatch.setattr(cofre, "_liberados", {})
     monkeypatch.setattr(executores, "ativas", {})
     monkeypatch.setattr(executores, "ROTEADOR", lambda i: "pc")

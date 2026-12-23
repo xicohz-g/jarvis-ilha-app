@@ -39,12 +39,35 @@ Grátis · Windows 10 e 11 · app para Android · usa o Gemini com a sua chave g
 | “olha isso” | Olha a sua tela, ou a câmera do celular, e responde |
 | “comecei a correr” | Cria uma parte só disso, com metas, contas e lembretes |
 | “o que eu anotei sobre a viagem?” | Procura nas suas notas do Obsidian |
+| “liga para a oficina e pergunta se o carro ficou pronto” | Liga no WhatsApp, conversa e te conta a resposta |
+| “acha o contrato no meu Drive” | Procura e lê o documento |
 | “faz um site para uma pizzaria” | Passa o trabalho para o Claude Code e avisa quando terminar |
 | “não gostei dessa cor” | Ele muda, e dá para desfazer |
 
 <img src="docs/funcoes.png" width="820" alt="A página Funções, com corrida, vestibular, leitura e natação">
 
 Antes de publicar, apagar, mandar mensagem ou comprar, ele pergunta.
+
+## Ligações
+
+Ele liga e atende no seu WhatsApp, conversa como seu assistente virtual e te conta o que ficou combinado.
+
+1. Em Configurações → **Ligações**, ligue a chave.
+2. Leia o código com o WhatsApp do celular, em **Aparelhos conectados**.
+
+<img src="docs/ligacoes.png" width="820" alt="A página Ligações: o resumo de cada ligação e a conversa inteira">
+
+Se alguém ligar e você não atender, ele atende, pergunta o que é e anota o recado. Para ele ligar, você sempre confirma antes.
+Não precisa instalar mais nada, e o seu microfone não é usado. O PC tem que estar ligado, com o Chrome ou o Edge.
+
+> **Antes de usar:** o WhatsApp não oferece um jeito oficial de um assistente ligar por você. O Jarvis usa o WhatsApp Web no
+> seu nome, e o WhatsApp pode limitar contas que usam automação. Use com quem espera a sua ligação, nunca para ligar em massa.
+> As ligações pelo WhatsApp Web também estão sendo liberadas aos poucos: se a sua conta ainda não tem, o Jarvis avisa.
+
+## O que dá para conectar
+
+Gmail, Google Agenda, Google Drive, Outlook, aparelhos LG ThinQ, Obsidian, Spotify e o celular Android.
+Fica em Configurações → **Conexões**, e cada cartão explica o que fazer.
 
 ## No celular
 
@@ -77,6 +100,12 @@ serviços que ele usa: a conversa vai para o Gemini, com a sua chave. A lista co
 [Como funciona](COMO-FUNCIONA.md#onde-ficam-os-dados).
 
 As senhas ficam no Gerenciador de Credenciais do Windows e a IA não vê.
+</details>
+
+<details><summary><b>Ele se passa por mim nas ligações?</b></summary>
+
+Não. Ele se apresenta como seu assistente virtual, não inventa resposta e não promete nem paga nada. A conversa fica
+escrita só no seu PC, e você apaga quando quiser. O som da ligação passa pelo Gemini, que é quem conversa.
 </details>
 
 <details><summary><b>O acesso pelo celular é seguro?</b></summary>

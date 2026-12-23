@@ -253,7 +253,7 @@
       if (d.som) tocarPlim();
     }
     if (m === "confirmar") {
-      $("#conf-ic").innerHTML = J.icone(["email", "foguete", "cadeado", "lixo"].includes(d.icone) ? d.icone : "chat");
+      $("#conf-ic").innerHTML = J.icone(["email", "foguete", "cadeado", "lixo", "telefone"].includes(d.icone) ? d.icone : "chat");
       $('[data-acao="sempre"]').hidden = !d.sempre;
       $('[data-acao="mandar"]').textContent = d.sim || "Mandar";
       $('[data-acao="cancelar-envio"]').textContent = d.nao || "Cancelar";

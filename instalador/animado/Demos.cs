@@ -27,6 +27,7 @@ static class Demos
         new Demo { Titulo = "Você fala, ele faz", Texto = "Aperte Ctrl + Espaço e peça do seu jeito.", Faz = Voz },
         new Demo { Titulo = "Ele cria o que você precisa", Texto = "Conte o que começou e nasce uma parte só disso.", Faz = Funcao },
         new Demo { Titulo = "Ele olha a sua tela", Texto = "Diga “olha isso” e ele vai direto ao ponto.", Faz = Tela },
+        new Demo { Titulo = "Liga e atende por você", Texto = "Ele conversa no WhatsApp e conta o que ficou combinado.", Faz = Ligacao },
         new Demo { Titulo = "Vai com você no celular", Texto = "Converse, mande arquivos e veja o PC de longe.", Faz = Celular },
         new Demo { Titulo = "Lembra do que você anotou", Texto = "Pergunte e ele acha nas suas notas.", Faz = Memoria },
         new Demo { Titulo = "Trabalha enquanto você descansa", Texto = "Passe a tarefa. Ele avisa quando terminar.", Faz = Trabalho },
@@ -153,6 +154,31 @@ static class Demos
         });
         double v = D.Liso(t, 2.3, 3.3); if (t > 2.1) { double x = D.Mix(f.X + 20, px + 34, v), y = my - 6 - 74 * Math.Sin(Math.PI * v); Pop(dc, x, y, t - 2.1, () => { D.Sombra(dc, new Rect(x - 25, y - 30, 50, 60), 9, .4, 9, 5); D.Caixa(dc, new Rect(x - 25, y - 30, 50, 60), 9, D.B(Br)); D.Icone(dc, "arquivo", x, y - 6, 26, Ac2, 2); D.T(dc, "foto.jpg", x, y + 11, 9.5, D.Cor("#41444C"), true, 1); }); }
         Balao(dc, "Recebi a foto no PC.", r.X + 26, r.Y + r.Height - 50, true, t - 3.5);
+    }
+
+    static void Ligacao(DrawingContext dc, Rect r, double t)
+    {
+        double cx = r.X + r.Width / 2, atende = D.Vai(t, 1.0, 1.35), fala = D.Liso(t, 1.3, 1.5) * (1 - D.Liso(t, 4.4, 4.7));
+        var c = new Rect(cx - 170, r.Y + 14, 340, 92);
+        Pop(dc, cx, r.Y + 60, t, () =>
+        {
+            D.Sombra(dc, c, 22, .4, 18, 8); D.Caixa(dc, c, 22, D.B(Ca), D.P(Color.FromArgb(26, 255, 255, 255), 1));
+            double toca = 1 - atende, bx = c.X + 48, by = c.Y + 46;
+            for (int i = 0; i < 2; i++) { double q = (t * 1.1 + i * .5) % 1; dc.DrawEllipse(null, D.P(D.Op(Vd, (1 - q) * toca), 2), new Point(bx, by), 24 + 18 * q, 24 + 18 * q); }
+            dc.DrawEllipse(D.B(Vd), null, new Point(bx, by), 24, 24);
+            dc.PushTransform(new TranslateTransform(bx - 13, by - 13)); dc.PushTransform(new ScaleTransform(1.08, 1.08)); dc.PushTransform(new RotateTransform(14 * toca * D.Sen(t * 5), 12, 12));
+            dc.DrawGeometry(D.B("#06250F"), null, D.G("M6.6 3.5H9.3L10.8 7.7 8.800 9.200A12 12 0 0 0 14.800 15.200L16.300 13.200 20.500 14.700V17.400A2.100 2.100 0 0 1 18.200 19.500A16.600 16.600 0 0 1 4.500 5.800A2.100 2.100 0 0 1 6.600 3.500Z")); dc.Pop(); dc.Pop(); dc.Pop();
+            D.T(dc, "Oficina do Marcos", c.X + 90, c.Y + 20, 17, Br, true, 0, 0, D.Titulo);
+            D.T(dc, atende > .5 ? "Em ligação  0:0" + Math.Min(9, (int)((t - 1) * 1.8)) : "Ligando…", c.X + 90, c.Y + 48, 13, atende > .5 ? Vd : Ci);
+            if (atende > 0) Onda(dc, c.Right - 92, by, 70, t, fala * atende, Ac);
+        });
+        Balao(dc, "Oi! Sou o assistente virtual da Ana. O carro ficou pronto?", r.X + 26, r.Y + 124, true, t - 1.5, 300);
+        Balao(dc, "Ficou, pode buscar até as 18h.", r.X + r.Width - 26, r.Y + 190, false, t - 2.9);
+        Pop(dc, cx, r.Y + r.Height - 34, t - 4.2, () =>
+        {
+            var f = D.F("O carro está pronto, até as 18h", 15, D.Texto, true, Br); double w = f.Width + 58; var q = new Rect(cx - w / 2, r.Y + r.Height - 48, w, 38);
+            D.Caixa(dc, q, 19, D.B("#0B0C0E"), D.P(D.Op(Vd, .5), 1.2)); D.Icone(dc, "ok", q.X + 22, q.Y + 19, 16, Vd, 3); dc.DrawText(f, new Point(q.X + 40, q.Y + 9));
+        });
     }
 
     static void Memoria(DrawingContext dc, Rect r, double t)

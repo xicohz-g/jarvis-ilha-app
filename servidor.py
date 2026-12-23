@@ -32,7 +32,7 @@ import vez
 import voz
 
 WEB = Path(__file__).resolve().parent / "web"
-VERSAO = "3.1"
+VERSAO = "3.2"
 
 HOST = None  # objeto com .falar(caminho_mp3, texto) e .comando(nome, dict)
 
@@ -387,6 +387,8 @@ def _ativas() -> set[str]:
             on.discard("email")
         if not conexoes.agenda_estado().get("conectado"):
             on.discard("agenda")
+        import contas
+        on -= {k for k, conta in (("drive", "drive"), ("outlook", "outlook"), ("casa", "lg")) if not contas.ligada(conta)}
         if not conexoes._wpp_reg():      # só o registro: perguntar ao WhatsApp desligado custava 2 s por conversa
             on.discard("whatsapp")
         else:
@@ -410,7 +412,16 @@ def consultar(c: dict) -> str:
         if f == "whatsapp_conversa":
             return conexoes.whatsapp_acao("ler_conversa", contato=termo, quantas=12)
         if f == "email":
-            return conexoes.email_texto()
+            return conexoes.email_texto(termo)
+        if f == "outlook":
+            import contas_web
+            return contas_web.outlook_novos()
+        if f == "drive":
+            import contas_web
+            return contas_web.drive_ler(termo) if termo else contas_web.drive_buscar()
+        if f == "casa":
+            import contas
+            return contas.casa_texto()
         if f == "agenda":
             return conexoes.agenda_texto(int(c.get("dias") or 7))
         if f == "clima":
@@ -439,7 +450,7 @@ def consultar(c: dict) -> str:
 
 _NOMES_FONTE = {"whatsapp": "o WhatsApp", "whatsapp_conversa": "a conversa", "email": "os e-mails",
                 "agenda": "a agenda", "clima": "o tempo", "obsidian": "suas notas", "arquivos": "seus arquivos",
-                "pc": "o PC"}
+                "pc": "o PC", "drive": "o seu Drive", "outlook": "o Outlook", "casa": "a sua casa"}
 
 
 _NOMES_IA = {"claude_code": "o Claude Code", "ollama": "o Llama do PC"}
@@ -492,6 +503,8 @@ def ao_ferramenta(nome: str, args: dict) -> str:
         return _ferramenta_funcao(args)
     if nome == "celular":
         return _ferramenta_celular(args)
+    if nome == "ligacao":
+        return _ferramenta_ligacao(args)
     if nome == "aprender_ia":
         import ias_web
         f = ias_web.aprender(args.get("nome") or "", args.get("endereco") or "", args.get("bom_para") or "")
@@ -971,6 +984,8 @@ def _pedir_maos(acao: dict, titulo: str, resumo: str) -> None:
 
 
 def preparar_envio(tipo: str, dados_envio: dict) -> None:
+    if any(p["tipo"] == tipo and p["dados"] == dados_envio for p in PENDENTES):
+        return                      # a IA às vezes repete o mesmo pedido
     if tipo == "whatsapp":
         titulo = f"Mandar no WhatsApp para {dados_envio.get('para', '?')}?"
         resumo = dados_envio.get("texto", "")
@@ -990,6 +1005,8 @@ def resolver_pendente(pid: str, mandar: bool, sempre: bool = False) -> dict:
         return {"ok": False, "erro": "já resolvido"}
     PENDENTES.remove(p)
     publicar("pendentes", {"lista": PENDENTES})
+    if p["tipo"] in ("ligar", "tocando"):
+        return _resolver_ligacao(p, mandar)
     if p["tipo"] == "nucleo":
         import nucleo_cliente
         try:
@@ -1017,12 +1034,146 @@ def resolver_pendente(pid: str, mandar: bool, sempre: bool = False) -> dict:
         if p["tipo"] == "whatsapp":
             res = conexoes.whatsapp_acao("mandar_mensagem", contato=d.get("para", ""), texto=d.get("texto", ""))
         else:
-            res = conexoes.email_enviar(d.get("para", ""), d.get("assunto", "(sem assunto)"), d.get("texto", ""))
+            res = conexoes.email_enviar(d.get("para", ""), d.get("assunto", "(sem assunto)"), d.get("texto", ""), d.get("onde", ""))
         ilha("aviso", "Mandado", sub=str(res)[:90], icone="ok", cor="verde", dur=3.5)
         return {"ok": True, "resultado": res}
     except Exception as e:
         ilha("aviso", "Não consegui mandar", sub=str(e)[:90], icone="alerta", cor="vermelho", dur=5)
         return {"ok": False, "erro": str(e)[:200]}
+
+
+# ---------------- ligações do WhatsApp (ligacoes.py) ----------------
+def _tirar_pendente(pid: str) -> None:
+    antes = len(PENDENTES)
+    PENDENTES[:] = [p for p in PENDENTES if p["id"] != pid]
+    if len(PENDENTES) != antes:
+        publicar("pendentes", {"lista": PENDENTES})
+        if ILHA.get("modo") == "confirmar" and ILHA.get("pid") == pid:
+            _mostrar_pendente() if PENDENTES else ilha("repouso")
+
+
+def _ligacao_tocou(c) -> None:
+    """Alguém está ligando: aparece na ilha e no celular, com o sim de atender e o não de recusar."""
+    cfg = dados.ler()["ligacoes"]
+    sub = f"Se você não atender, eu atendo em {int(cfg['segundos'])} segundos." if cfg.get("atender") else "Quer que eu atenda por você?"
+    PENDENTES.insert(0, {"id": c.id, "tipo": "tocando", "titulo": f"{c.quem} está ligando", "resumo": sub, "dados": {}, "icone": "telefone",
+                         "sim": "Atende por mim", "nao": "Recusar"})
+    publicar("pendentes", {"lista": PENDENTES})
+    if ILHA.get("modo") not in ("ouvindo", "falando", "pensando"):
+        _mostrar_pendente()
+
+
+def _ligacao_mudou() -> None:
+    from ligacoes import tel
+    e = tel.estado()
+    publicar("ligacao", e)
+    c = e["chamada"]
+    if c and (c["minha"] or c["estado"] == "conversando"):
+        _tirar_pendente(c["id"])
+        if ILHA.get("modo") in ("repouso", "espiar", "aviso", "trabalhando"):
+            ilha("trabalhando", ("Em ligação com " if c["estado"] == "conversando" else "Ligando para ") + c["quem"][:24], ligacao=c["id"])
+    elif ILHA.get("ligacao"):
+        ilha("repouso")
+
+
+def _ligacao_acabou(r: dict) -> None:
+    _tirar_pendente(r["id"])
+    publicar("ligacao", {"historico": True})
+    if ILHA.get("ligacao"):
+        ilha("repouso")
+    falou = r["duracao"] > 0
+    titulo = (f"Falei com {r['quem']}" if falou else f"{r['quem']} não atendeu" if r["minha"] else f"{r['quem']} ligou")
+    sub = r["resumo"] if falou else "" if r["minha"] else r["fim"]
+    _avisar(titulo, sub, icone="telefone", falar_txt=f"{titulo}. {r['resumo']}" if falou and r["resumo"] and r["minha"] else "")
+    if falou:
+        dados.mudar(lambda d: d["conversa"].append({"id": dados.novo_id(), "de": "jarvis",
+                                                         "texto": f"{titulo}. {r['resumo']}".strip(), "t": dados.agora()}))
+        publicar("dados", {"parte": "conversa"})
+
+
+def _telefone():
+    import ligacoes
+    ligacoes.AO_MUDAR, ligacoes.AO_TOCAR, ligacoes.AO_ACABAR = _ligacao_mudou, _ligacao_tocou, _ligacao_acabou
+    return ligacoes.tel
+
+
+def _resolver_ligacao(p: dict, sim: bool) -> dict:
+    tel, d = _telefone(), p["dados"]
+    try:
+        if p["tipo"] == "tocando":
+            r = tel.atender() if sim else tel.recusar()
+        elif not sim:
+            r = "Não liguei."
+            ilha("aviso", "Cancelado", sub="não liguei", icone="x", cor="ambar", dur=2.5)
+        else:
+            ilha("trabalhando", "Ligando para " + d["nome"][:24])
+            r = tel.chamar(d["nome"], d.get("objetivo", ""), d["numero"])
+        return {"ok": True, "resultado": r}
+    except Exception as e:
+        ilha("aviso", "Não consegui", sub=str(e)[:110], icone="alerta", cor="vermelho", dur=6)
+        return {"ok": False, "erro": str(e)[:200]}
+
+
+def _ferramenta_ligacao(a: dict) -> str:
+    import ligacoes
+    tel, acao = _telefone(), a.get("acao") or ""
+    if acao == "historico":
+        return ligacoes.texto(a.get("quem") or "")
+    if not dados.ler()["ligacoes"].get("ligado"):
+        return ("As ligações estão desligadas. Ofereça ligar: ele abre Configurações, Ligações, aperta Ligar e lê o QR com o WhatsApp do celular "
+                "uma vez (fazer tipo=pagina nome=ligacoes abre lá).")
+    if acao == "ligar":
+        p = tel.conferir(a.get("quem") or "")
+        obj = (a.get("texto") or "").strip()
+        PENDENTES[:] = [x for x in PENDENTES if not (x["tipo"] == "ligar" and x["dados"]["numero"] == p["numero"])]   # vale o último pedido
+        PENDENTES.append({"id": dados.novo_id(), "tipo": "ligar", "titulo": f"Ligar para {p['nome']} e falar por você?", "resumo": obj[:300],
+                          "dados": {**p, "objetivo": obj}, "icone": "telefone", "sim": "Ligar", "nao": "Não"})
+        publicar("pendentes", {"lista": PENDENTES})
+        if ILHA.get("modo") in ("repouso", "aviso", "trabalhando"):
+            _mostrar_pendente()
+        return f"Achei {p['nome']}. Preparei a ligação; ele confirma na tela do PC ou do celular."
+    if acao == "dizer":
+        return tel.dizer(a.get("texto") or "")
+    return {"atender": tel.atender, "recusar": tel.recusar, "desligar": tel.encerrar}[acao]()
+
+
+def _rota_ligacoes(acao: str, c: dict) -> dict:
+    import ligacoes
+    tel = _telefone()
+    try:
+        if acao == "ajustar":
+            novo = {k: c[k] for k in ("ligado", "atender") if isinstance(c.get(k), bool)}
+            if str(c.get("segundos", "")).isdigit():
+                novo["segundos"] = max(0, min(50, int(c["segundos"])))
+            if "instrucoes" in c:
+                novo["instrucoes"] = str(c["instrucoes"])[:1500]
+            dados.mudar(lambda d: d["ligacoes"].update(novo))
+            if "ligado" in novo:
+                tel.ligar() if novo["ligado"] else tel.desligar()
+        elif acao == "apagar":
+            ligacoes.apagar(c.get("id", ""))
+        elif acao == "sair":                     # solta o WhatsApp deste PC: apaga só a sessão, o celular segue igual
+            dados.mudar(lambda d: d["ligacoes"].update(ligado=False))
+            tel.esquecer()
+        elif acao == "chamar":
+            return {"ok": True, "texto": _ferramenta_ligacao({"acao": "ligar", "quem": c.get("quem"), "texto": c.get("objetivo")})}
+        elif acao in ("atender", "recusar", "desligar", "dizer"):
+            return {"ok": True, "texto": _ferramenta_ligacao({"acao": acao, "texto": c.get("texto")})}
+        return {"ok": True, **_estado_ligacoes()}
+    except Exception as e:
+        return {"ok": False, "erro": str(e)[:200]}
+
+
+def _estado_ligacoes() -> dict:
+    import ligacoes
+    return {**_telefone().estado(), "cfg": dados.ler()["ligacoes"], "historico": ligacoes.historico()[::-1][:30]}
+
+
+def _conta_web_avisou(nome: str, ok: bool, erro: str = "") -> None:
+    import contas_web
+    quem = contas_web.SITES[nome][0]
+    _avisar(f"{quem} ligado" if ok else f"{quem} não ligou", "" if ok else erro, icone="ok" if ok else "alerta", cor="verde" if ok else "ambar")
+    publicar("dados", {"parte": "conexoes"})
 
 
 # ---------------- gerente do Claude (o núcleo sempre ligado) ----------------
@@ -1349,8 +1500,11 @@ def executar(a: dict) -> str | None:
         preparar_envio("whatsapp", {"para": a.get("para", ""), "texto": a["texto"]})
         return
     if t == "email_enviar" and a.get("para"):
-        preparar_envio("email", {"para": a["para"], "assunto": a.get("assunto", ""), "texto": a.get("texto", "")})
+        preparar_envio("email", {"para": a["para"], "assunto": a.get("assunto", ""), "texto": a.get("texto", ""), "onde": a.get("onde", "")})
         return
+    if t == "casa":
+        import contas
+        return contas.lg_mandar(a.get("nome") or a.get("alvo") or "", a.get("cmd") != "desligar")
     if t == "anotar" and a.get("texto"):
         import conexoes
         conexoes.obsidian_anotar(a["texto"], "ideia" if a.get("onde") == "ideia" else "diario")
@@ -1413,9 +1567,9 @@ def executar(a: dict) -> str | None:
             d["contas"].append({"site": site, "para": para.strip()})
         dados.mudar(f)
     elif t == "pagina":
-        if a.get("nome") in ("configuracoes", "ajustes"):
+        if a.get("nome") in ("configuracoes", "ajustes", "ligacoes"):
             if HOST:
-                HOST.comando("abrir_config", {})
+                HOST.comando("abrir_config", {"pagina": "ligacoes"} if a["nome"] == "ligacoes" else {})
             return
         if HOST:
             HOST.comando("abrir_app", {"pagina": a.get("nome") or "inicio"})
@@ -1667,6 +1821,8 @@ class Tratador(BaseHTTPRequestHandler):
         if p == "/api/conexoes":
             import conexoes
             return self._json({**conexoes.estado_todas(), "ligadas": dados.ler().get("conexoes_on", {})})
+        if p == "/api/ligacoes":
+            return self._json(_estado_ligacoes())
         if p == "/api/rosto":
             import rosto
             return self._json({**rosto.estado(), **dados.ler()["rosto"]})
@@ -1837,19 +1993,23 @@ class Tratador(BaseHTTPRequestHandler):
             import conexoes
             if acao == "whatsapp_ligar":
                 return {"ok": conexoes.whatsapp_ligar()}
-            if acao == "email_conectar":
-                return conexoes.email_conectar(c.get("email", ""), c.get("senha", ""))
-            if acao == "email_desconectar":
-                conexoes.email_desconectar()
-                return {"ok": True}
-            if acao == "agenda_conectar":
-                return conexoes.agenda_conectar(c.get("url", ""))
-            if acao == "agenda_desconectar":
-                conexoes.agenda_desconectar()
-                return {"ok": True}
+            if acao == "ligar":
+                import contas_web
+                contas_web.AVISAR = _conta_web_avisou
+                return conexoes.ligar_conta(c.get("conta", ""), c)
+            if acao == "desligar":
+                return conexoes.desligar_conta(c.get("conta", ""))
+            if acao == "casa":
+                import contas
+                try:
+                    return {"ok": True, "texto": contas.casa_texto()}
+                except Exception as e:
+                    return {"ok": False, "erro": str(e)[:200]}
             if acao == "cidade":
                 dados.mudar(lambda d: d["ajustes"].__setitem__("cidade", (c.get("cidade") or "São Paulo").strip()))
                 return {"ok": True, "clima": conexoes.clima()}
+        if p == "/api/ligacoes":
+            return _rota_ligacoes(acao, c)
         if p == "/api/rosto":
             import rosto
             if acao == "testar":
@@ -2002,6 +2162,8 @@ def iniciar(porta: int = 8790) -> ThreadingHTTPServer:
     threading.Thread(target=_aquecer_mapa, daemon=True).start()
     threading.Thread(target=_aquecer_voz, daemon=True).start()
     threading.Thread(target=_nucleo_ligar, daemon=True).start()
+    if dados.ler()["ligacoes"].get("ligado"):
+        _telefone().ligar()
     return srv
 
 

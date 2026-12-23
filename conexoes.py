@@ -2,9 +2,9 @@
 
 - WhatsApp ...... a Secretária do Jarvis X (jarvis-x/secretaria, Baileys) pela porta dela
                   (registro em %APPDATA%\\Xico\\agentes\\whatsapp.json, com token)
-- E-mail ........ Gmail por IMAP/SMTP com senha de app (mesmo cadastro do Jarvis X:
-                  jarvis-x/motor/config/conexoes.json → conectar aqui vale lá também)
-- Agenda ........ endereço secreto iCal do Google Agenda (idem)
+- E-mail, agenda, LG ThinQ ...... contas.py (segredos no Gerenciador de Credenciais do Windows)
+- Google Drive e Outlook ........ contas_web.py (a pessoa entra uma vez no navegador do Jarvis)
+- Ligações de voz ............... ligacoes.py (WhatsApp Web)
 - Obsidian ...... seu cofre (caminho em api_keys.json do Jarvis X ou pasta "Cofre" ao lado)
 - Arquivos ...... procura por nome nas pastas do usuário
 - Clima ......... Open-Meteo (grátis, sem chave)
@@ -15,16 +15,14 @@ from __future__ import annotations
 
 import json
 import os
-import smtplib
-import ssl
 import subprocess
 import sys
 import time
 import urllib.parse
 import urllib.request
-from email.mime.text import MIMEText
 from pathlib import Path
 
+import contas
 import dados
 
 
@@ -32,11 +30,6 @@ RAIZ = dados.pasta_agente()
 MOTOR = RAIZ / "jarvis-x" / "motor" if RAIZ else None
 if MOTOR and str(MOTOR) not in sys.path:
     sys.path.append(str(MOTOR))  # no FIM: os módulos do Jarvis Ilha têm prioridade
-
-
-def _cx():
-    import core.conexoes as cx  # do Jarvis X
-    return cx
 
 
 def _cfg_x() -> dict:
@@ -119,114 +112,75 @@ def whatsapp_qr() -> Path | None:
     return p if p.exists() else None
 
 
-# ───────────────────────── E-mail (Gmail) ─────────────────────────
+# ───────────────────────── E-mail e agenda (as contas moram em contas.py) ─────────────────────────
 def email_estado() -> dict:
     try:
-        cx = _cx()
-        c = cx.ler().get("gmail") or {}
-        return {"conectado": cx.configurado("gmail"), "conta": c.get("email", "")}
+        return {"conectado": contas.ligada("gmail"), "conta": contas.ler("gmail").get("email", "")}
     except Exception as e:
         return {"conectado": False, "erro": str(e)[:120]}
 
 
-def email_conectar(email: str, senha_app: str) -> dict:
-    """Testa o login IMAP antes de guardar."""
-    import imaplib
-    senha = senha_app.replace(" ", "").strip()
-    try:
-        m = imaplib.IMAP4_SSL("imap.gmail.com", timeout=15)
-        m.login(email.strip(), senha)
-        m.logout()
-    except Exception as e:
-        msg = str(e)
-        if "AUTHENTICATIONFAILED" in msg or "Invalid credentials" in msg:
-            msg = "O Google recusou. Use a senha de app (16 letras), não a senha normal."
-        return {"ok": False, "erro": msg[:200]}
-    _cx().salvar("gmail", {"email": email.strip(), "senha_app": senha})
-    _cache.pop("email", None)
-    return {"ok": True}
-
-
-def email_desconectar() -> None:
-    _cx().remover("gmail")
-    _cache.pop("email", None)
-
-
 def email_novos(n: int = 8) -> dict:
-    return _cacheado("email", 90, lambda: _cx().gmail_nao_lidos(n))
+    return contas.gmail_novos(n)
 
 
-def email_texto() -> str:
+def email_texto(termo: str = "") -> str:
+    """Os não lidos do Gmail, ou a busca pelo assunto."""
     try:
+        if termo.strip():
+            return contas.gmail_buscar(termo.strip())
         d = email_novos()
     except Exception as e:
         return f"E-mail indisponível: {e}"
-    itens = d.get("emails") or []
-    total = d.get("nao_lidos", len(itens))
+    itens, total = d["emails"], d["nao_lidos"]
     if not total:
         return "Nenhum e-mail não lido."
-    linhas = [f"{total} e-mails não lidos. Os mais recentes:"]
-    for e in itens[:8]:
-        linhas.append(f"- {e.get('de', '?')}: {e.get('assunto', '')}")
-    return "\n".join(linhas)
+    return "\n".join([f"{total} e-mails não lidos. Os mais recentes:"]
+                     + [f"- {e['de']} <{e['email']}>: {e['assunto']}" for e in itens])
 
 
-def email_enviar(para: str, assunto: str, texto: str) -> str:
-    c = _cx().ler().get("gmail") or {}
-    if not (c.get("email") and c.get("senha_app")):
-        raise RuntimeError("Gmail não conectado.")
-    msg = MIMEText(texto, "plain", "utf-8")
-    msg["Subject"], msg["From"], msg["To"] = assunto, c["email"], para
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context(), timeout=20) as s:
-        s.login(c["email"], c["senha_app"])
-        s.sendmail(c["email"], [para], msg.as_string())
-    return f"E-mail enviado para {para}."
+def email_enviar(para: str, assunto: str, texto: str, por: str = "") -> str:
+    if por == "outlook" or (contas.ligada("outlook") and not contas.ligada("gmail")):
+        import contas_web
+        return contas_web.outlook_mandar(para, assunto, texto)
+    return contas.gmail_mandar(para, assunto, texto)
 
 
-# ───────────────────────── Agenda (Google, iCal) ─────────────────────────
 def agenda_estado() -> dict:
-    try:
-        cx = _cx()
-        return {"conectado": cx.configurado("agenda")}
-    except Exception:
-        return {"conectado": False}
-
-
-def agenda_conectar(url: str) -> dict:
-    url = url.strip()
-    if not url.startswith("https://") or ".ics" not in url:
-        return {"ok": False, "erro": "Cole o “Endereço secreto no formato iCal” (termina em .ics)."}
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Jarvis"}), timeout=15) as r:
-            if b"BEGIN:VCALENDAR" not in r.read(4000):
-                return {"ok": False, "erro": "Esse endereço não é de uma agenda."}
-    except Exception as e:
-        return {"ok": False, "erro": f"Não abriu: {str(e)[:120]}"}
-    _cx().salvar("agenda", {"ics": [url]})
-    _cache.pop("agenda", None)
-    return {"ok": True}
-
-
-def agenda_desconectar() -> None:
-    _cx().remover("agenda")
-    _cache.pop("agenda", None)
+    return {"conectado": contas.ligada("agenda")}
 
 
 def agenda_itens(dias: int = 7) -> list[dict]:
-    def buscar():
-        out = []
-        for e in _cx().agenda(dias):
-            out.append({"titulo": e["titulo"], "inicio": e["inicio"].timestamp(), "dia_todo": e["dia_todo"],
-                        "local": e.get("local", "")})
-        return out
-    return _cacheado("agenda", 300, buscar)
+    return [{**e, "inicio": e["inicio"].timestamp()} for e in contas.agenda(dias)]
 
 
 def agenda_texto(dias: int = 7) -> str:
     try:
-        return _cx().agenda_texto(dias)
+        return contas.agenda_texto(dias)
     except Exception as e:
         return f"Agenda indisponível: {e}"
+
+
+def ligar_conta(nome: str, c: dict) -> dict:
+    """Pedido da tela Conexões. Nunca devolve segredo."""
+    import contas_web
+    try:
+        if nome == "email":
+            return contas.gmail_ligar(c.get("email", ""), c.get("senha", ""))
+        if nome == "agenda":
+            return contas.agenda_ligar(c.get("url", ""))
+        if nome == "lg":
+            return contas.lg_ligar_conta(c.get("token", ""))
+        if nome in contas_web.SITES:
+            return {"ok": True, "aviso": contas_web.entrar(nome)}
+    except Exception as e:
+        return {"ok": False, "erro": str(e)[:200]}
+    return {"ok": False, "erro": "não conheço essa conta"}
+
+
+def desligar_conta(nome: str) -> dict:
+    contas.remover({"email": "gmail"}.get(nome, nome))
+    return {"ok": True}
 
 
 # ───────────────────────── Obsidian ─────────────────────────
@@ -351,10 +305,12 @@ def clima_texto(cidade: str = "") -> str:
 
 # ───────────────────────── resumo de todas ─────────────────────────
 def estado_todas() -> dict:
+    import contas_web
     return {
         "whatsapp": whatsapp_estado(),
         "email": email_estado(),
         "agenda": agenda_estado(),
+        **{k: {"conectado": contas.ligada(k), "esperando": contas_web.esperando(k)} for k in ("drive", "outlook", "lg")},
         "obsidian": obsidian_estado(),
         "spotify": {"conectado": True},
         "arquivos": {"conectado": True},

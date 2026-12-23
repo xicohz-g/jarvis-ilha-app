@@ -1,6 +1,6 @@
 """Junta a tela animada com o instalador do Inno num .exe só.
 
-    python montar.py ilha --icone icone.ico --saida Instalar.exe [--carga carga.exe] [--versao 3.1] [--tamanho "1,1 GB"]
+    python montar.py ilha --icone icone.ico --saida Instalar.exe [--carga carga.exe] [--versao 3.2] [--tamanho "1,1 GB"]
 """
 import argparse
 import os

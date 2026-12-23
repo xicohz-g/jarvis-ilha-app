@@ -69,7 +69,10 @@ Se o áudio estiver vazio ou for só ruído, devolva "ouvi":"" e "resposta":"" e
 CONSULTAS = {
     "whatsapp": '- {"fonte":"whatsapp"} resumo do WhatsApp (quem mandou, quem espera resposta, ligações perdidas)',
     "whatsapp_conversa": '- {"fonte":"whatsapp_conversa","termo":"nome do contato"} últimas mensagens com alguém',
-    "email": '- {"fonte":"email"} e-mails não lidos',
+    "email": '- {"fonte":"email","termo":"assunto ou pessoa (opcional)"} Gmail: não lidos, ou procura e lê',
+    "outlook": '- {"fonte":"outlook"} e-mails não lidos do Outlook (demora uns segundos)',
+    "drive": '- {"fonte":"drive","termo":"nome ou assunto"} acha no Google Drive e lê o documento',
+    "casa": '- {"fonte":"casa"} aparelhos LG de casa e como estão agora',
     "agenda": '- {"fonte":"agenda","dias":7} compromissos da agenda',
     "clima": '- {"fonte":"clima","termo":"cidade (opcional)"} tempo agora',
     "obsidian": '- {"fonte":"obsidian","termo":"assunto"} procurar nas notas dele (termo = a pergunta com as palavras dele, ou o nome de uma nota para ler inteira)',
