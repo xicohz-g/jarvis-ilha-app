@@ -6,7 +6,7 @@
 
 **Um robozinho que mora no topo da sua tela. Você fala, ele faz no computador.**
 
-[**Baixar para Windows**](https://github.com/ferrreiraferreiro-commits/jarvis-ilha/releases/latest) · [Faça o seu](#faça-o-seu) · [No celular](#no-celular) · [Dúvidas](#dúvidas) · [Estudar o código](COMO-FUNCIONA.md)
+[**Baixar para Windows**](https://github.com/ferrreiraferreiro-commits/jarvis-ilha-app/releases/latest) · [Faça o seu](#faça-o-seu) · [No celular](#no-celular) · [Dúvidas](#dúvidas) · [Estudar o código](COMO-FUNCIONA.md)
 
 Grátis · Windows 10 e 11 · app para Android · usa o Gemini com a sua chave gratuita
 
@@ -18,7 +18,7 @@ Grátis · Windows 10 e 11 · app para Android · usa o Gemini com a sua chave g
 
 ## Instalar
 
-1. [Baixe o **Instalar-Jarvis-Ilha.exe**](https://github.com/ferrreiraferreiro-commits/jarvis-ilha/releases/latest) e abra.
+1. [Baixe o **Instalar-Jarvis-Ilha.exe**](https://github.com/ferrreiraferreiro-commits/jarvis-ilha-app/releases/latest) e abra.
 2. Clique em **Instalar**. Se quiser, troque antes a pasta onde ficam os seus dados. Não precisa de Python nem de
    senha de administrador.
 3. Ele se apresenta, pergunta o seu nome e te ajuda a pegar a chave grátis do Gemini.
@@ -168,8 +168,8 @@ pedido, por onde começar a ler e onde mexer.
 Para rodar, precisa do [Python 3.12](https://www.python.org/downloads/):
 
 ```
-git clone https://github.com/ferrreiraferreiro-commits/jarvis-ilha.git
-cd jarvis-ilha
+git clone https://github.com/ferrreiraferreiro-commits/jarvis-ilha-app.git
+cd jarvis-ilha-app
 py -3.12 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\pythonw jarvis_ilha.py
@@ -194,4 +194,4 @@ O Jarvis Ilha foi criado por **Gabriel Yamashita** ([@criadoordesites](https://i
 O texto completo está em [LICENSE](LICENSE) (MIT com a Commons Clause). As bibliotecas que ele usa têm
 [as licenças delas](LICENCAS-DE-TERCEIROS.md).
 
-Conhece o outro? O [**Jarvis Free**](https://github.com/ferrreiraferreiro-commits/jarvis-free) tem um rosto 3D e se liga a mais de 30 serviços.
+Conhece o outro? O [**Jarvis Free**](https://github.com/ferrreiraferreiro-commits/jarvis-v1-free) tem um rosto 3D e se liga a mais de 30 serviços.

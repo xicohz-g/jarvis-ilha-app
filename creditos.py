@@ -5,7 +5,7 @@ pedida no e-mail abaixo. Quem passar adiante, mudado ou não, tem que manter est
 """
 CRIADOR = "Gabriel Yamashita"
 PERFIL = "@criadoordesites"
-SITE = "https://github.com/ferrreiraferreiro-commits/jarvis-ilha"
+SITE = "https://github.com/ferrreiraferreiro-commits/jarvis-ilha-app"
 CONTATO = "fivemxico@gmail.com"
 CURTO = f"Criado por {CRIADOR} ({PERFIL})"
 REGRA = f"Grátis. Pode usar, mudar e compartilhar. Não pode tirar este crédito nem vender sem autorização: peça em {CONTATO}."
