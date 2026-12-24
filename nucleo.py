@@ -27,11 +27,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-import onde
-
 BASE = Path(__file__).resolve().parent
-sys.path.insert(0, str(BASE))
+sys.path[:0] = [str(BASE), str(BASE / "jarvis")]        # as peças do Jarvis ficam na pasta jarvis/
 
+import onde  # noqa: E402
 import fila  # noqa: E402
 import gerente  # noqa: E402
 import orcamento  # noqa: E402

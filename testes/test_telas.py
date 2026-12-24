@@ -28,7 +28,7 @@ def test_todo_icone_de_funcao_tem_desenho():
 
 
 def test_nada_aponta_para_o_que_saiu():
-    for p in [*WEB.glob("*.js"), *WEB.glob("*.html"), WEB / "app.css", B / "jarvis_ilha.py", B / "cerebro.py"]:
+    for p in [*WEB.glob("*.js"), *WEB.glob("*.html"), WEB / "app.css", B / "jarvis_ilha.py", B / "jarvis/cerebro.py"]:
         t = ler(p)
         for morto in ("copiados", "gaveta", "meupc", "/api/gravar", "novo_copiado", "GRAVADOR"):
             assert morto not in t, f"{p.name} ainda fala de {morto}"

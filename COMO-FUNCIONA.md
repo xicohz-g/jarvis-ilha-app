@@ -4,7 +4,8 @@ Um guia para quem quer estudar o código. Todo arquivo `.py` começa dizendo o q
 antes do resto. Os nomes de funções e variáveis estão em português.
 
 O Jarvis Ilha foi criado por **Gabriel Yamashita** ([@criadoordesites](https://instagram.com/criadoordesites)). O código está aqui
-como está, sem promessa de versões novas, para você pegar e deixar do seu jeito. Só não pode vender: veja a [licença](LICENSE).
+como está, sem promessa de versões novas, para você pegar e deixar do seu jeito. Só não pode vender sem autorização
+(peça em EMAIL_DO_CRIADOR): veja a [licença](LICENSE).
 
 **Não programa?** Abra esta pasta no Claude Code, no Cursor ou em outra IA que mexe em arquivos e peça o que quer. Ela lê o
 [AGENTS.md](AGENTS.md), que explica o projeto para ela. Ou use a página **Criar com IA**, nas Configurações do Jarvis.
@@ -33,6 +34,22 @@ São dois programas no seu PC, que conversam entre si por endereços que só exi
   o Windows e religa se cair.
 
 Por que dois? Se a tela travar ou for fechada, um trabalho de vinte minutos continua.
+
+## O que tem em cada pasta
+
+| Onde | O que é |
+|---|---|
+| `jarvis_ilha.py` | O programa que você abre: a ilha e a janela |
+| `nucleo.py`, `servico.py` | O programa sem tela, e quem liga ele com o Windows |
+| `jarvis/` | As peças: voz, cérebro, mãos, contas, celular. **Quase todo o código em Python está aqui** |
+| `web/` | As telas |
+| `minhas_funcoes/`, `extensoes.py` | As funções que cada pessoa cria |
+| `habilidades/`, `fichas_ia/` | Textos que ensinam um trabalho ao Claude Code e o uso de outras IAs. Não são código |
+| `celular/`, `celular-pronto/` | O código do app para Android e o app já montado |
+| `instalador/`, `instalacao.py` | O instalador e o que ele faz no final |
+| `testes/` | Os testes |
+
+Daqui para baixo, um nome solto como `vez.py` é um arquivo de `jarvis/`.
 
 ## O caminho de um pedido
 

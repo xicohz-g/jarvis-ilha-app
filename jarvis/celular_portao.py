@@ -44,7 +44,7 @@ import registro
 import tunel
 
 ATUAL: "Portao | None" = None        # quem está neste processo (o núcleo roda como __main__, não dá para importar de lá)
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
 PASTA = onde.DADOS
 PORTA = 8797
 ILHA = "http://127.0.0.1:8790"

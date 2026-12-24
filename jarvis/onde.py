@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
 
 
 def achar(base: Path = BASE) -> Path:

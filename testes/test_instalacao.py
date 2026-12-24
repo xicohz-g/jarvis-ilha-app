@@ -110,7 +110,7 @@ def test_pasta_que_ja_tem_dados_vale_mais(tmp_path):
 
 def test_nenhum_modulo_guarda_fora_da_pasta_escolhida(tmp_path):
     """Com outra pasta escolhida, todo mundo grava nela."""
-    cod = ("import onde, dados, cofre, fila, gerente, ias_web, navegador, nucleo, orcamento, registro, tunel, celular_portao, maos, politica, habilidades\n"
+    cod = ("import sys; sys.path[:0] = ['.', 'jarvis']\nimport onde, dados, cofre, fila, gerente, ias_web, navegador, nucleo, orcamento, registro, tunel, celular_portao, maos, politica, habilidades\n"
            "for m in (dados, cofre, fila, gerente, ias_web, navegador, nucleo, orcamento, registro, tunel, celular_portao):\n"
            "    assert m.PASTA == onde.DADOS, m\n"
            "assert maos.PASTA_DADOS == politica.PASTA_DADOS == onde.DADOS and onde.DADOS in habilidades.PASTAS[1].parents or onde.DADOS in habilidades.PASTAS[0].parents\n"
@@ -121,7 +121,7 @@ def test_nenhum_modulo_guarda_fora_da_pasta_escolhida(tmp_path):
 
 def test_nada_ligado_ao_banco_de_ninguem():
     """O Jarvis Ilha não conversa com banco de dados nem site do autor."""
-    for a in [*onde.BASE.glob("*.py"), *(onde.BASE / "web").glob("*.*")]:
+    for a in [*onde.BASE.glob("*.py"), *(onde.BASE / "jarvis").glob("*.py"), *(onde.BASE / "web").glob("*.*")]:
         t = a.read_text(encoding="utf-8", errors="ignore").lower()
         assert not any(x in t for x in ("supabase", "vercel.app", "firebaseio")), a.name
 

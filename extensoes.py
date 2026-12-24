@@ -20,11 +20,14 @@ import traceback
 import types
 from pathlib import Path
 
-import creditos
-import onde
+BASE = Path(__file__).resolve().parent
+sys.path[:0] = [str(BASE), str(BASE / "jarvis")]        # as peças do Jarvis ficam na pasta jarvis/
+
+import creditos  # noqa: E402
+import onde  # noqa: E402
 
 PASTA = onde.DADOS
-CODIGO = Path(__file__).resolve().parent / "minhas_funcoes"
+CODIGO = BASE / "minhas_funcoes"
 SERVICO = "JarvisIlha/minhas"            # chaves de site ficam no Gerenciador de Credenciais do Windows
 PREFIXO = "minha_"
 _TIPOS = {int: "inteiro", float: "numero", str: "texto", "int": "inteiro", "float": "numero", "str": "texto"}

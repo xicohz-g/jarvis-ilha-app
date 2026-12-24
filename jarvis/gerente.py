@@ -30,7 +30,7 @@ import politica
 import redator
 import registro
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
 PASTA = onde.DADOS
 PORTA = 8795
 PADRAO = {"confirmar_inicio": False, "max_paralelo": 3, "batimento_min": 20, "pasta_projetos": "",
@@ -451,7 +451,7 @@ def _mcp_config(tid: str, token: str) -> Path:
     arq = PASTA / "sessoes" / f"{tid}.mcp.json"
     arq.parent.mkdir(parents=True, exist_ok=True)
     arq.write_text(json.dumps({"mcpServers": {"jarvis": {
-        "type": "stdio", "command": _python_sem_janela(), "args": [str(BASE / "aprovador_mcp.py")],
+        "type": "stdio", "command": _python_sem_janela(), "args": [str(BASE / "jarvis" / "aprovador_mcp.py")],
         "env": {"JARVIS_NUCLEO": f"http://127.0.0.1:{PORTA}", "JARVIS_TAREFA": tid, "JARVIS_TOKEN_TAREFA": token,
                 "PYTHONIOENCODING": "utf-8"}}}}, ensure_ascii=False), encoding="utf-8")
     return arq

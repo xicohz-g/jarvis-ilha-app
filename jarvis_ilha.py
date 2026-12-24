@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
-sys.path.insert(0, str(AQUI))
+sys.path[:0] = [str(AQUI), str(AQUI / "jarvis")]        # as peças do Jarvis ficam na pasta jarvis/
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--enable-gpu-rasterization --autoplay-policy=no-user-gesture-required")
 
 from PySide6.QtCore import QObject, QPoint, QRect, Qt, QTimer, QUrl, Signal  # noqa: E402

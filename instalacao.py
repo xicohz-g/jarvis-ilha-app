@@ -16,11 +16,13 @@ import time
 import urllib.request
 from pathlib import Path
 
-import dados
-import onde
-import servico
-
 BASE = Path(__file__).resolve().parent
+sys.path[:0] = [str(BASE), str(BASE / "jarvis")]        # as peças do Jarvis ficam na pasta jarvis/
+
+import dados  # noqa: E402
+import onde  # noqa: E402
+import servico  # noqa: E402
+
 _SEM = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
 
 

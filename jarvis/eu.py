@@ -16,7 +16,7 @@ from pathlib import Path
 import creditos
 import dados
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
 
 # grupo | nome | o que faz | exemplo falado | precisa de | peças do código (ferramenta, tipo:x, pc:x, cel:x, rota:x, fonte:x)
 CAPACIDADES = """
@@ -160,7 +160,6 @@ def faltando() -> dict[str, str]:
             out["web"] = FALTA["web"]
         if not contas.ligada("lg"):
             out["casa"] = FALTA["casa"]
-        import dados
         if not dados.ler()["ligacoes"].get("ligado"):
             out["ligacoes"] = FALTA["ligacoes"]
         if not conexoes._wpp_reg():
@@ -193,7 +192,7 @@ def falhas(horas: float = 48, n: int = 6) -> list[str]:
 def pecas_do_codigo() -> list[str]:
     """Do que eu sou feito: a primeira linha de cada arquivo, lida do próprio código."""
     out = []
-    for p in sorted(BASE.glob("*.py")):
+    for p in sorted([*BASE.glob("*.py"), *BASE.glob("jarvis/*.py")], key=lambda p: p.name):
         try:
             d = ast.get_docstring(ast.parse(p.read_text(encoding="utf-8"))) or ""
         except (SyntaxError, OSError):

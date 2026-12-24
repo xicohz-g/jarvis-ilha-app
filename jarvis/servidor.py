@@ -13,11 +13,10 @@ import mimetypes
 import os
 import queue
 import re
-import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -34,7 +33,7 @@ import sistema
 import vez
 import voz
 
-WEB = Path(__file__).resolve().parent / "web"
+WEB = Path(__file__).resolve().parent.parent / "web"
 VERSAO = "3.3"
 
 HOST = None  # objeto com .falar(caminho_mp3, texto) e .comando(nome, dict)

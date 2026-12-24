@@ -8,7 +8,6 @@ import cofre
 import conexoes
 import contas
 import contas_web
-import dados
 
 HOJE = date.today()
 

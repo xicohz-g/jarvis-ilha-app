@@ -5,7 +5,6 @@ import secrets
 import threading
 import time
 import urllib.error
-import urllib.request
 from http.server import ThreadingHTTPServer
 
 import aiohttp
@@ -13,7 +12,6 @@ import numpy as np
 import pytest
 
 import celular_portao as cp
-import celular_voz
 import cofre
 import fila
 import gerente

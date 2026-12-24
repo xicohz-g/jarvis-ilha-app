@@ -18,7 +18,7 @@ from pathlib import Path
 
 import onde
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
 PASTAS = [BASE / "habilidades", onde.DADOS / "habilidades"]
 
 

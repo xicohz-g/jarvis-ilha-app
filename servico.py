@@ -22,10 +22,10 @@ import time
 import urllib.request
 from pathlib import Path
 
-import onde
-
 BASE = Path(__file__).resolve().parent
-sys.path.insert(0, str(BASE))
+sys.path[:0] = [str(BASE), str(BASE / "jarvis")]        # as peças do Jarvis ficam na pasta jarvis/
+
+import onde  # noqa: E402
 
 NOME_TAREFA = "Jarvis Ilha"
 PORTA_NUCLEO = 8795

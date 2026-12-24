@@ -27,7 +27,7 @@
       }
       if (!n.ligado) return tela("comeco", `${fone(`<div class="lg-m">${Mascote.svg({}, "feliz")}</div>`)}
         <div class="lg-txt"><h3>Fale comigo de qualquer lugar</h3><p>No app você conversa por voz, vê a tela do PC, manda foto e arquivo e me pede trabalho. Só para Android.</p>
-        <button class="botao grande" data-lg-liga>${ic("celular")} Ligar o celular</button></div>`);
+        <button class="botao grande" data-lg-liga>${ic("celular")} Instalar no celular</button></div>`);
       if (n.tunel === "erro") return tela("erro" + n.erro, `${fone(`<div class="lg-m">${Mascote.svg({}, "triste")}</div>`)}<div class="lg-txt"><h3>Não consegui ligar</h3><p>${h(n.erro || "Confira a internet.")}</p><button class="botao sec" data-lg-liga>Tentar de novo</button></div>`);
       if (n.tunel !== "no_ar") return esperando(n.tunel === "baixando" ? "Baixando o que falta…" : "Ligando…");
       if ((!par || Date.now() > venceEm) && !pedindo) {

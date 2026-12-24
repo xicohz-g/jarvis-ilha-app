@@ -27,7 +27,7 @@ import onde
 
 PASTA = onde.DADOS
 URL = "https://web.whatsapp.com"
-JS = Path(__file__).resolve().parent / "web" / "telefone.js"
+JS = Path(__file__).resolve().parent.parent / "web" / "telefone.js"
 # estados que o próprio WhatsApp dá à chamada
 TOCANDO, ATIVA, ACABOU = {3, 8}, {6, 11}, {0, 7, 13}
 SEM_ATENDER, SILENCIO, SEM_FALA, MAXIMO = 50, 40, 60, 30 * 60       # segundos

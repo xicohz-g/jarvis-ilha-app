@@ -3,13 +3,11 @@ import os
 import re
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
 
 import cofre
-import dados
 import eu
 import extensoes
 import ferramentas
@@ -132,7 +130,7 @@ def test_a_que_vigia_roda_sozinha_e_avisa(minhas, monkeypatch):
 
 def test_o_pedido_para_a_ia_leva_o_formato_e_a_licenca(minhas):
     t = extensoes.pedido("quero saber do ônibus")
-    assert "quero saber do ônibus" in t and "def fazer(j" in t and "# arquivo: nome.py" in t and "Não pode vender" in t
+    assert "quero saber do ônibus" in t and "def fazer(j" in t and "# arquivo: nome.py" in t and "nem vender sem autorização" in t
 
 
 def test_os_modelos_e_o_guia_funcionam(minhas):

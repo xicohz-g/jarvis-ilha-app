@@ -10,7 +10,7 @@
 
 Grátis · Windows 10 e 11 · app para Android · usa o Gemini com a sua chave gratuita
 
-**Criado por [Gabriel Yamashita](https://instagram.com/criadoordesites)** · pode usar e mudar, **não pode vender**
+**Criado por [Gabriel Yamashita](https://instagram.com/criadoordesites)** · pode usar e mudar, **não pode vender sem autorização**
 
 </div>
 
@@ -97,7 +97,7 @@ Fica em Configurações → **Conexões**, e cada cartão explica o que fazer.
 
 O app para Android já vem dentro do Jarvis:
 
-1. Na janela dele, abra **Celular** e clique em **Ligar o celular**.
+1. Na janela dele, clique em **Instalar no celular**, do lado esquerdo, e depois no botão com o mesmo nome.
 2. Aponte a câmera do celular para o código.
 3. Baixe, instale e volte na página para conectar.
 
@@ -155,6 +155,16 @@ Aplicativos → **Jarvis Ilha**. A pasta dos seus dados continua no PC; apague s
 O código está todo aqui para você ler, mudar e aprender. Comece por [**Como funciona**](COMO-FUNCIONA.md): o caminho de um
 pedido, por onde começar a ler e onde mexer.
 
+| Onde | O que é |
+|---|---|
+| `jarvis_ilha.py` | O programa que você abre: a ilha e a janela |
+| `jarvis/` | As peças: voz, cérebro, mãos, contas, celular |
+| `web/` | As telas, em HTML, CSS e JavaScript puros |
+| `minhas_funcoes/` | As funções que cada pessoa cria |
+| `nucleo.py`, `servico.py` | O programa sem tela, que segue os trabalhos longos |
+| `celular/` | O app para Android |
+| `instalador/` · `testes/` | O instalador animado · mais de 300 testes |
+
 Para rodar, precisa do [Python 3.12](https://www.python.org/downloads/):
 
 ```
@@ -178,6 +188,8 @@ O Jarvis Ilha foi criado por **Gabriel Yamashita** ([@criadoordesites](https://i
 | Usar, estudar e mudar | Vender, mudado ou não |
 | Criar as suas funções | Cobrar por um serviço que seja só ele |
 | Dar uma cópia, de graça | Tirar o crédito de quem criou |
+
+**Quer vender ou usar num produto pago?** Só com a minha autorização por escrito. Mande um e-mail para **EMAIL_DO_CRIADOR**.
 
 O texto completo está em [LICENSE](LICENSE) (MIT com a Commons Clause). As bibliotecas que ele usa têm
 [as licenças delas](LICENCAS-DE-TERCEIROS.md).

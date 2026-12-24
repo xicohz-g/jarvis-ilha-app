@@ -21,7 +21,7 @@ from pathlib import Path
 import onde
 import registro
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
 PASTA = onde.DADOS
 NTFY = "https://ntfy.sh"
 OFICIAL = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"

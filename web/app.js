@@ -109,6 +109,9 @@
 
   // ---------------- lado ----------------
   const recado = (t) => { let x = $("#recado"); if (!x) { x = document.createElement("div"); x.id = "recado"; x.setAttribute("role", "status"); janela.appendChild(x); } x.textContent = t; x.classList.add("on"); clearTimeout(S.tr); S.tr = setTimeout(() => x.classList.remove("on"), 3200); };
+  // sem nenhum celular ligado, o lado convida a instalar
+  const semCelular = () => !(S.d._.uso || {}).celular;
+  const nomeDe = (p) => (p.id === "celular" && semCelular() ? "Instalar no celular" : p.nome);
   // cada parte só aparece no lado quando tem uso; por voz e pela busca (Ctrl K) todas continuam abrindo
   const emUso = (id) => {
     const d = S.d, u = d._.uso || {};
@@ -120,7 +123,7 @@
     let html = '<div class="marcador" id="marcador"></div>';
     const novas = PAGINAS.filter((p) => p.id !== "eu" && (emUso(p.id) || S.pagina === p.id)), antes = S.nav; S.nav = novas.map((p) => p.id);
     for (const p of novas) {
-      html += `<button class="item" data-p="${p.id}">${ic(p.icone)}<span>${h(p.nome)}</span><b class="contador" data-cont="${p.id}" hidden></b></button>`;
+      html += `<button class="item" data-p="${p.id}">${ic(p.icone)}<span>${h(nomeDe(p))}</span><b class="contador" data-cont="${p.id}" hidden></b></button>`;
     }
     $("#nav").innerHTML = html;
     if (antes) S.nav.filter((id) => !antes.includes(id)).forEach((id) => $(`.item[data-p="${id}"]`, $("#nav")).classList.add("chegou"));
@@ -137,6 +140,7 @@
   }
   function atualizarLado() {
     const d = S.d; refazNav();
+    const cel = $('.item[data-p="celular"] span', $("#nav")); if (cel) cel.textContent = nomeDe(P.celular);
     $("#eu-nome").textContent = d.perfil.assistente || "Jarvis";
     const cont = { afazer: abertas().length + d.lembretes.filter((l) => !l.avisado).length,
       trabalhos: S.trab.filter((t) => !FIM.includes(t.estado)).length };
@@ -172,10 +176,11 @@
     el.className = "pagina entrando" + (PG[id].cheia ? " cheia" : ""); $(".miolo").classList.toggle("lugar", !!PG[id].lugar);
     el.scrollTop = 0;
     paginaAtual = PG[id];
-    el.innerHTML = (id === "inicio" || PG[id].semCab ? "" : cab(P[id], PG[id].acoes ? PG[id].acoes() : "")) + PG[id].html(extra);
+    el.innerHTML = (id === "inicio" || PG[id].semCab ? "" : cab(parte(id), PG[id].acoes ? PG[id].acoes() : "")) + PG[id].html(extra);
     PG[id].montar && PG[id].montar(el, extra);
     setTimeout(() => el.classList.remove("entrando"), 340);
   }
+  const parte = (id) => (id === "celular" && semCelular() ? { nome: "Instalar no celular", desc: "O app do Jarvis para Android já vem aqui dentro. É só apontar a câmera." } : P[id]);
   const cab = (p, acoes) => `<div class="cab"><div><h1>${h(p.nome)}</h1><p>${h(p.desc || "")}</p>${p.fala ? `<div class="diga">${ic("mic")}<span>Diga: <b>“${h(p.fala)}”</b></span></div>` : ""}</div><div class="acoes">${acoes || ""}</div></div>`;
   function redesenhar(parte) {
     atualizarLado();
@@ -184,7 +189,7 @@
     if (pg.partes && !pg.partes.includes(parte)) return;
     if (document.activeElement && $("#pagina").contains(document.activeElement) && document.activeElement.matches("input,textarea,select")) return;
     const el = $("#pagina"); const y = el.scrollTop;
-    el.innerHTML = (S.pagina === "inicio" ? "" : cab(P[S.pagina], pg.acoes ? pg.acoes() : "")) + pg.html({});
+    el.innerHTML = (S.pagina === "inicio" ? "" : cab(parte(S.pagina), pg.acoes ? pg.acoes() : "")) + pg.html({});
     pg.montar && pg.montar(el, {}); el.scrollTop = y;
   }
 
@@ -744,7 +749,7 @@
   const INDICE = () => [
     ...PAGINAS.map((p) => ({ nome: p.nome, onde: "Página", p: p.id, ic: p.icone, chave: p.nome + " " + (p.desc || "") })),
     ...[["Cérebro (IA)", "cerebro", "chip", "ia gemini modelo"], ["Voz", "voz", "som", "voz falar antonio"], ["Personalizar o mascote", "personalizar", "pincel", "mascote cor olhos gorro"],
-      ["Conexões: e-mail e agenda", "conexoes", "link", "whatsapp email gmail agenda conectar"], ["Celular e agendas", "celular", "celular", "celular app agenda google qr"],
+      ["Conexões: e-mail e agenda", "conexoes", "link", "whatsapp email gmail agenda conectar"], ["Celular e agendas", "celular", "celular", "celular app instalar android agenda google qr"],
       ["Proteção com rosto", "rosto", "olho", "rosto camera trancar"], ["Atalhos", "atalhos", "teclado", "tecla atalho"], ["Entalho (a ilha)", "entalho", "ilha", "ilha entalho topo"]]
       .map(([nome, cfg, icone, chave]) => ({ nome, onde: "Configurações", cfg, ic: icone, chave: chave + " " + nome })),
   ];

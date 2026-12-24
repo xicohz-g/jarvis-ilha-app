@@ -16,7 +16,7 @@ from pathlib import Path
 import navegador
 import onde
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
 PASTA = onde.DADOS
 CAIXAS = ("textarea:visible", "[contenteditable=true]:visible", "[role=textbox]:visible", "input[type=text]:visible")
 ESPERA_MAX = 240
