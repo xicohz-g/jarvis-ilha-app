@@ -189,7 +189,7 @@ O Jarvis Ilha foi criado por **Gabriel Yamashita** ([@criadoordesites](https://i
 | Criar as suas funções | Cobrar por um serviço que seja só ele |
 | Dar uma cópia, de graça | Tirar o crédito de quem criou |
 
-**Quer vender ou usar num produto pago?** Só com a minha autorização por escrito. Mande um e-mail para **EMAIL_DO_CRIADOR**.
+**Quer vender ou usar num produto pago?** Só com a minha autorização por escrito. Mande um e-mail para **fivemxico@gmail.com**.
 
 O texto completo está em [LICENSE](LICENSE) (MIT com a Commons Clause). As bibliotecas que ele usa têm
 [as licenças delas](LICENCAS-DE-TERCEIROS.md).

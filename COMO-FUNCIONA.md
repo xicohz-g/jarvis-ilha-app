@@ -5,7 +5,7 @@ antes do resto. Os nomes de funções e variáveis estão em português.
 
 O Jarvis Ilha foi criado por **Gabriel Yamashita** ([@criadoordesites](https://instagram.com/criadoordesites)). O código está aqui
 como está, sem promessa de versões novas, para você pegar e deixar do seu jeito. Só não pode vender sem autorização
-(peça em EMAIL_DO_CRIADOR): veja a [licença](LICENSE).
+(peça em fivemxico@gmail.com): veja a [licença](LICENSE).
 
 **Não programa?** Abra esta pasta no Claude Code, no Cursor ou em outra IA que mexe em arquivos e peça o que quer. Ela lê o
 [AGENTS.md](AGENTS.md), que explica o projeto para ela. Ou use a página **Criar com IA**, nas Configurações do Jarvis.
