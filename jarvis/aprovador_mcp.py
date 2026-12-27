@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Servidor MCP mínimo (stdio, JSON-RPC por linha) com uma ferramenta: aprovar.
 
 O Claude Code chama `mcp__jarvis__aprovar` antes de usar uma ferramenta que precisa de permissão

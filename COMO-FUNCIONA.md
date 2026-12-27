@@ -3,7 +3,7 @@
 Um guia para quem quer estudar o código. Todo arquivo `.py` começa dizendo o que ele faz e por quê: leia essa parte
 antes do resto. Os nomes de funções e variáveis estão em português.
 
-O Jarvis Ilha foi criado por **Gabriel Yamashita** ([@criadoordesites](https://instagram.com/criadoordesites)). O código está aqui
+O Jarvis Ilha foi criado por **Gabriel Yamashita**. O código está aqui
 como está, sem promessa de versões novas, para você pegar e deixar do seu jeito. Só não pode vender sem autorização
 (peça em fivemxico@gmail.com): veja a [licença](LICENSE).
 

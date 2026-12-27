@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """O modo ao vivo na tela: mira, quem manda no mouse, o sim e a conversa com o Gemini (de mentira)."""
 import asyncio
 import threading

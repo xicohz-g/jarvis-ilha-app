@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Trabalhos que o próprio Jarvis faz, com o Gemini: a oficina (criar e pesquisar), mãos no PC e no celular, e outras IAs pelo navegador.
 
 O Claude Code só entra quando a pessoa fala o nome dele (pediu_claude).

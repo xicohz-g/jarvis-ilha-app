@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Mãos do Jarvis no PC: mouse, teclado, janelas, volume, brilho, arquivos e print. Ações diretas e rápidas.
 
     maos.fazer({"acao": "volume", "valor": 30})   -> "Volume em 30%."

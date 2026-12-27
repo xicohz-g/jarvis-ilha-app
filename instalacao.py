@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """O que o instalador chama: para o Jarvis que está aberto, traz os dados da instalação antiga e liga a nova com o Windows.
 
     python instalacao.py parar     antes de copiar os arquivos (atualização)

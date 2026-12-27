@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Funções que nascem na conversa: "comecei triatlo" vira uma parte só de triatlo, no PC e no celular.
 
 Uma função é só dados, nunca código: campos para registrar, metas, contas, plano da semana, lista, lembretes e botões

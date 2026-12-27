@@ -1,4 +1,4 @@
-/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
+/* Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE) */
 /* Ligar o celular: baixa, instala e conecta com um QR só. Usada na página Celular e nas boas-vindas. */
 (function () {
   const h = J.esc, ic = J.icone;

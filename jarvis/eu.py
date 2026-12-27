@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """O Jarvis sabendo de si mesmo: tudo que ele faz, como se pede, o que falta ligar, o que nunca faz e o que falhou.
 
 Nada aqui é decorado à parte do código: um teste (test_eu.py) exige que toda ferramenta, ação do PC, ação do celular, rota do

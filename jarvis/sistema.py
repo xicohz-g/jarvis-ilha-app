@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Coisas do Windows: música (teclas de mídia + o que toca no Spotify),
 abrir apps e gravar a tela com o ffmpeg."""
 from __future__ import annotations

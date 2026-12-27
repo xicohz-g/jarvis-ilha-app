@@ -1,4 +1,4 @@
-// Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+// Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 // Instalador animado. A ilha desce do topo da tela, abre num painel e mostra o que o Jarvis faz enquanto instala.
 // O trabalho pesado é do instalador do Inno, guardado no fim deste mesmo .exe e rodado sem janela.
 //   /TESTE=1        repassa para o Inno: não mexe na tarefa do Windows nem no Jarvis aberto, e não abre nada no fim
@@ -88,6 +88,11 @@ class Motor
                 while (falta > 0) { int n = f.Read(b, 0, (int)Math.Min(b.Length, falta)); if (n <= 0) throw new Exception("Este arquivo veio incompleto. Baixe o instalador de novo."); o.Write(b, 0, n); falta -= n; Alvo = .06 * (1 - falta / (double)tam); }
         }
     }
+    public void AbrePasta()       // mostra o guia "faça o seu" já marcado na pasta do programa
+    {
+        if (teste) return;
+        try { string g = Path.Combine(Pasta, "FACA-O-SEU.txt"); Process.Start("explorer.exe", File.Exists(g) ? "/select,\"" + g + "\"" : "\"" + Pasta + "\""); } catch { }
+    }
     public void Abre()
     {
         if (teste) return;
@@ -100,7 +105,7 @@ class Tela : FrameworkElement
     const double PW = 960, PH = 600, LE = 440, DX = 478, DW = 444;       // painel, lado do mundo, coluna da direita
     public const double W = PW + 80; public readonly double Topo; public double H { get { return Topo + PH + 60; } }
     public Fase F = Fase.Pilula; public double Desde, Agora, Pr; public Motor M; public Action Fecha, Minimiza; public bool Auto; public int Quadros;
-    readonly Stopwatch rel = Stopwatch.StartNew(); double ultimo, demoT0, hover; string sobre = ""; Rect rBt, rX, rMin, rPa = Rect.Empty;
+    readonly Stopwatch rel = Stopwatch.StartNew(); double ultimo, demoT0, hover; string sobre = ""; Rect rBt, rX, rMin, rPa = Rect.Empty, rSeu = Rect.Empty;
     static readonly Color Br = D.Cor("#F4F5F7"), Ci = D.Cor("#A3A5AD"), Fu = D.Cor("#0A0A0C");
 
     public Tela(double topo, Motor m) { Topo = topo; M = m; Width = W; Height = H; Focusable = true; }
@@ -123,12 +128,13 @@ class Tela : FrameworkElement
     {
         if (q == "x") { if (F == Fase.Instalando) return; if (F == Fase.Pronto) Vai(Fase.Saindo); else Fecha(); }
         else if (q == "min") Minimiza();
+        else if (q == "seu") M.AbrePasta();
 #if !FREE
         else if (q == "pasta") { string p = Pasta.Escolhe(new System.Windows.Interop.WindowInteropHelper(Window.GetWindow(this)).Handle); if (p != null) M.Dados = Pasta.Arruma(p); }
 #endif
         else if (q == "bt") { if (F == Fase.Erro && M.Dados != null && M.Erro.StartsWith("Não consigo gravar")) { Vai(Fase.Oi); return; } if (F == Fase.Oi || F == Fase.Erro) { Pr = 0; M.Liga(); Vai(Fase.Instalando); } else if (F == Fase.Pronto) { M.Abre(); Vai(Fase.Saindo); } }
     }
-    string Onde(Point p) { if (F != Fase.Pilula && F != Fase.Saindo) { if (rX.Contains(p) && F != Fase.Instalando) return "x"; if (rMin.Contains(p)) return "min"; if (F == Fase.Oi && rPa.Contains(p)) return "pasta"; if (rBt.Contains(p) && F != Fase.Instalando) return "bt"; } return ""; }
+    string Onde(Point p) { if (F != Fase.Pilula && F != Fase.Saindo) { if (rX.Contains(p) && F != Fase.Instalando) return "x"; if (rMin.Contains(p)) return "min"; if (F == Fase.Oi && rPa.Contains(p)) return "pasta"; if (F == Fase.Pronto && rSeu.Contains(p)) return "seu"; if (rBt.Contains(p) && F != Fase.Instalando) return "bt"; } return ""; }
     protected override void OnMouseMove(MouseEventArgs e) { sobre = Onde(e.GetPosition(this)); Cursor = sobre == "" ? Cursors.Arrow : Cursors.Hand; }
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { string q = Onde(e.GetPosition(this)); if (q != "") Clica(q); else if (F != Fase.Pilula && F != Fase.Saindo) try { Window.GetWindow(this).DragMove(); } catch { } }
     protected override void OnKeyDown(KeyEventArgs e) { if (e.Key == Key.Enter || e.Key == Key.Space) Clica("bt"); else if (e.Key == Key.Escape) Clica("x"); }
@@ -161,7 +167,7 @@ class Tela : FrameworkElement
         Mundo.Desenha(dc, new Rect(0, 0, LE, PH), F == Fase.Oi ? 0 : pronto ? 1 : Pr, t, pronto ? (F == Fase.Pronto ? e : 9) : -1, cara, boca);
         rMin = new Rect(40 + PW - 82, Topo + 12, 32, 32); rX = new Rect(40 + PW - 46, Topo + 12, 32, 32); var tr = D.P(sobre == "min" ? Br : D.Cor("#6E7078"), 1.6); dc.DrawLine(tr, new Point(PW - 71, 28), new Point(PW - 61, 28));
         if (F != Fase.Instalando) { tr = D.P(sobre == "x" ? Br : D.Cor("#6E7078"), 1.6); dc.DrawLine(tr, new Point(PW - 35, 23), new Point(PW - 25, 33)); dc.DrawLine(tr, new Point(PW - 25, 23), new Point(PW - 35, 33)); }
-        if (F == Fase.Oi) Oi(dc, e); else if (F == Fase.Instalando) Instalando(dc, t, e); else if (F == Fase.Erro) Deu(dc, e, "Não deu certo desta vez.", M.Erro ?? "", "Tentar de novo", 34); else Deu(dc, F == Fase.Saindo ? 9 : e, Cfg.Fim, Cfg.FimSub, Cfg.BtFim, 44);
+        if (F == Fase.Oi) Oi(dc, e); else if (F == Fase.Instalando) Instalando(dc, t, e); else if (F == Fase.Erro) Deu(dc, e, "Não deu certo desta vez.", M.Erro ?? "", "Tentar de novo", 34); else { Deu(dc, F == Fase.Saindo ? 9 : e, Cfg.Fim, Cfg.FimSub, Cfg.BtFim, 44); Seu(dc, F == Fase.Saindo ? 9 : e); }
     }
     void Entra(DrawingContext dc, double e, double quando, Action f) { double k = D.Vai(e, quando, quando + .7); if (k <= 0) return; dc.PushTransform(new TranslateTransform(0, 22 * (1 - k))); D.Some(dc, k, f); dc.Pop(); }
     void Botao(DrawingContext dc, string s, double y, bool cheio)
@@ -194,6 +200,17 @@ class Tela : FrameworkElement
 #endif
     }
     void Deu(DrawingContext dc, double e, string a, string b, string bt, double tam) { Entra(dc, e, .1, () => D.T(dc, a, DX, 190, tam, Br, true, 0, DW, D.Titulo)); Entra(dc, e, .25, () => D.T(dc, b, DX, 252, 18, Ci, false, 0, DW - 30)); Entra(dc, e, .4, () => Botao(dc, bt, 344, true)); }
+
+    void Seu(DrawingContext dc, double e)      // no fim: o convite para a pessoa criar as funções dela
+    {
+        Entra(dc, e, .7, () =>
+        {
+            var r = new Rect(DX, 440, DW - 24, 96); rSeu = new Rect(40 + r.X, Topo + r.Y, r.Width, r.Height); bool em = sobre == "seu";
+            D.Caixa(dc, r, 18, D.B(D.Cor(em ? "#1B1D22" : "#131418")), D.P(Color.FromArgb((byte)(em ? 60 : 26), 255, 255, 255), 1));
+            D.T(dc, "Faça o seu", DX + 18, 453, 17, Br, true, 0, 0, D.Titulo); D.T(dc, "Abrir a pasta", r.Right - 18, 455, 14, Demos.Ac, true, 2);
+            D.T(dc, "Abra a pasta do Jarvis no Claude e peça uma função só sua. Não precisa saber programar.", DX + 18, 481, 14, Ci, false, 0, DW - 64);
+        });
+    }
 
     void Instalando(DrawingContext dc, double t, double e)
     {
@@ -246,7 +263,7 @@ static class Programa
 #if !FREE
         if (Arg(a, "DADOS") != null) m.Dados = Arg(a, "DADOS").TrimEnd('\\'); if (fotos != null || Arg(a, "FILME") != null) m.Dados = @"C:\Users\Ana\Dados do Jarvis";
 #endif
-        if (Arg(a, "FILME") != null) { Directory.CreateDirectory(Arg(a, "FILME")); m.Passo = "Copiando os arquivos"; m.Pasta = "x"; new Tela(40, m).Filme(Arg(a, "FILME"), 15); return; }
+        if (Arg(a, "FILME") != null) { Directory.CreateDirectory(Arg(a, "FILME")); m.Passo = "Copiando os arquivos"; m.Pasta = "x"; new Tela(40, m).Filme(Arg(a, "FILME"), 12); return; }
         if (fotos != null)
         {
             Directory.CreateDirectory(fotos); var f = new Tela(150, m); Func<string, string> n = s => Path.Combine(fotos, s + ".png");

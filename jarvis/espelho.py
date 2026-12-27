@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """A tela do celular ao vivo no PC, com o mouse e o teclado do PC mexendo nele.
 
 A imagem chega por dois caminhos, o melhor que houver na hora:

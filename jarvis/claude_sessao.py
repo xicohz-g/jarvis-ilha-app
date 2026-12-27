@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Uma sessão do Claude Code aberta pelo Jarvis: monta o comando, lê o andamento ao vivo e entende o fim.
 
     cmd = comando("claude", sessao, nova=True, mcp_config="...json")

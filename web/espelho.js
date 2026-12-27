@@ -1,4 +1,4 @@
-/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
+/* Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE) */
 /* A tela do celular ao vivo no PC: o mouse é o dedo, o teclado escreve, a roda rola. E ligar a Depuração sem fio (sem cabo). */
 (function () {
   const h = J.esc, ic = J.icone;

@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Sempre ouvindo: o microfone fica aberto e eu só respondo quando a frase começa pelo meu nome.
 
     "Jarvis, abre o YouTube"  -> AO_CHAMAR(chamada) e a frase inteira vai para a conversa

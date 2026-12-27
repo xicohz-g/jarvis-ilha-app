@@ -10,7 +10,7 @@
 
 Grátis · Windows 10 e 11 · app para Android · usa o Gemini com a sua chave gratuita
 
-**Criado por [Gabriel Yamashita](https://instagram.com/criadoordesites)** · pode usar e mudar, **não pode vender sem autorização**
+**Criado por Gabriel Yamashita** · pode usar e mudar, **não pode vender sem autorização**
 
 </div>
 
@@ -84,7 +84,8 @@ A ideia do Jarvis Ilha é esta: você pega e põe nele o que **só você** preci
 
 Deu erro? Clique em **Pedir conserto para a IA**: o pedido novo já leva o erro junto.
 
-**Com Claude Code, Cursor ou outra IA que mexe em arquivos:** abra a pasta do Jarvis nela e peça, por exemplo “quero que ele me
+**Com Claude Code, Cursor ou outra IA que mexe em arquivos:** no fim da instalação, clique em **Abrir a pasta** e abra ela no Claude (o
+[FACA-O-SEU.txt](FACA-O-SEU.txt) tem o passo a passo e ideias). Peça, por exemplo “quero que ele me
 avise quando o dólar passar de 6 reais”. O arquivo [AGENTS.md](AGENTS.md) já explica o projeto para a IA. Assim ela também
 consegue mudar o visual e o resto.
 
@@ -208,7 +209,7 @@ Testes: `.venv\Scripts\python -m pip install pytest` e `.venv\Scripts\python -m 
 
 ## Licença
 
-O Jarvis Ilha foi criado por **Gabriel Yamashita** ([@criadoordesites](https://instagram.com/criadoordesites)).
+O Jarvis Ilha foi criado por **Gabriel Yamashita**.
 
 | Pode | Não pode |
 |---|---|

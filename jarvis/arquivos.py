@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Os arquivos da pessoa: procurar pelo que está escrito dentro, criar, trocar o nome, arrumar uma pasta e desfazer.
 
     buscar_dentro("contrato do aluguel")   -> os arquivos em que isso está escrito, com o trecho

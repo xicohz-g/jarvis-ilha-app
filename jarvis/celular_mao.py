@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """O celular do dono nas mãos do Jarvis: manda a ordem pelo portão e devolve a frase do que aconteceu.
 
     fazer({"acao": "lanterna", "valor": "sim"})   -> "Lanterna ligada."

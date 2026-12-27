@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """As configurações do Windows: abre a página certa, troca claro e escuro, e suspende, reinicia ou desliga (só com o sim).
 
     abrir("bluetooth")         -> a página do Bluetooth

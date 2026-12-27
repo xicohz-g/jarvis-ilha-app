@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """A memória do Jarvis, separada por assunto, em dados/memoria.db.
 
     memoria.guardar("A mãe dele se chama Ana", "pessoal")

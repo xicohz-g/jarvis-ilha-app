@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Servidor local do Jarvis Ilha (127.0.0.1): entrega as telas (web/) e a API.
 
 A ilha e o app são duas páginas que conversam com este servidor e recebem

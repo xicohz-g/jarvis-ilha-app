@@ -1,4 +1,4 @@
-/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
+/* Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE) */
 @property --p { syntax: "<number>"; inherits: true; initial-value: 0; }
 :root {
   --acento: #5CE1FF; --sobre-acento: #0b0c0f;

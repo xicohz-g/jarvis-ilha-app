@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Onde ficam os dados da pessoa: uma pasta no PC dela, e só lá. Não existe servidor nem banco de dados do Jarvis.
 
 Quem escolhe a pasta é o instalador, que grava o caminho em onde.txt, ao lado do programa.

@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Os monitores do PC: quais existem, qual é o principal, onde cada um fica, e a imagem de um deles ou de todos juntos.
 
     telas.listar()            -> [{"id", "n": 1, "nome": "AOC", "x", "y", "w", "h", "principal": True}, …]

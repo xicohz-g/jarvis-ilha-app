@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Gerente dos trabalhos: recebe a ideia, põe na fila, acompanha e entrega. Quem faz é o Jarvis (executores.py); o Claude Code,
 que mora aqui, só quando a pessoa pede por ele.
 

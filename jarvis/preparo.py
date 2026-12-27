@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """O que cada função precisa ter no PC: o que já tem, o que falta e o botão que resolve.
 
     itens()            -> a lista da página Configurações, O que instalar

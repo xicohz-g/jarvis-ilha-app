@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Proteção com rosto: usa o reconhecimento do Jarvis X (OpenCV YuNet + SFace,
 jarvis-x/motor/data/rosto) e o rosto que já está cadastrado lá. Tudo local."""
 from __future__ import annotations

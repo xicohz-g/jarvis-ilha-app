@@ -1,0 +1,23 @@
+﻿FAÇA O SEU PRÓPRIO JARVIS
+
+Você pode pôr no Jarvis funções que só você precisa. Não precisa saber programar: o Claude faz por você.
+
+1. Abra o Claude Code (claude.com/claude-code). Também serve o Cursor ou outra IA que mexe em arquivos.
+2. Escolha esta pasta, a do Jarvis, para ele trabalhar nela.
+3. Peça do seu jeito, como se falasse com uma pessoa. O arquivo AGENTS.md já explica o Jarvis inteiro para a IA.
+4. Função nova já vale na hora: peça falando com o Jarvis. Se mudou a cara dele, feche e abra.
+
+IDEIAS PARA PEDIR
+- "Me avisa quando o dólar passar de 6 reais."
+- "Cria uma função que diz que horas passa o meu ônibus."
+- "Quero que ele me conte uma curiosidade toda manhã."
+- "Muda a cor da ilha para verde."
+
+DEU ERRADO?
+Diga para a mesma IA o que aconteceu e peça para consertar. Se quiser voltar tudo, instale o Jarvis de novo por cima.
+As funções que você criou continuam lá.
+
+BOM SABER
+- Cada função fica num arquivo da pasta "minhas_funcoes". Sem o Claude Code também dá: no Jarvis, abra Configurações, Criar com IA.
+- Uma função é um programa e pode mexer no seu PC. Coloque só as que você pediu ou de quem você confia.
+- Pode mudar e dar de graça para os amigos. Não pode vender sem autorização: peça em fivemxico@gmail.com. Jarvis Ilha, criado por Gabriel Yamashita.

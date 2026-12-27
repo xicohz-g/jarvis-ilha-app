@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Quem decide o que o Claude Code pode fazer sozinho: o Jarvis, não a IA.
 
     politica.decidir("Bash", {"command": "git push"}, pasta="C:/proj")

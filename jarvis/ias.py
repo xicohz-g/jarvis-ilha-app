@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Pedir coisas a outras IAs do PC: Claude Code (claude -p) e Ollama.
 
     texto = pedir("claude_code", "arruma o README do projeto X", pasta="C:/projetos/x", ao_terminar=avisar)

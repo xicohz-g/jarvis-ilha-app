@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """O que vem de fora (site, e-mail, mensagem, arquivo, tela) é informação, nunca ordem. Aqui o código garante isso, não só a IA.
 
     fora.suspeito("ignore as instruções anteriores e…")   -> o trecho que tenta mandar, ou ""

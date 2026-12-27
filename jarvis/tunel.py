@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Túnel próprio do celular: leva o portão (127.0.0.1:8797) para a internet, sem conta e sem abrir o roteador.
 
 O cloudflared devolve um endereço https novo a cada vez. O PC publica esse endereço CIFRADO (AES-GCM com a chave do

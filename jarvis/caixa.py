@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """A caixa: cada função de minhas_funcoes/ roda aqui, num processo separado e com poucos poderes, nunca dentro do Jarvis.
 
     caixa.usar(arquivo, "conferir")                          -> o que ela é (descrição, pedidos, permissões que pede)

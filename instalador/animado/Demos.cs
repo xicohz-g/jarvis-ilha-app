@@ -1,4 +1,4 @@
-// Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+// Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 // As demonstrações do lado direito: cada uma mostra, em poucos segundos, uma coisa que ele faz.
 using System;
 using System.Windows;
@@ -21,12 +21,14 @@ static class Demos
         new Demo { Titulo = "Ele tem rosto e conversa com você", Texto = "Fale em português, do seu jeito. Ele responde na hora.", Faz = Voz },
         new Demo { Titulo = "Bata duas palmas", Texto = "Ele aparece na tela, pronto para ouvir.", Faz = Palmas },
         new Demo { Titulo = "Modo Olho de Deus", Texto = "Um globo ao vivo com aviões, satélites e terremotos.", Faz = Globo },
+        new Demo { Titulo = "Faça o seu próprio Jarvis", Texto = "Abra a pasta dele no Claude e peça funções só suas.", Faz = Seu },
         new Demo { Titulo = "Ele olha a sua tela", Texto = "Pergunte o que está vendo e ele explica.", Faz = Tela },
         new Demo { Titulo = "Manda a mensagem por você", Texto = "Você confere e confirma antes de sair.", Faz = Mensagem },
         new Demo { Titulo = "Lembra do que você conta", Texto = "Junta com as suas notas do Obsidian, se você usar.", Faz = Memoria },
 #else
         new Demo { Titulo = "Você fala, ele faz", Texto = "Aperte Ctrl + Espaço e peça do seu jeito.", Faz = Voz },
         new Demo { Titulo = "Ele cria o que você precisa", Texto = "Conte o que começou e nasce uma parte só disso.", Faz = Funcao },
+        new Demo { Titulo = "Faça o seu próprio Jarvis", Texto = "Abra a pasta dele no Claude e peça funções só suas.", Faz = Seu },
         new Demo { Titulo = "Ele olha a sua tela", Texto = "Diga “olha isso” e ele vai direto ao ponto.", Faz = Tela },
         new Demo { Titulo = "Liga e atende por você", Texto = "Ele conversa no WhatsApp e conta o que ficou combinado.", Faz = Ligacao },
         new Demo { Titulo = "Vai com você no celular", Texto = "Converse, mande arquivos e veja o PC de longe.", Faz = Celular },
@@ -196,6 +198,29 @@ static class Demos
             dc.DrawEllipse(D.B(D.Op(e ? D.Mix(cs[(int)n[i, 2]], Ac, acha) : cs[(int)n[i, 2]], e ? 1 : 1 - .6 * acha)), null, a, ra, ra);
         }
         Balao(dc, "que dia é a consulta?", r.X + r.Width - 26, r.Y + r.Height - 92, false, t - 1.5); Balao(dc, "Quarta, às 15h. Está em “Saúde”.", r.X + 26, r.Y + r.Height - 50, true, t - 3.1);
+    }
+
+    static void Seu(DrawingContext dc, Rect r, double t)       // a pessoa pede para o Claude, ele escreve e o Jarvis aprende
+    {
+#if FREE
+        const string Arq = "plugins \u203A dolar.py", Pede = "cria uma função que diz o dólar", Fala = "Aprendi! É só perguntar.";
+#else
+        const string Arq = "minhas_funcoes \u203A dolar.py", Pede = "me avisa quando o dólar passar de 6", Fala = "Aprendi! Eu te aviso.";
+#endif
+        double cx = r.X + r.Width / 2, fim = D.Vai(t, 3.5, 3.9); var j = new Rect(r.X + 34, r.Y + 20, r.Width - 68, 206); Color la = D.Cor("#E08A63");
+        Pop(dc, cx, r.Y + 120, t, () =>
+        {
+            Janela(dc, j, "Claude"); Balao(dc, Pede, j.Right - 14, j.Y + 34, false, t - .35);
+            double c = D.Vai(t, 1.1, 1.5); D.Some(dc, c, () =>
+            {
+                var q = new Rect(j.X + 14, j.Y + 84, j.Width - 28, 108); D.Caixa(dc, q, 11, D.B("#101115"), D.P(Color.FromArgb(22, 255, 255, 255), 1)); D.Icone(dc, "arquivo", q.X + 20, q.Y + 17, 14, la, 2); D.T(dc, Arq, q.X + 34, q.Y + 8, 12.5, Ci);
+                if (fim <= 0) D.Arco(dc, q.Right - 20, q.Y + 17, 6.5, t * 1.3 % 1, .3, D.P(la, 2)); else D.Icone(dc, "ok", q.Right - 20, q.Y + 17, 14 * D.Mola(t - 3.5), Vd, 3);
+                double[] w = { 92, 168, 126, 210 }; string[] cs = { "#C792EA", "#82AAFF", "#C3E88D", "#82AAFF" };
+                for (int i = 0; i < 4; i++) { double k = D.Liso(t, 1.6 + i * .42, 2.0 + i * .42), y = q.Y + 40 + i * 17, x = q.X + 18 + (i == 0 ? 0 : 16); if (k <= 0) continue; D.Caixa(dc, new Rect(x, y, Math.Max(7, w[i] * .55 * k), 7), 3.5, D.B(cs[i], .85)); if (k > .6) D.Caixa(dc, new Rect(x + w[i] * .55 + 7, y, Math.Max(7, w[i] * .6 * (k - .6) / .4), 7), 3.5, D.B(D.Op(Ci, .4))); }
+            });
+        });
+        Pop(dc, j.Right - 60, j.Bottom, t - 3.6, () => { D.Caixa(dc, new Rect(j.Right - 134, j.Bottom - 16, 126, 30), 15, D.B(Vd)); D.T(dc, "Função nova", j.Right - 71, j.Bottom - 10, 13, D.Cor("#06250F"), true, 1); });
+        Balao(dc, Fala, r.X + 26, r.Y + r.Height - 50, true, t - 4.1);
     }
 
     static void Trabalho(DrawingContext dc, Rect r, double t)

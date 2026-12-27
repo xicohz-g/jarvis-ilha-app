@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Regra número um do Jarvis: o ecossistema inteiro é o corpo dele.
 
     ecossistema.REGRA        -> o texto da regra (vai para o cérebro de conversa e para o prompt do Claude)

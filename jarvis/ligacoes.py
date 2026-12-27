@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Ligações de voz do WhatsApp: o Jarvis liga, atende e conversa como assistente virtual.
 
 Não instala nada no PC (nem driver de som, nem o app do WhatsApp). O WhatsApp Web, aberto escondido num Chrome só para isso

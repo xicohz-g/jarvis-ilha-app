@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Iniciativa: quando um trabalho precisa do dono, o Jarvis fala primeiro e já ouve a resposta.
 
     entender_sim_nao("pode mandar")  -> True

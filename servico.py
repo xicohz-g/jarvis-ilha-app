@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Supervisor do Jarvis: abre com o Windows e mantém o núcleo sempre ligado.
 
     pythonw servico.py              roda o supervisor (é o que o Windows abre no logon)

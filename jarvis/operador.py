@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """O "faz pra mim": olha a tela, decide UMA ação, executa, olha de novo, até terminar.
 
     operador.rodar("abre meu canal e diz quantos inscritos tem", ganchos=..., tarefa="ab12")

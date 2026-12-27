@@ -1,4 +1,4 @@
-/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
+/* Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE) */
 /* Coisas que a ilha e o app usam: API, eventos ao vivo e ícones. */
 (function () {
   const api = {

@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Fila de tarefas e aprovações do Jarvis, em SQLite (dados/fila.db). Sobrevive a reinício do PC.
 
 Estados da tarefa:

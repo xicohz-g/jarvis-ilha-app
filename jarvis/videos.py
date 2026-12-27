@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Pôr um vídeo do YouTube para tocar, na hora e sem IA: acha pela pesquisa e abre já tocando.
 
     videos.tocar("lofi")              -> 'Coloquei "Lofi Girl…" para tocar.'      (no navegador dele, com a conta dele)

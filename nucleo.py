@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Núcleo do Jarvis: o processo sem tela que fica sempre ligado (o supervisor servico.py religa se cair).
 
 Escuta só em 127.0.0.1:8795. Tudo pede o token de dados/nucleo.token (header X-Jarvis-Token), menos /saude,

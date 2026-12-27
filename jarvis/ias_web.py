@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Qualquer IA: uma ficha por IA (fichas_ia/*.md + dados/fichas_ia/) e um jeito genérico de conversar pelo navegador.
 
     ias_web.perguntar("chatgpt", "resuma isso…")  -> resposta

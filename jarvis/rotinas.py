@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Tarefas que se repetem: "todo dia útil às 8 abre o e-mail, põe o volume em 30 e me diz o tempo".
 
     montar({"nome": "Trabalho", "hora": "08:00", "dias": "dias úteis", "passos": "abrir: gmail\\npc: volume 30\\nclima"})

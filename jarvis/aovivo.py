@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Cérebro ao vivo do Jarvis Ilha: Gemini Live.
 
 A fala dele vai direto para o Gemini, e a resposta volta já em voz, em pedaços,

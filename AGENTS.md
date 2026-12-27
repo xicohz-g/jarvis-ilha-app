@@ -1,7 +1,7 @@
 # Instruções para a IA que vai mexer neste projeto
 
 Você está no código do **Jarvis Ilha**, um assistente de voz para Windows, em Python, que mora numa ilha no topo da tela.
-Foi criado por **Gabriel Yamashita (@criadoordesites)** para cada pessoa pegar uma cópia e pôr nela as funções que só ela precisa.
+Foi criado por **Gabriel Yamashita** para cada pessoa pegar uma cópia e pôr nela as funções que só ela precisa.
 
 Quem está falando com você provavelmente **não programa**. Faça você mesmo, do começo ao fim, e explique em português simples.
 Não mande a pessoa editar arquivo nem abrir terminal se você consegue fazer.

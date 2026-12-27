@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Projeto: um objetivo grande vira vários trabalhos, com a ordem certa entre eles.
 
     projetos.criar("abrir a loja de camisetas: nome, logo, site e textos do Instagram")

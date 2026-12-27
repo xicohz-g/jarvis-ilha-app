@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Cérebro do Jarvis Ilha: Gemini (grátis) por REST.
 
 Uma chamada faz tudo: ouve o áudio (ou lê o texto), responde curto e diz quais

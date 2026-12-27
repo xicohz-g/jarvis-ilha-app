@@ -1,4 +1,4 @@
-/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
+/* Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE) */
 /* A ilha como lugar: céu na hora e no tempo de verdade, um marco para cada função criada, um barco para cada trabalho andando.
    Usada igual no PC e no celular (test_telas.py exige as duas cópias iguais). */
 (function () {

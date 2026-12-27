@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """As funções que a própria pessoa (ou a IA dela) coloca no Jarvis: cada arquivo .py de minhas_funcoes/ vira uma coisa que ele sabe fazer.
 
 O formato está em minhas_funcoes/LEIA-ME.md. Salvou o arquivo, já vale: não precisa fechar o Jarvis. Uma função com erro não

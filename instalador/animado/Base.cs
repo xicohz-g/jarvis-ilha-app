@@ -1,4 +1,4 @@
-// Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+// Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 // Peças de desenho usadas pela tela do instalador: curvas, formas, texto e o boneco do Jarvis.
 using System;
 using System.Collections.Generic;

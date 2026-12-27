@@ -1,4 +1,4 @@
-/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
+/* Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE) */
 /* Peças iguais no PC e no celular: a ilha, a página de uma função, a lista de funções e "Tudo que eu faço". */
 .cena { position: relative; overflow: hidden; }
 .cena-fundo, .cena-coisas { position: absolute; inset: 0; }

@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """A lousa: o que o Jarvis desenha por cima da tela. O cursor dele, círculos, setas, destaques e bilhetes, e a moldura que avisa que ele está vendo.
 
 Uma janela por monitor, que não recebe clique (só o X de cada bilhete recebe) e não aparece nas fotos da tela. O vazio dela é uma cor-chave

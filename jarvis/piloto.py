@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """O piloto: o Jarvis vendo a tela da pessoa AO VIVO e mexendo nela, ou mostrando onde clicar, enquanto os dois conversam.
 
     p = piloto.comecar("liga o tema escuro do Windows", casa)      # casa = o que ele precisa do servidor (ver Casa)

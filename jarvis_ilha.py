@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Jarvis Ilha — o Jarvis que mora numa ilha no topo da tela.
 
 Duas janelas sem moldura, transparentes, com as páginas de web/:

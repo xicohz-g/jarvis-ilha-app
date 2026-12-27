@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """A mira do modo ao vivo: acha o botão certo pelo NOME que o Windows dá a ele, porque a IA vê a tela rápido mas aponta torto.
 
     mira.achar("Salvar", 610, 40)      -> Alvo(nome="Salvar", x, y, w, h)  ou None    (pontos da tela, em pixels)

@@ -1,4 +1,4 @@
-/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
+/* Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE) */
 /* Configurações do Jarvis: janela própria, aberta pelo item "Configurações" do app. */
 (() => {
   const $ = (s, el = document) => el.querySelector(s);

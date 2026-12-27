@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """O vigia do PC: o que está aberto e pesando, como está a máquina, e aviso só quando algo realmente atrapalha.
 
     vigia.texto_programas()   -> os que mais usam memória e processador

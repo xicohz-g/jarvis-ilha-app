@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Cópia de segurança do que o Jarvis sabe: um .zip por dia em dados/copias, e volta de qualquer uma delas.
 
     copia.fazer("antes de atualizar")   -> {"nome": "2026-12-26_1930_antes-de-atualizar.zip", ...}

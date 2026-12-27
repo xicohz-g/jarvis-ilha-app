@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Quanto do Gemini grátis já foi usado hoje, quem está descansando e as respostas que dá para repetir sem gastar.
 
     cota.livre(chave, modelo)            -> este modelo pode ser chamado agora?

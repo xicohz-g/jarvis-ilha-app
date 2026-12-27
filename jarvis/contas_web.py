@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Google Drive e Outlook pelo navegador do Jarvis: a pessoa entra na conta uma vez e pronto.
 
 Não precisa criar chave nem aplicativo em site nenhum. A senha é digitada pela pessoa, no Chrome, no site da empresa;

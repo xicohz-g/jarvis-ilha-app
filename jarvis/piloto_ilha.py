@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Liga o piloto (piloto.py) na ilha: o que ele mostra, como pede o sim e onde a conversa fica guardada."""
 from __future__ import annotations
 

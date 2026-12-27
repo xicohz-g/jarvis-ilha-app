@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """O navegador do Jarvis: Chrome com perfil próprio (dados/navegador), comandado pelo Playwright.
 
 Tudo do Playwright roda numa thread só (é regra dele); as outras pedem com `fazer(fn)`.

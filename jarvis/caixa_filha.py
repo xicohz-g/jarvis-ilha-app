@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """O lado de dentro da caixa (caixa.py abre este arquivo num processo à parte). Não importa nada do Jarvis de propósito."""
 import ast
 import inspect

@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """As ferramentas do Jarvis e o texto de sistema, num formato só para qualquer cérebro.
 
     lista(ativas)          -> ferramentas no formato neutro

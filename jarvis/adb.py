@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """A "Depuração sem fio" do Android (ADB, a ferramenta do Google): mexer no celular pelo Wi-Fi, sem cabo e sem acessibilidade.
 
     qr()                       -> QR para ler em Opções do desenvolvedor, Depuração sem fio, Parear com QR code

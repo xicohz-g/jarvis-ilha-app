@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """A oficina: o próprio Jarvis, com o Gemini, faz site, app, código, texto, planilha, PDF e pesquisa. Sem o Claude.
 
     oficina.rodar("faz um site para uma padaria", pasta, ganchos)  -> {"ok": True, "resultado": "o que ficou pronto"}

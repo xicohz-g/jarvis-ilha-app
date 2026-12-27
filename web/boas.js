@@ -1,4 +1,4 @@
-/* Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE) */
+/* Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE) */
 /* Boas-vindas: a primeira conversa. Cada passo faz o dia andar na ilha e deixa nela um marco do que a pessoa acabou de ligar. */
 (function () {
   const $ = (s, el = document) => el.querySelector(s), h = J.esc, ic = J.icone;

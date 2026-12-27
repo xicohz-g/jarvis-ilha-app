@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Word, planilha e PDF sem instalar nada: o .docx e o .xlsx são montados aqui, e o PDF sai do Chrome que já está no PC.
 
     documentos.word(Path("proposta.docx"), "# Título\\n- item\\n| a | b |")

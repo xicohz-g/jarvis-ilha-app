@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Orçamento mensal para recursos pagos (APIs, serviços), em US$, guardado em dados/orcamento.json.
 
     orcamento.verificar(0.50)  -> {"ok": True|False, "nivel": "ok"|"aviso"|"passa", "texto": ...}

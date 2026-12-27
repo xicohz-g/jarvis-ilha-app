@@ -1,4 +1,4 @@
-# Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
+# Jarvis Ilha · criado por Gabriel Yamashita · grátis, venda proibida (veja LICENSE)
 """Portão do celular: a única porta que vai para a internet (pelo túnel). 127.0.0.1:8797.
 
 Um WebSocket (/cel) leva tudo: pedidos, avisos ao vivo e voz nos dois sentidos.
