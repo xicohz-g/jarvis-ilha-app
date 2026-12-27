@@ -74,7 +74,7 @@ def test_a_voz_ao_vivo_recebe_a_imagem_e_as_outras_ias_a_descricao(monkeypatch):
     import ferramentas
     import visao
     jpg = cv2.imencode(".jpg", np.zeros((900, 1600, 3), np.uint8))[1].tobytes()
-    monkeypatch.setattr(visao, "capturar", lambda onde="tela": jpg)
+    monkeypatch.setattr(visao, "capturar", lambda onde="tela", tela="": jpg)
     monkeypatch.setattr(visao, "gemini", lambda *a, **k: "uma tela preta")
     monkeypatch.setattr(servidor, "ilha", lambda *a, **k: None)
     v = ferramentas.despachar("ver", {"onde": "tela", "_junto": True}, ao_ferramenta=servidor.ao_ferramenta)

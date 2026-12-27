@@ -9,6 +9,7 @@ import ctypes
 import re
 import threading
 import time
+from types import SimpleNamespace
 
 import cofre
 import maos
@@ -142,7 +143,191 @@ class Web:
             "() => { window.__jv_senhas = [...(window.__jv_senhas || []), ...document.querySelectorAll('input[type=password]')]; }"))
 
 
-MESA = threading.Lock()      # só existe um mouse: quem usa a tela espera a vez; site e IA não esperam
+class _Mesa:
+    """Só existe um mouse: quem usa a tela espera a vez; site e IA não esperam. Vale entre a ilha e o núcleo, que são dois programas:
+    a trava é um arquivo, que o Windows solta sozinho se um deles cair."""
+
+    def __init__(self):
+        self._l, self._f = threading.Lock(), None
+
+    def acquire(self, blocking: bool = True, timeout: float = -1) -> bool:
+        import msvcrt
+
+        import onde
+        fim = time.monotonic() + (timeout if timeout >= 0 else 0 if not blocking else 1e9)
+        if not self._l.acquire(blocking, timeout if blocking else -1):
+            return False
+        try:
+            onde.DADOS.mkdir(parents=True, exist_ok=True)
+            f = open(onde.DADOS / "mouse.lock", "a+b")
+        except OSError:
+            return True                      # sem a pasta dos dados, vale só a trava daqui
+        while True:
+            try:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                self._f = f
+                return True
+            except OSError:
+                if time.monotonic() >= fim:
+                    f.close()
+                    self._l.release()
+                    return False
+                time.sleep(.05)
+
+    def release(self) -> None:
+        f, self._f = self._f, None
+        if f:
+            f.close()
+        self._l.release()
+
+
+MESA = _Mesa()
+
+
+class Celular:
+    """O Android dele, com a mesma mão da janela "Tela do celular". Antes de cada toque confiro o que está embaixo do dedo."""
+    nome = "celular"
+    _vez = threading.Lock()                    # um trabalho por vez no celular
+    PROIBIDO = {"com.android.systemui", "app.jarvis.ilha", "app.jarvis.xis"}      # barra de avisos (o "Sim" do Jarvis mora lá) e o próprio Jarvis
+    _TECLA = {"enter": "enter", "return": "enter", "voltar": "voltar", "back": "voltar", "esc": "voltar", "inicio": "inicio", "home": "inicio",
+              "recentes": "recentes", "apagar": "apagar", "backspace": "apagar"}
+
+    def __init__(self, portao=None):
+        self._p, self._minha, self._campo = portao, False, None
+
+    def _portao(self):
+        import celular_portao
+        p = self._p or celular_portao.ATUAL
+        if not p:
+            raise RuntimeError("a ligação com o celular não está aberta")
+        return p
+
+    def pegar(self, parar=lambda: False) -> None:
+        if not self._portao().espelho.controle():
+            import espelho
+            raise InterruptedError("Não consigo mexer no celular agora. " + espelho.FALTA_TOQUE.replace("Dá para ver, mas falta", "Falta"))
+        while not self._minha:
+            self._minha = self._vez.acquire(timeout=0.5)
+            if not self._minha and parar():
+                raise InterruptedError("Parei, como você pediu.")
+
+    def soltar(self) -> None:
+        if self._minha:
+            self._minha = False
+            self._vez.release()
+
+    def _pedir(self, d: dict, espera: float = 20) -> dict:
+        r = self._portao().comandar(d, espera)
+        if not r.get("feito"):
+            raise RuntimeError(r.get("texto") or "o celular não conseguiu")
+        return r
+
+    def foto(self) -> bytes:
+        import base64
+
+        import cv2
+        import numpy as np
+        import visao
+        jpg = base64.b64decode(self._pedir({"acao": "print", "quieto": True}).get("jpg") or "")
+        img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR) if jpg else None
+        if img is None:
+            raise RuntimeError("a tela do celular não veio")
+        e = self._portao().espelho
+        if e.controle() == "wifi":            # pela Depuração sem fio o toque é em pixels desta imagem
+            e.h, e.w = img.shape[:2]
+        return visao.reduzir(jpg)
+
+    def _mapa(self) -> dict:
+        import json
+        m = json.loads(self._pedir({"acao": "itens"})["texto"])
+        if m.get("bloqueado"):
+            raise RuntimeError("o celular está bloqueado; peça para o dono desbloquear")
+        return m
+
+    def onde(self) -> str:
+        m = self._mapa()
+        return "app na frente: " + (m.get("app") or "?")
+
+    def endereco(self) -> str:
+        return ""
+
+    def _embaixo(self, x, y, m: dict) -> list:
+        """O que o dedo pega nesse ponto, do menor para o maior, só na janela de cima."""
+        x, y = float(x), float(y)
+        ali = [i for i in m.get("itens") or [] if i[2] <= x <= i[4] and i[3] <= y <= i[5]]
+        return sorted((i for i in ali if i[6] == ali[0][6]), key=lambda i: (i[4] - i[2]) * (i[5] - i[3])) if ali else []
+
+    def nome_em(self, x, y) -> str:
+        m = self._mapa()
+        ali = self._embaixo(x, y, m)
+        if (ali[0][6] if ali else m.get("app")) in self.PROIBIDO:
+            raise PermissionError("isso é do próprio Jarvis ou da barra de avisos do celular; só o dono toca aí")
+        import fila
+        if float(y) < 260 and fila.aprovacoes_pendentes():       # o pedido pode estar por cima, num aviso que não aparece no mapa
+            raise PermissionError("tem um pedido esperando o dono no alto da tela; espere ou toque mais embaixo")
+        b = next((i for i in ali if "b" in i[1] or "c" in i[1]), None)
+        dentro = [i[0] for i in m["itens"] if b and i[0] and i[6] == b[6] and i[2] >= b[2] and i[3] >= b[3] and i[4] <= b[4] and i[5] <= b[5]]
+        return " ".join(dict.fromkeys(dentro or [i[0] for i in ali[:2] if i[0]]))[:200]
+
+    def foco(self) -> dict:
+        m = self._mapa()
+        if m.get("app") in self.PROIBIDO:
+            raise PermissionError("essa tela é do próprio Jarvis; só o dono mexe nela")
+        c = next((i for i in m["itens"] if "f" in i[1] and ("c" in i[1] or "s" in i[1])), None)
+        nome = c[0] if c else ""
+        self._campo = c
+        return {"tipo": "password" if c and "s" in c[1] else "textarea" if c else "", "nome": nome[:160], "varias": False, "envia": "", "terminal": False,
+                "ilegivel": c is None, "busca": bool(re.search(r"pesquis|busc|search|procur|explorar", nome, re.I))}
+
+    def _dedo(self, d: dict, espera: float = .7) -> None:
+        self._portao().espelho.dedo(d)
+        time.sleep(espera)
+
+    def clicar(self, x, y, botao="esq", vezes=1) -> None:
+        p = {"x": float(x) / 1000, "y": float(y) / 1000}
+        for i in range(vezes):
+            self._dedo({"a": "segurar" if botao == "dir" else "tocar", **p}, .12 if i + 1 < vezes else .8)
+
+    def digitar(self, texto: str) -> None:
+        if self._campo is None:
+            raise RuntimeError("nenhum campo está aberto; toque nele antes de digitar")
+        self._dedo({"a": "texto", "texto": texto})
+
+    def tecla(self, combo: str) -> None:
+        t = self._TECLA.get((combo or "").strip().lower())
+        if not t:
+            raise ValueError("no celular só tenho enter, voltar, inicio, recentes e apagar")
+        self._dedo({"a": "tecla", "tecla": t})
+
+    def rolar(self, passos: int, x=500, y=500) -> None:
+        x, meio = float(x) / 1000, min(.4, .08 * max(1, abs(int(passos)))) / 2
+        de, para = (.52 + meio, .52 - meio) if int(passos) > 0 else (.52 - meio, .52 + meio)
+        self._dedo({"a": "arrastar", "pontos": [[x, de], [x, para]], "ms": 420}, .9)
+
+    def abrir(self, nome: str) -> None:
+        texto_ok(nome)
+        self._pedir({"acao": "abrir_app", "alvo": nome})
+        time.sleep(1.8)
+
+    def conferir_login(self, login: dict, campo: str) -> str:
+        return "no celular o cofre não preenche"
+
+    def senha_visivel(self) -> bool:
+        return False
+
+    def marcar_senhas(self) -> None:
+        pass
+
+
+_UIA, _UIA_TRAVA, _UIA_VIVO = threading.local(), threading.Lock(), []
+
+
+def _com(comtypes) -> None:
+    try:
+        comtypes.CoInitializeEx(0)           # 0 = várias threads
+    except OSError:
+        pass                                 # esta thread já tinha o COM ligado de outro jeito: serve
 
 
 class Tela:
@@ -155,6 +340,7 @@ class Tela:
         except Exception:
             pass
         self._area = (0, 0, 1920, 1080)
+        self.monitor = ""            # vazio = o monitor onde está a janela da frente
         self._ult = None
 
     def pegar(self, parar=lambda: False) -> None:
@@ -171,7 +357,7 @@ class Tela:
 
     def foto(self) -> bytes:
         import visao
-        jpg, w, h, l, t = maos.print_tela()
+        jpg, w, h, l, t = maos.print_tela(self.monitor or "o da frente")
         self._area = (l, t, w, h)
         return visao.reduzir(jpg)
 
@@ -181,13 +367,26 @@ class Tela:
 
     @staticmethod
     def _uia():
-        import comtypes
-        try:
-            comtypes.CoInitialize()
-        except Exception:
-            pass
-        from pywinauto.uia_defines import IUIA
-        return IUIA()
+        """Um leitor de telas do Windows por thread. O do pywinauto é um só para o programa inteiro e derrubava tudo quando a thread que o criou acabava."""
+        u = getattr(_UIA, "u", None)
+        if u is None:
+            import comtypes
+            import comtypes.client
+            with _UIA_TRAVA:
+                if not _UIA_VIVO:            # alguém precisa ficar vivo segurando o COM; senão ele desmonta quando a última thread sai
+                    pronto = threading.Event()
+
+                    def segurar():
+                        _com(comtypes)
+                        pronto.set()
+                        threading.Event().wait()
+                    _UIA_VIVO.append(threading.Thread(target=segurar, daemon=True, name="com"))
+                    _UIA_VIVO[0].start()
+                    pronto.wait(5)
+                _com(comtypes)
+                dll = comtypes.client.GetModule("UIAutomationCore.dll")
+                u = _UIA.u = SimpleNamespace(UIA_dll=dll, iuia=comtypes.client.CreateObject(dll.CUIAutomation, interface=dll.IUIAutomation))
+        return u
 
     def onde(self) -> str:
         j = next((j for j in maos._sis.janelas() if j["frente"]), None)

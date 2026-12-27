@@ -27,11 +27,12 @@ class Avisos(private val ctx: Context) {
 
     private fun acao(t: String, p: PendingIntent) = Notification.Action.Builder(null, t, p)
 
-    fun fixa(titulo: String, texto: String, falando: Boolean): Notification = Notification.Builder(ctx, "ligacao")
+    fun fixa(titulo: String, texto: String, falando: Boolean, mostrando: Boolean = false): Notification = Notification.Builder(ctx, "ligacao")
         .setSmallIcon(R.drawable.ic_olhos).setContentTitle(titulo).setContentText(texto).setOngoing(true).setShowWhen(false)
         .setContentIntent(abrir()).setColor(0xFF5CE1FF.toInt()).setCategory(Notification.CATEGORY_SERVICE)
         .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
-        .addAction(acao(if (falando) "Encerrar conversa" else "Falar", botao(if (falando) "calar" else "falar", "")).build()).build()
+        .addAction(acao(if (falando) "Encerrar conversa" else "Falar", botao(if (falando) "calar" else "falar", "")).build())
+        .apply { if (mostrando) addAction(acao("Parar de mostrar", botao("parar_tela", "")).build()) }.build()
 
     fun pedido(a: JSONObject) {
         val id = a.optString("id"); val tipo = a.optString("tipo")
@@ -59,6 +60,12 @@ class Avisos(private val ctx: Context) {
         val p = PendingIntent.getActivity(ctx, 77, Intent(ctx, Tela::class.java).setAction("app.jarvis.ilha.FALAR").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         nm.notify("falar", 5, base("sim", "Toque para falar", x).setContentIntent(p).setTimeoutAfter(20_000).build())
+    }
+
+    /** O PC quer ver a tela: o toque abre a pergunta do próprio Android. */
+    fun pedirTela() {
+        val p = PendingIntent.getActivity(ctx, 78, Intent(ctx, Mostrar::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        nm.notify("tela", 8, base("sim", "Mostrar a tela no PC?", "Toque para ver a pergunta do Android.").setContentIntent(p).setTimeoutAfter(60_000).build())
     }
 
     /** Lembrete marcado no PC (ou de uma função) chega aqui também. */

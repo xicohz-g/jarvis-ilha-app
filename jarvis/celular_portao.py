@@ -7,8 +7,11 @@ Um WebSocket (/cel) leva tudo: pedidos, avisos ao vivo e voz nos dois sentidos.
     {t:"pedir", i, r:"rota", d:{…}} -> {t:"resp", i, ok, d|erro}
     {t:"ev", e:"tarefa|aprovacao|…", d}        {t:"voz", e:"fase|legenda|resposta|vazio|erro|fim", …}
     PC -> {t:"comando", i, acao, …}            celular -> {t:"feito", i, ok, texto}   foto: binário [4][i, 2 bytes] jpeg, antes do "feito"
-    {t:"vivo", fonte:"tela|camera", on}        quadro: binário [5][n] jpeg; o celular confirma {t:"vivo", ok:n} e só então sai o próximo
+    {t:"vivo", fonte:"tela|camera", on, tela}  tela = id do monitor, "todas" ou nada (principal); {t:"vivo", trocar:id} muda sem parar
+    {t:"ev", e:"telas", d:{lista, atual}}      ligou, tirou ou mudou um monitor            quadro: binário [5][n] jpeg; o celular confirma {t:"vivo", ok:n} e só então sai o próximo
     {t:"mao", a:"mover|clicar|…", x, y}        o dedo dele é o mouse do PC (x e y de 0 a 1); só com a digital, que vale 30 minutos
+    {t:"camera"} e o binário [7][n]  a câmera DELE ao vivo no PC (espelho.py, classe Camera)
+    {t:"espelho"} {t:"dedo"} e o binário [6][n]  a tela DELE no PC, com o mouse do PC mexendo (espelho.py)
     binário: [1][s] µ-law 16 kHz (microfone) · [2][s] µ-law 24 kHz (voz do Jarvis) · [3][s] mp3 inteiro
     s = número da fala: o que sobrou de uma fala interrompida é descartado
 A chave do aparelho nunca viaja. Arquivos usam bilhete de 10 minutos: /b/<bilhete>, /v/<bilhete>/ (prévia), /subir/<bilhete>.
@@ -25,6 +28,7 @@ import mimetypes
 import os
 import re
 import secrets
+import shutil
 import socket
 import struct
 import threading
@@ -37,10 +41,12 @@ import numpy as np
 from aiohttp import WSMsgType, web
 
 import cofre
+import espelho
 import fila
 import gerente
 import onde
 import registro
+import telas
 import tunel
 
 ATUAL: "Portao | None" = None        # quem está neste processo (o núcleo roda como __main__, não dá para importar de lá)
@@ -330,6 +336,7 @@ class Cliente:
         self.liberado = 0.0
         self.entrou = time.time()
         self.vivo: "Vivo | None" = None
+        self.tela = ""                   # o monitor que ele está vendo e onde o dedo dele mexe ("" = principal)
 
     async def json(self, d: dict):
         try:
@@ -354,8 +361,9 @@ class Vivo:
         self.c, self.fonte, self.on = cliente, fonte, True
         self.n, self.largura, self.q = 0, 1280, 62
         self.chegou = asyncio.Event()
-        self.um = ThreadPoolExecutor(1)          # mss e a câmera só funcionam na thread que os abriu
-        self._cam = self._mss = self._antes = None
+        self.um = ThreadPoolExecutor(1)          # o capturador e a câmera só funcionam na thread que os abriu
+        self._cam = self._antes = None
+        self._mon, self._mon_t = None, 0.0
         self.tarefa = asyncio.create_task(self._rodar())
 
     def _quadro(self) -> bytes | None:
@@ -370,18 +378,15 @@ class Vivo:
             if not ok:
                 raise RuntimeError("A webcam não mandou imagem.")
         else:
-            import mss
-            if self._mss is None:
-                self._mss = mss.mss()
-            m = self._mss.monitors[1]
-            img = np.asarray(self._mss.grab(m))[:, :, :3]
+            m = self._monitor()
+            img = telas.foto(m)
             mini = img[::24, ::24].copy()
             p = _cursor()
-            if self._antes is not None and p == self._antes[1] and np.array_equal(mini, self._antes[0]):
+            if self._antes is not None and p == self._antes[1] and mini.shape == self._antes[0].shape and np.array_equal(mini, self._antes[0]):
                 return None                      # nada mudou: não gasta internet
             self._antes = (mini, p)
             img = img.copy()
-            x, y = p[0] - m["left"], p[1] - m["top"]
+            x, y = p[0] - m["x"], p[1] - m["y"]
             seta = np.array([[x, y], [x, y + 22], [x + 6, y + 17], [x + 16, y + 16]], np.int32)
             cv2.fillPoly(img, [seta], (255, 255, 255), cv2.LINE_AA)
             cv2.polylines(img, [seta], True, (0, 0, 0), 1, cv2.LINE_AA)
@@ -389,6 +394,19 @@ class Vivo:
         if w > self.largura:
             img = cv2.resize(img, (self.largura, h * self.largura // w), interpolation=cv2.INTER_AREA)
         return cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, self.q])[1].tobytes()
+
+    def _monitor(self) -> dict:
+        """O monitor escolhido, conferido a cada segundo: se tirarem da tomada, passa para o principal em vez de cair."""
+        if self._mon is None or time.time() - self._mon_t > 1:
+            self._mon, self._mon_t = telas.ou_principal(self.c.tela), time.time()
+        return self._mon
+
+    def trocar(self) -> None:
+        self._mon = self._antes = None
+
+    @property
+    def maximo(self) -> int:
+        return 2560 if self.c.tela == telas.TODAS else 1600
 
     async def _rodar(self):
         loop = asyncio.get_running_loop()
@@ -408,8 +426,8 @@ class Vivo:
                 foi = time.time() - t0
                 if foi > 0.45 and self.largura > 640:
                     self.largura, self.q = max(640, self.largura - 160), max(38, self.q - 6)
-                elif foi < 0.16 and self.largura < 1600:
-                    self.largura, self.q = min(1600, self.largura + 80), min(72, self.q + 2)
+                elif foi < 0.16 and self.largura < self.maximo:
+                    self.largura, self.q = min(self.maximo, self.largura + 80), min(72, self.q + 2)
                 await asyncio.sleep(max(0.0, 0.075 - foi))
         except asyncio.CancelledError:
             pass
@@ -425,8 +443,7 @@ class Vivo:
     def _largar(self):
         if self._cam is not None:
             self._cam.release()
-        if self._mss is not None:
-            self._mss.close()
+        telas.largar()
 
     def parar(self):
         self.on = False
@@ -441,22 +458,20 @@ def _cursor() -> tuple[int, int]:
     return p.x, p.y
 
 
-def _monitor() -> tuple[int, int, int, int]:
-    import mss
-    with mss.mss() as s:
-        m = s.monitors[1]
-        return m["left"], m["top"], m["width"], m["height"]
+def _monitor(tela: str = "") -> tuple[int, int, int, int]:
+    m = telas.ou_principal(tela)
+    return m["x"], m["y"], m["w"], m["h"]
 
 
 MONITOR = _monitor      # testes trocam
 
 
-def mao(d: dict) -> None:
-    """Um gesto do dedo dele vira mouse ou teclado."""
+def mao(d: dict, tela: str = "") -> None:
+    """Um gesto do dedo dele vira mouse ou teclado, no monitor que ele está vendo."""
     import maos
     a = d.get("a")
     if "x" in d and "y" in d:
-        l, t, w, h = MONITOR()
+        l, t, w, h = MONITOR(tela)
         x, y = (min(1.0, max(0.0, float(d[k]))) for k in ("x", "y"))
         maos._sis.mouse(l + round(x * (w - 1)), t + round(y * (h - 1)))
     if a == "clicar":
@@ -497,6 +512,9 @@ class Portao:
         self._ordens: dict[int, dict] = {}       # comando mandado ao celular esperando o "feito"
         self._num = 0
         self._dedo = ThreadPoolExecutor(1)       # um gesto de cada vez, na ordem em que chegaram
+        self.espelho = espelho.Espelho(self)
+        self.camera = espelho.Camera(self)
+        self._pareando: dict = {}                # a Depuração sem fio sendo ligada agora
 
     # ---------- ligar ----------
     def iniciar(self) -> "Portao":
@@ -507,6 +525,7 @@ class Portao:
         global ATUAL
         ATUAL = self
         threading.Thread(target=self._ouvir_ilha, daemon=True, name="portao-ilha").start()
+        threading.Thread(target=telas.vigiar, args=(self._mudou_tela, self._parar), daemon=True, name="portao-telas").start()
         return self
 
     def desligar(self) -> None:
@@ -559,6 +578,21 @@ class Portao:
             d = self._curta(d)
         self.loop.call_soon_threadsafe(lambda: [asyncio.ensure_future(c.json({"t": "ev", "e": tipo, "d": d}))
                                                 for c in list(self.clientes)])
+
+    def _telas(self, c: Cliente) -> dict:
+        ms = telas.listar()
+        atual = c.tela if c.tela == telas.TODAS or any(m["id"] == c.tela for m in ms) else ms[0]["id"]
+        return {"lista": telas.para_tela(ms), "atual": atual}
+
+    def _mudou_tela(self, ms: list[dict], o_que: str) -> None:
+        """Ligaram, tiraram ou trocaram um monitor: quem está vendo recebe a lista nova na hora."""
+        for c in list(self.clientes):
+            if c.tela and c.tela != telas.TODAS and not any(m["id"] == c.tela for m in ms):
+                c.tela = ""
+            if c.vivo:
+                c.vivo.trocar()
+            if self.loop:
+                asyncio.run_coroutine_threadsafe(c.json({"t": "ev", "e": "telas", "d": {**self._telas(c), "mudou": o_que}}), self.loop)
 
     def _ouvir_ilha(self):
         """O que nasce na ilha (envio esperando sim, conversa no PC) também aparece no celular."""
@@ -643,6 +677,10 @@ class Portao:
                         o = self._ordens.get(int.from_bytes(m.data[1:3], "big"))
                         if o and o["c"] is c:
                             o["jpg"] = bytes(m.data[3:])
+                    elif len(m.data) > 3 and m.data[0] == 6:
+                        self.espelho.quadro(c, m.data[1], bytes(m.data[2:]))
+                    elif len(m.data) > 3 and m.data[0] == 7:
+                        self.camera.quadro(c, m.data[1], bytes(m.data[2:]))
                 elif m.type == WSMsgType.TEXT:
                     d = json.loads(m.data)
                     if d.get("t") == "voz":
@@ -652,7 +690,7 @@ class Portao:
                     elif d.get("t") == "feito":
                         o = self._ordens.get(d.get("i"))
                         if o and o["c"] is c:
-                            o.update(feito=d.get("ok") is True, texto=str(d.get("texto") or "")[:6000])
+                            o.update(feito=d.get("ok") is True, texto=str(d.get("texto") or "")[:o["max"]])
                             o["fim"].set()
                     elif d.get("t") == "mao":
                         self._mao(c, d)
@@ -660,6 +698,12 @@ class Portao:
                         await self._vivo(c, d)
                     elif d.get("t") == "sobre":
                         c.sobre = {k: d.get(k) for k in ("bateria", "carregando", "versao", "permissoes")}
+                        self.espelho.entrou(c)
+                        self.camera.entrou(c)
+                    elif d.get("t") == "espelho":
+                        self.espelho.aviso(c, d)
+                    elif d.get("t") == "camera":
+                        self.camera.aviso(c, d)
                     elif d.get("t") == "diag":
                         c.diag = {k: d.get(k) for k in ("fonte", "quadros", "pico", "servico", "tela", "tentativas", "erro")}
                     elif d.get("t") == "recado":
@@ -668,6 +712,8 @@ class Portao:
             registro.anotar("erro", f"celular: {str(e)[:120]}")
         finally:
             self.clientes.discard(c)
+            self.espelho.saiu(c)
+            self.camera.saiu(c)
             if c.vivo:
                 c.vivo.parar()
             for o in list(self._ordens.values()):
@@ -691,12 +737,27 @@ class Portao:
     def comandar(self, d: dict, espera: float = 25) -> dict:
         """De qualquer thread: manda a ordem para o celular dele e espera a resposta. {feito, texto, jpg?}"""
         cs = sorted(self.clientes, key=lambda c: (c.voz is not None, c.entrou), reverse=True)
+        acao = d.get("acao")
+        if acao in espelho.PRIMEIRO_WIFI and espelho.adb.aparelho() or acao not in espelho.PRIMEIRO_WIFI and (
+                not cs or acao not in espelho.SEM_APP and not (cs[0].sobre.get("permissoes") or {}).get("tela")):
+            if acao == "fechar_app" and cs and cs[0].sobre and "pacote" not in d:       # o app sabe o nome técnico certo
+                try:
+                    r = self.comandar({"acao": "pacote", "alvo": d.get("alvo")}, 6)
+                except RuntimeError:
+                    r = {}
+                d = {**d, **({"pacote": r["texto"]} if r.get("feito") else {})}
+            r = espelho.pelo_wifi(d)          # sem o "Mexer na tela" do app, a Depuração sem fio alcança
+            if r:
+                registro.anotar("celular_comando", d.get("acao", ""), ok=True, via="wifi")
+                return {**r, **({"jpg": base64.b64encode(r["jpg"]).decode()} if r.get("jpg") else {})}
         if not cs or not self.loop:
             raise RuntimeError("O celular não está ligado a mim agora. Abra o app Jarvis nele")
         c = cs[0]
         if not c.sobre:
             raise RuntimeError("O app do celular é antigo. Instale o Jarvis 2.0 nele")
         d = dict(d)
+        if acao == "foto" and self.camera.aovivo():       # "olha isso" com a câmera ao vivo: é o que ele está vendo aqui
+            d["frente"] = d.get("frente") is True or self.camera.frente
         if d.get("arquivo"):
             arq = Path(d.pop("arquivo"))
             if not arq.is_file():
@@ -705,11 +766,15 @@ class Portao:
             d.update(acao="baixar", nome=nome, caminho=f"/b/{self._bilhete(tipo='arquivo', arq=str(arq), nome=nome)}")
         self._num = self._num % 60000 + 1
         i = self._num
-        o = self._ordens[i] = {"c": c, "fim": threading.Event()}
+        o = self._ordens[i] = {"c": c, "fim": threading.Event(), "max": 200_000 if acao == "itens" else 6000}
         try:
             asyncio.run_coroutine_threadsafe(c.json({**d, "t": "comando", "i": i}), self.loop)
             if not o["fim"].wait(espera) or "feito" not in o:
                 raise RuntimeError("O celular não respondeu a tempo")
+            if not o["feito"] and o["texto"].startswith("Não sei fazer isso"):       # 27/12: app velho com Jarvis novo, e o erro não dizia
+                o["texto"] = f"O app do celular é antigo ({c.sobre.get('versao') or '?'}) e ainda não faz isso. Instale o app novo nele."
+            if acao == "pegar_arquivo" and o["feito"]:       # o app subiu para "recebidos" e disse o nome
+                o["texto"] = f"Trouxe {self._guardar(o['texto'])} para o PC, em Downloads, na pasta Do celular."
             registro.anotar("celular_comando", d.get("acao", ""), ok=o["feito"], por=None if o["feito"] else o["texto"][:160])
             return {"feito": o["feito"], "texto": o["texto"], **({"jpg": base64.b64encode(o["jpg"]).decode()} if o.get("jpg") else {})}
         finally:
@@ -727,7 +792,7 @@ class Portao:
 
         def fazer():
             try:
-                mao(d)
+                mao(d, c.tela)
             except Exception as e:  # noqa: BLE001
                 asyncio.run_coroutine_threadsafe(c.json({"t": "aviso", "texto": str(e)[:160]}), self.loop)
         self._dedo.submit(fazer)
@@ -737,6 +802,16 @@ class Portao:
             if c.vivo and d["ok"] == c.vivo.n:
                 c.vivo.chegou.set()
             return
+        if "tela" in d or "trocar" in d:
+            try:
+                c.tela = (await asyncio.to_thread(telas.achar, str(d.get("trocar") or d.get("tela") or "")))["id"]
+            except ValueError:
+                c.tela = ""
+            await c.json({"t": "ev", "e": "telas", "d": await asyncio.to_thread(self._telas, c)})
+            if "trocar" in d:
+                if c.vivo:
+                    c.vivo.trocar()
+                return
         if c.vivo:
             c.vivo.parar()
             c.vivo = None
@@ -1034,7 +1109,7 @@ class Portao:
         import psutil
         r = {"nome": os.environ.get("COMPUTERNAME", "PC"), "cpu": round(psutil.cpu_percent(0.2)),
              "memoria": round(psutil.virtual_memory().percent), "disco": round(psutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\").percent),
-             "ligado_desde": psutil.boot_time()}
+             "ligado_desde": psutil.boot_time(), "telas": self._telas(c)}
         try:
             r["volume"], r["mudo"] = maos._sis.volume()
         except Exception:
@@ -1051,8 +1126,35 @@ class Portao:
     def r_tela(self, d, c):
         import maos
         import visao
-        jpg = visao.reduzir(maos.print_tela()[0], 1600 if d.get("grande") else 1000, 72)
+        jpg = visao.reduzir(maos.print_tela(str(d.get("tela") or ""))[0], 1600 if d.get("grande") else 1000, 72)
         return {"jpg": base64.b64encode(jpg).decode()}
+
+    def _guardar(self, nome: str) -> str:
+        """Do que chegou para a pasta dele. Nada é trocado por cima."""
+        import celular_mao
+        arq = Path(self._anexos([nome])[0])
+        celular_mao.PASTA_CEL.mkdir(parents=True, exist_ok=True)
+        base = d = celular_mao.PASTA_CEL / re.sub(r"^\d{8}-\d{6}-[0-9a-f]{4}-", "", arq.name)
+        i = 2
+        while d.exists():
+            d, i = base.with_stem(f"{base.stem} ({i})"), i + 1
+        shutil.move(str(arq), str(d))
+        return d.name
+
+    def r_guardar(self, d, c):
+        """Mandou do celular só para ficar no PC, sem virar trabalho."""
+        return {"nome": self._guardar(str(d.get("arquivo") or ""))}
+
+    def r_memoria(self, d, c):
+        """O que o Jarvis sabe dele: ver, procurar e apagar pelo celular."""
+        import memoria
+        if d.get("apagar"):
+            memoria.apagar(str(d["apagar"]))
+        q = str(d.get("q") or "").strip()[:200]
+        l = memoria.procurar(q, 20, marcar=False) if q else memoria.listar(limite=80)
+        n = memoria.contar()
+        return {"areas": [{"id": k, "nome": v, "n": n.get(k, 0)} for k, v in memoria.AREAS.items()],
+                "itens": [{"id": m["id"], "area": m["area"], "texto": m["texto"][:400]} for m in l]}
 
     def r_olhar(self, d, c):
         import visao
@@ -1067,7 +1169,7 @@ class Portao:
 
     ROTAS = {
         "inicio": r_inicio, "tarefa": r_tarefa, "nova": r_nova, "aprovar": r_aprovar, "arquivo": r_arquivo,
-        "cofre": r_cofre, "notas": r_notas, "ias": r_ias, "pc": r_pc, "pc_acao": r_pc_acao, "tela": r_tela, "olhar": r_olhar,
+        "cofre": r_cofre, "notas": r_notas, "memoria": r_memoria, "guardar": r_guardar, "ias": r_ias, "pc": r_pc, "pc_acao": r_pc_acao, "tela": r_tela, "olhar": r_olhar,
         "afazer": r_afazer, "funcoes": r_funcoes, "liberar": r_liberar, "mao": r_mao,
         "vivo": lambda s, d, c: {"livre": s._livre(c)}, "eu": lambda s, d, c: _ilha("/api/eu", timeout=40),
         "conversa": lambda s, d, c: {"conversa": s._conversa(_ilha_estado())},
@@ -1078,6 +1180,15 @@ class Portao:
         "subir": lambda s, d, c: {"caminho": "/subir/" + s._bilhete(tipo="subir", nome=_limpo(str(d.get("nome") or "arquivo")))},
         "sair": lambda s, d, c: tirar_aparelho(c.ap["id"]) or {},
     }
+
+    def parar_tudo(self) -> None:
+        """Parada geral: ninguém mais mexe no PC pelo celular nem vê tela ou câmera até pedir de novo."""
+        self.espelho.parar()
+        self.camera.parar()
+        for c in list(self.clientes):
+            c.liberado = 0.0
+            if c.vivo:
+                c.vivo.parar()
 
     # ---------- tela do PC ----------
     def situacao(self) -> dict:
@@ -1107,10 +1218,72 @@ class Portao:
             pagina = f"{self.tunel.url}/baixar#i={ap['id']}&k={ap['chave']}" if self.tunel.url and self.app_pronto() else ""
             return {"ok": True, "link": link, "pagina": pagina, "qr": _qr(pagina or link), "id": ap["id"],
                     "vale": PAREAR_VALE, **self.situacao()}
+        elif a in ("dedo", "espelhar", "camera", "sem_fio"):
+            return {"ok": True, **getattr(self, "_a_" + a)(c)}
         elif a == "tirar":
             tirar_aparelho(str(c.get("id")))
             self._derrubar(str(c.get("id")))
         return {"ok": True, **self.situacao()}
+
+    # ---------- a tela dele no PC ----------
+    def _a_dedo(self, c: dict) -> dict:
+        return self.espelho.dedo(c.get("d") or {})
+
+    def _a_espelhar(self, c: dict) -> dict:
+        if c.get("fechar"):
+            self.espelho.parar()
+            return {}
+        return self.espelho.pedir_de_novo()
+
+    def _a_camera(self, c: dict) -> dict:
+        if c.get("fechar"):
+            self.camera.parar()
+            return {}
+        return self.camera.mudar(c)
+
+    def _a_sem_fio(self, c: dict) -> dict:
+        """Ligar a Depuração sem fio (o QR do Android), liberar tudo de uma vez e instalar o app completo sem cabo."""
+        import adb
+        o, p = c.get("o"), self._pareando
+        if o == "qr":
+            if p.get("parar"):
+                p["parar"].set()
+            adb.baixar_exe()
+            q, parar = adb.qr(), threading.Event()
+            p = self._pareando = {"parar": parar, "estado": "esperando", "erro": ""}
+
+            def esperar():
+                try:
+                    a = adb.esperar_qr(q, parar)
+                    p.update(estado="ligado", modelo=a["modelo"])
+                    registro.anotar("celular_sem_fio", a["modelo"])
+                except Exception as e:  # noqa: BLE001
+                    p.update(estado="erro", erro=str(e)[:200])
+            threading.Thread(target=esperar, daemon=True, name="sem-fio").start()
+            return {"qr": _qr(q["texto"])}
+        if o == "codigo":
+            adb.baixar_exe()
+            return {"modelo": adb.parear_codigo(str(c.get("codigo") or ""), str(c.get("endereco") or ""))["modelo"]}
+        if o == "parar":
+            if p.get("parar"):
+                p["parar"].set()
+            self._pareando = {}
+        elif o == "desligar":
+            adb.desligar()
+            self._pareando = {}
+        elif o in ("liberar", "instalar"):
+            a = adb.aparelho(novo=True)
+            if not a:
+                raise RuntimeError("o celular não está ligado pela Depuração sem fio")
+            if o == "instalar":
+                apk = self.app_pronto(APKS[1])
+                if not apk:
+                    raise RuntimeError("o app completo não veio junto com este Jarvis")
+                adb.instalar(a["serial"], apk)
+            feito = adb.preparar(a["serial"])
+            registro.anotar("celular_liberado_sem_fio", ", ".join(feito))
+            return {"feito": feito}
+        return {"par": {k: p.get(k, "") for k in ("estado", "erro")}, **self.espelho.situacao()}
 
     def _derrubar(self, aid: str = "") -> None:
         if self.loop:

@@ -18,7 +18,7 @@
     { id: "memoria", nome: "Memória", icone: "rede", desc: "Suas notas do Obsidian e o que você me contou. É daqui que eu respondo sobre você.", fala: "o que eu anotei sobre a viagem?" },
     { id: "afazer", nome: "A fazer", icone: "lista", desc: "Suas tarefas e o que eu vou te lembrar.", fala: "me lembra de beber água em 20 minutos" },
     { id: "rotinas", nome: "Rotinas", icone: "raio", desc: "Uma frase ou um horário e eu faço várias coisas de uma vez.", fala: "bom dia (roda a rotina)" },
-    { id: "celular", nome: "Celular", icone: "celular", desc: "Seu celular daqui: câmera, tela, mensagens e arquivos.", fala: "olha isso pelo celular" },
+    { id: "celular", nome: "Celular", icone: "celular", desc: "Seu celular daqui: câmera, tela, mensagens e arquivos.", fala: "mostra a câmera do celular no PC" },
     { id: "eu", nome: "Tudo que eu faço", icone: "olho", desc: "O que você pode pedir, o que ainda falta ligar e o que falhou.", fala: "o que você sabe fazer?" },
   ];
   const P = Object.fromEntries(PAGINAS.map((p) => [p.id, p]));
@@ -57,6 +57,8 @@
   }
   let animando = null;
   window.abrirJanela = (pagina) => {
+    if (pagina === "espelho") { pagina = "celular"; setTimeout(() => Espelho.abrir(), 500); }
+    if (pagina === "camera" || pagina === "camera-frente") { const f = pagina !== "camera"; pagina = "celular"; setTimeout(() => Espelho.camera(f), 500); }
     if (pagina === "boas") { pagina = ""; setTimeout(() => boasVindas(true), 500); }
     if (pagina && pagina !== S.pagina) ir(pagina);
     if (animando) animando.cancel();
@@ -290,17 +292,18 @@
     montar(el) {
       this.luz = false; this.ver(); this.rel = setInterval(() => this.ver(), 5000);
       el.onclick = async (e) => {
-        const b = e.target.closest("[data-mao],[data-tira],[data-foto],#cel-par,#cel-volta"); if (!b) return;
+        if (e.target.closest("[data-ao-vivo]")) return Espelho.abrir();
+        if (e.target.closest("[data-camera]")) return Espelho.camera();
+        const b = e.target.closest("[data-mao],[data-foto],#cel-par,#cel-volta"); if (!b) return;
         if (b.id === "cel-volta") { this.largar(); return this.ver(); }
         if (b.id === "cel-par") { this.tem = null; this.outro = true; return this.ver(); }
         if (b.dataset.foto) return this.mostra(b.dataset.foto);
         if (b.disabled) return; b.disabled = true;
-        const q = b.dataset.tira, m = MAO[b.dataset.mao]; let v = m && m[3];
-        if (m && m[0] === "lanterna") { this.luz = !this.luz; v = { valor: this.luz ? "sim" : "nao" }; }
-        if (q) this.resp(q === "foto" ? "Abrindo a câmera do celular…" : "Pegando a tela do celular…");
-        const r = await J.api.post("/api/celular_mao", q ? { acao: q } : { acao: m[0], ...v }).catch(() => ({}));
+        const m = MAO[b.dataset.mao]; let v = m[3];
+        if (m[0] === "lanterna") { this.luz = !this.luz; v = { valor: this.luz ? "sim" : "nao" }; }
+        const r = await J.api.post("/api/celular_mao", { acao: m[0], ...v }).catch(() => ({}));
         b.disabled = false; if (!r.ok) return this.resp(r.erro || "O celular não respondeu.");
-        if (r.foto) { this.resp(""); await this.fotos(); this.mostra(r.foto); } else this.resp(r.texto);
+        this.resp(r.texto);
       };
       el.onsubmit = async (e) => {
         if (e.target.id !== "cel-manda") return; e.preventDefault(); const i = $("input", e.target), x = i.value.trim(); if (!x) return;
@@ -308,10 +311,10 @@
         const r = await J.api.post("/api/celular_mao", link ? { acao: "mandar_link", alvo: x } : arq ? { acao: "mandar_arquivo", alvo: x } : { acao: "mandar_texto", texto: x }).catch(() => ({}));
         if (r.ok) i.value = ""; this.resp(r.ok ? r.texto : r.erro || "O celular não respondeu.");
       };
-      this.fotos();
+      this.fotos(); document.addEventListener("foto-nova", this.nova = () => this.fotos());
     },
-    largar() { this.lig?.sair(); this.lig = null; this.outro = false; this.tem = null; },
-    sair() { clearInterval(this.rel); this.largar(); const el = $("#pagina"); el.onclick = el.onsubmit = null; },
+    largar() { this.lig?.sair(); this.lig = null; this.sf?.sair(); this.sf = null; this.outro = false; this.tem = null; },
+    sair() { clearInterval(this.rel); document.removeEventListener("foto-nova", this.nova); this.largar(); Espelho.fechar(); const el = $("#pagina"); el.onclick = el.onsubmit = null; },
     resp(t) { const x = $("#cel-resp"); if (x) x.textContent = t || ""; },
     mostra(n) { const f = document.createElement("div"); f.className = "dialogo-fundo"; f.innerHTML = `<img class="foto-grande" src="/fotos/${encodeURIComponent(n)}" alt="Foto do celular">`; f.onclick = () => f.remove(); $("#janela").appendChild(f); },
     async fotos() { const r = await J.api.get("/api/fotos").catch(() => ({})), x = $("#cel-fotos"); this.fs = r.fotos || this.fs || []; if (x) x.innerHTML = this.fs.map((f) => `<button data-foto="${h(f.nome)}" aria-label="Abrir foto"><img loading="lazy" src="/fotos/${encodeURIComponent(f.nome)}" alt=""></button>`).join("") || `<p class="sub">As fotos do “Jarvis, olha isso” aparecem aqui. Elas ficam em Imagens\\Jarvis e nunca na galeria do celular.</p>`; },
@@ -328,14 +331,15 @@
       if (chave === this.tem) return; this.tem = chave;
       const era = $("#cel-manda input")?.value || "";
       el.innerHTML = `<div class="cel-topo"><div class="cel-tela ${a.online ? "on" : ""}"><b>${s.bateria != null && a.online ? s.bateria + "%" : "–"}</b><span>${a.online ? (s.carregando ? "carregando" : "de bateria") : "longe"}</span></div><div><h2>${h(a.nome || "Celular")}</h2><p class="sub">${a.online ? "Ligado comigo agora." : "Sem ligação agora. Abra o app no celular."}</p>
-          <div class="chips" style="margin-top:12px"><button class="botao" data-tira="foto" ${a.online ? "" : "disabled"}>${ic("olho")} Ver pela câmera</button><button class="botao sec" data-tira="print" ${a.online && !falta.includes("tela") ? "" : "disabled"}>${ic("celular")} Ver a tela dele</button></div></div></div>
+          <div class="chips" style="margin-top:12px"><button class="botao" data-camera ${a.online ? "" : "disabled"}>${ic("camera")} Câmera ao vivo</button><button class="botao sec" data-ao-vivo>${ic("celular")} Mexer nele daqui</button></div></div></div>
         <div class="chips" style="margin:20px 0 0">${MAO.map(([, i, t], k) => `<button class="botao sec" data-mao="${k}" ${a.online ? "" : "disabled"}>${ic(i)} ${t}</button>`).join("")}</div>
         <form id="cel-manda" class="linha-campo" style="margin-top:14px"><input class="campo" placeholder="Mande um texto, um link ou o nome de um arquivo" aria-label="Mandar para o celular" value="${h(era)}"><button class="botao sec" ${a.online ? "" : "disabled"}>${ic("enviar")} Mandar</button></form>
         <p class="cel-resp" id="cel-resp"></p>
         ${pedir.length ? `<p class="sub">Falta ligar no celular: ${pedir.map((k) => LIB[k].toLowerCase()).join(", ")}. No app, toque no botão de ajustes e em “Este celular”.</p>` : ""}
+        <div id="cel-sem-fio"></div>
         <h3 class="tit">Fotos que ele me mandou</h3><div id="cel-fotos" class="cel-fotos"></div>
         <p class="sub" style="margin-top:20px"><button class="link" id="cel-par">Conectar outro celular</button></p>`;
-      this.fotos();
+      this.fotos(); this.sf?.sair(); this.sf = Espelho.semFio($("#cel-sem-fio"));
     },
   };
 
@@ -348,7 +352,14 @@
 
   // ---------- Rotinas ----------
   const PASSOS = { resumo_dia: "Resumo do dia (tempo, agenda, tarefas, e-mails)", falar: "Falar um texto", abrir: "Abrir app ou site",
-    clima: "Dizer o tempo", lembrete: "Criar lembrete" };
+    clima: "Dizer o tempo", lembrete: "Criar lembrete", musica: "Música", pc: "Mexer no PC", celular: "Mexer no celular", trabalho: "Começar um trabalho", minha: "Usar uma função minha" };
+  // só o que é seguro rodar sem ninguém olhando (o PC confere de novo em rotinas.py): [ação, nome, o que preencher]
+  const PASSO_ACAO = {
+    pc: [["volume", "Volume", "0 a 100"], ["brilho", "Brilho", "0 a 100"], ["mudo", "Mudo", "sim ou nao"], ["tema", "Tema do Windows", "claro ou escuro"], ["organizar_pasta", "Arrumar uma pasta", "Downloads"],
+      ["fechar_janela", "Fechar um programa", "nome dele"], ["minimizar", "Minimizar", "nome do programa"], ["mostrar_area", "Mostrar a área de trabalho"], ["print", "Tirar print"], ["bloquear", "Bloquear o PC"]],
+    celular: [["nao_perturbe", "Não perturbe", "sim ou nao"], ["volume", "Volume", "0 a 100"], ["lanterna", "Lanterna", "sim ou nao"], ["abrir_app", "Abrir um app", "nome dele"], ["musica", "Tocar música", "artista ou música"], ["timer", "Timer", "minutos"], ["navegar", "Abrir o mapa", "destino"]],
+    musica: [["tocar", "Tocar"], ["pausar", "Pausar"], ["proxima", "Próxima"]] };
+  const NO_VALOR = ["volume", "brilho", "mudo", "tema", "nao_perturbe", "lanterna", "timer"];
   const DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
   PG.rotinas = {
     acoes: () => `<button class="botao" id="rot-nova">${ic("mais")} Nova rotina</button>`,
@@ -356,6 +367,7 @@
     gatilhoTxt(r) {
       const g = r.gatilho || {};
       if (g.tipo === "hora") { const d = g.dias || []; const quais = d.length === 7 ? "todo dia" : d.join() === "0,1,2,3,4" ? "dias úteis" : d.map((i) => DIAS[i]).join(", "); return `Às ${g.hora}, ${quais}`; }
+      if (g.tipo === "cada") return `A cada ${g.minutos} minutos`;
       return `Quando você pedir: “${h(S.d.perfil.assistente)}, ${h(r.nome.toLowerCase())}”`;
     },
     passoTxt(p) {
@@ -363,6 +375,9 @@
       if (p.tipo === "abrir") return `Abrir ${h(p.alvo || "")}`;
       if (p.tipo === "musica") return p.cmd === "pausar" ? "Pausar a música" : "Tocar música";
       if (p.tipo === "lembrete") return `Lembrete: ${h(p.texto || "")}`;
+      if (p.tipo === "trabalho") return `Trabalho: ${h((p.texto || "").slice(0, 60))}`;
+      if (p.tipo === "minha") return `Função ${h(p.nome || "")}`;
+      if (PASSO_ACAO[p.tipo]) return `${p.tipo === "celular" ? "No celular: " : ""}${h((PASSO_ACAO[p.tipo].find((a) => a[0] === p.acao) || [0, p.acao || ""])[1])} ${h(p.valor || p.alvo || "")}`;
       return PASSOS[p.tipo] || p.tipo;
     },
     preencher() {
@@ -380,7 +395,8 @@
       this.rasc = JSON.parse(JSON.stringify(r));
       return `<div class="cartao rotina editando" data-ed="${r.id || "nova"}">
         <input class="campo" data-f="nome" placeholder="Nome (ex.: Bom dia, Hora de estudar)" value="${h(r.nome)}">
-        <div class="linha-campo" style="margin-top:10px;flex-wrap:wrap"><div class="chips"><button class="chip ${g.tipo !== "hora" ? "on" : ""}" data-gat="manual">Quando eu pedir</button><button class="chip ${g.tipo === "hora" ? "on" : ""}" data-gat="hora">Num horário</button></div>
+        <div class="linha-campo" style="margin-top:10px;flex-wrap:wrap"><div class="chips"><button class="chip ${g.tipo === "manual" || !g.tipo ? "on" : ""}" data-gat="manual">Quando eu pedir</button><button class="chip ${g.tipo === "hora" ? "on" : ""}" data-gat="hora">Num horário</button><button class="chip ${g.tipo === "cada" ? "on" : ""}" data-gat="cada">De tempo em tempo</button></div>
+          ${g.tipo === "cada" ? `<span style="display:flex;gap:8px;align-items:center"><span class="mini-t">a cada</span><input class="campo" type="number" min="5" max="1440" data-f="minutos" value="${h(g.minutos || 60)}" style="width:90px"><span class="mini-t">minutos</span></span>` : ""}
           <span ${g.tipo === "hora" ? "" : "hidden"} data-hora-box style="display:flex;gap:8px;align-items:center"><input class="campo" type="time" data-f="hora" value="${h(g.hora || "07:30")}" style="width:120px">
           <span class="chips">${DIAS.map((d, i) => `<button class="chip ${(g.dias || [0, 1, 2, 3, 4]).includes(i) ? "on" : ""}" data-dia="${i}">${d}</button>`).join("")}</span></span></div>
         <div class="passos-ed" style="margin-top:14px">${(r.passos || []).map((p, i) => this.passoEd(p, i)).join("")}</div>
@@ -392,6 +408,10 @@
       if (p.tipo === "falar") campo = `<input class="campo" data-p="${i}" data-k="texto" placeholder="O que eu falo" value="${h(p.texto || "")}">`;
       if (p.tipo === "abrir") campo = `<input class="campo" data-p="${i}" data-k="alvo" placeholder="spotify, youtube, whatsapp ou um site" value="${h(p.alvo || "")}">`;
       if (p.tipo === "lembrete") campo = `<input class="campo" data-p="${i}" data-k="texto" placeholder="Lembrete" value="${h(p.texto || "")}"><input class="campo" type="number" data-p="${i}" data-k="minutos" value="${p.minutos || 30}" style="width:90px"><span class="mini-t">min</span>`;
+      if (p.tipo === "trabalho") campo = `<input class="campo" data-p="${i}" data-k="texto" placeholder="O pedido inteiro, como você falaria" value="${h(p.texto || "")}">`;
+      if (p.tipo === "minha") campo = `<input class="campo" data-p="${i}" data-k="nome" placeholder="nome da função" value="${h(p.nome || "")}">`;
+      const ac = PASSO_ACAO[p.tipo], k = p.tipo === "musica" ? "cmd" : "acao", at = ac && (ac.find((a) => a[0] === p[k]) || ac[0]);
+      if (ac) campo = `<select class="campo" data-p="${i}" data-k="${k}" data-acao style="max-width:210px">${ac.map((a) => `<option value="${a[0]}" ${a === at ? "selected" : ""}>${a[1]}</option>`).join("")}</select>${at[2] ? `<input class="campo" data-p="${i}" data-k="${NO_VALOR.includes(at[0]) ? "valor" : "alvo"}" placeholder="${at[2]}" value="${h(p.valor || p.alvo || "")}">` : ""}`;
       return `<div class="passo-ed"><span class="num mini-t">${i + 1}</span><b>${PASSOS[p.tipo] || p.tipo}</b>${campo}<button class="icone-bt" data-tirar="${i}" title="Tirar">${ic("x")}</button></div>`;
     },
     montar(el) {
@@ -401,12 +421,13 @@
         const t = e.target, r = this.rasc; if (!r) return;
         if (t.dataset.f === "nome") r.nome = t.value;
         if (t.dataset.f === "hora") r.gatilho.hora = t.value;
+        if (t.dataset.f === "minutos") r.gatilho.minutos = +t.value || 60;
         if (t.dataset.p) r.passos[+t.dataset.p][t.dataset.k] = t.value;
       });
       el.addEventListener("change", (e) => {
         const t = e.target, r = this.rasc;
-        if (t.matches("[data-novo-passo]") && t.value && r) { r.passos.push({ tipo: t.value }); this.reabrir(); }
-        if (t.dataset.p && r) r.passos[+t.dataset.p][t.dataset.k] = t.value;
+        if (t.matches("[data-novo-passo]") && t.value && r) { const a = PASSO_ACAO[t.value]; r.passos.push({ tipo: t.value, ...(a ? { [t.value === "musica" ? "cmd" : "acao"]: a[0][0] } : {}) }); this.reabrir(); }
+        if (t.dataset.p && r) { const p = r.passos[+t.dataset.p]; p[t.dataset.k] = t.value; if ("acao" in t.dataset) { delete p.valor; delete p.alvo; this.reabrir(); } }
       });
       el.addEventListener("click", async (e) => {
         const t = e.target, card = t.closest("[data-id]"), ed = t.closest("[data-ed]"), r = this.rasc;
@@ -418,15 +439,16 @@
           if (t.closest("[data-apagar]") && await confirmar("Apagar esta rotina?", h(rot.nome), "Apagar")) J.api.post("/api/rotinas", { acao: "apagar", id });
         }
         if (ed && r) {
-          if (t.closest("[data-gat]")) { r.gatilho.tipo = t.closest("[data-gat]").dataset.gat; if (r.gatilho.tipo === "hora") { r.gatilho.hora = r.gatilho.hora || "07:30"; r.gatilho.dias = r.gatilho.dias || [0, 1, 2, 3, 4]; } this.reabrir(); }
+          if (t.closest("[data-gat]")) { r.gatilho.tipo = t.closest("[data-gat]").dataset.gat; if (r.gatilho.tipo === "hora") { r.gatilho.hora = r.gatilho.hora || "07:30"; r.gatilho.dias = r.gatilho.dias || [0, 1, 2, 3, 4]; } if (r.gatilho.tipo === "cada") r.gatilho.minutos = r.gatilho.minutos || 60; this.reabrir(); }
           if (t.closest("[data-dia]")) { const i = +t.closest("[data-dia]").dataset.dia; const ds = new Set(r.gatilho.dias || []); ds.has(i) ? ds.delete(i) : ds.add(i); r.gatilho.dias = [...ds].sort(); this.reabrir(); }
           if (t.closest("[data-tirar]")) { r.passos.splice(+t.closest("[data-tirar]").dataset.tirar, 1); this.reabrir(); }
           if (t.closest("[data-cancelar]")) { this.editando = null; this.rasc = null; this.preencher(); }
           if (t.closest("[data-salvar]")) {
             if (!r.nome.trim()) return $("[data-f=nome]", ed).focus();
             const rot = { ...r }; if (!rot.id) delete rot.id;
-            this.editando = null; this.rasc = null;
-            await J.api.post("/api/rotinas", { acao: "salvar", rotina: rot });
+            const re = await J.api.post("/api/rotinas", { acao: "salvar", rotina: rot });
+            if (re && re.ok === false) return recado(re.erro || "Não consegui salvar.");
+            this.editando = null; this.rasc = null; this.preencher();
           }
         }
       });
@@ -466,21 +488,22 @@
     atualizar(parte) { if (parte === "conversa") this.bolhas(); },
   };
 
-  // ---------- Trabalhos (gerente do Claude) ----------
+  // ---------- Trabalhos ----------
   const ESTADO_TR = { nova: ["Começando", "#A3A5AD"], perguntando: ["Esperando sua resposta", "#FFC44D"], aguardando_sim: ["Esperando seu sim", "#FFC44D"],
     na_fila: ["Na fila", "#A3A5AD"], rodando: ["Trabalhando", "#5CE1FF"], esperando_resposta: ["Tem uma pergunta para você", "#FFC44D"],
     pronta: ["Pronto", "#4BE38B"], falhou: ["Parou com erro", "#FF5D62"], cancelada: ["Cancelado", "#6E7078"] };
   PG.trabalhos = {
     sel: null, est: null, det: null, verPrompt: false, ias: null, quem: "auto",
-    nomeQuem(q) { return !q || q === "claude_code" ? "Claude Code" : q === "pc" ? "Eu mesmo, no PC" : q === "auto" ? "Eu escolho quem faz" : ((this.ias || []).find((i) => i.id === q) || {}).nome || q; },
+    nomeQuem(q) { return !q || q === "claude_code" ? "Claude Code" : q === "jarvis" ? "Eu mesmo" : q === "pc" ? "Eu mesmo, no PC" : q === "celular" ? "Eu mesmo, no celular" : q === "auto" ? "Eu escolho quem faz" : ((this.ias || []).find((i) => i.id === q) || {}).nome || q; },
     opcoesQuem() {
-      const ids = ["auto", "claude_code", "pc", ...(this.ias || []).filter((i) => i.tipo !== "cli").map((i) => i.id)];
+      const ids = ["auto", "pc", "claude_code", ...(this.ias || []).filter((i) => i.tipo !== "cli").map((i) => i.id)];
       return ids.map((i) => `<option value="${h(i)}" ${i === this.quem ? "selected" : ""}>${h(this.nomeQuem(i))}</option>`).join("");
     },
     acoes: () => `<button class="botao perigo" id="tr-parar" title="Para tudo que está rodando ou na fila">${ic("x")} Parar tudo</button> <button class="botao sec" id="tr-bat" title="Olhar a fila agora">${ic("raio")} Olhar a fila</button>`,
     html() {
       return `<div class="cartao" style="padding:10px 18px"><form id="tr-nova" class="linha-campo" style="padding:4px 0">
-        <input class="campo" placeholder="O que é para fazer? (Enter)" maxlength="3000"><select class="campo" id="tr-quem" aria-label="Quem faz" style="width:auto;flex:none">${this.opcoesQuem()}</select><button class="botao">${ic("foguete")} Mandar</button></form></div>
+        <input class="campo" placeholder="O que é para fazer? (Enter)" maxlength="3000"><select class="campo" id="tr-quem" aria-label="Quem faz" style="width:auto;flex:none">${this.opcoesQuem()}</select><button class="botao">${ic("foguete")} Mandar</button></form>
+        <label class="tr-chk" style="padding:0 0 6px"><input type="checkbox" id="tr-dividir"> É um projeto grande: dividir em passos</label></div>
         <div data-pendentes style="margin-top:8px">${pendentesHtml()}</div>
         <div class="tr-grade"><div class="cartao tr-lista" id="tr-lista"><div class="vazio">Carregando…</div></div><div class="cartao tr-det" id="tr-det"></div></div>
         <div class="tr-rodape" id="tr-rodape"></div>`;
@@ -506,7 +529,7 @@
       if (t.estado === "rodando") html += `<div class="tr-barra grande"><i style="width:${t.progresso || 0}%"></i></div><p class="mini-t">${h(t.passo || "")}</p>`;
       if ((t.todos || []).length) html += `<ul class="tr-todos">${t.todos.map((x) => `<li class="${x.estado}">${h(x.texto)}</li>`).join("")}</ul>`;
       const perg = t.estado === "perguntando" ? (t.perguntas || []).join(" ") : t.estado === "esperando_resposta" ? t.pergunta_claude : "";
-      if (perg) html += `<form class="tr-resp" data-resp="${t.id}"><b>${t.estado === "perguntando" ? "Antes de mandar:" : t.quem && t.quem !== "claude_code" ? "Preciso saber:" : "O Claude perguntou:"}</b> ${h(perg)}
+      if (perg) html += `<form class="tr-resp" data-resp="${t.id}"><b>${t.estado === "perguntando" ? "Antes de começar:" : t.quem && t.quem !== "claude_code" ? "Preciso saber:" : "O Claude perguntou:"}</b> ${h(perg)}
         <div class="linha-campo" style="margin-top:8px"><input class="campo" placeholder="Sua resposta…"><button class="botao">${ic("enviar")} Responder</button></div></form>`;
       if (t.erro) html += `<div class="aviso-chave">${ic("alerta")} ${h(t.erro)}</div>`;
       if (t.estado === "pronta") {
@@ -525,12 +548,21 @@
       if ((t.registro || []).length) html += `<details class="tr-reg"><summary>Registro deste trabalho</summary>${t.registro.slice(0, 30).map((l) => `<div><small>${hora(l.ts)}</small> ${h(l.tipo)} — ${h(l.texto || "")}</div>`).join("")}</details>`;
       return html;
     },
+    itens(ts) {      // os passos de um projeto ficam juntos, na ordem
+      const vistos = new Set();
+      return ts.map((t) => {
+        if (!t.projeto) return this.linha(t);
+        if (vistos.has(t.projeto)) return ""; vistos.add(t.projeto);
+        const p = (this.est.projetos || []).find((x) => x.nome === t.projeto) || { prontos: 0, total: 1, pct: 0 };
+        return `<div class="tr-projeto"><div class="tr-pcab"><b>${h(t.projeto)}</b><small>${p.prontos} de ${p.total}${p.parados ? `, ${p.parados} parado${p.parados > 1 ? "s" : ""}` : ""}</small></div><div class="tr-barra"><i style="width:${p.pct}%"></i></div>${ts.filter((x) => x.projeto === t.projeto).sort((a, b) => a.criada - b.criada).map((x) => this.linha(x)).join("")}</div>`;
+      }).join("");
+    },
     preencher() {
       const L = $("#tr-lista"), D = $("#tr-det"), R = $("#tr-rodape"); if (!L) return;
       if (!this.est) { L.innerHTML = `<div class="vazio">O núcleo do Jarvis está desligando ou ligando. Tento de novo em alguns segundos.</div>`; D.innerHTML = ""; return; }
       const ts = this.est.tarefas || [];
       L.parentElement.classList.toggle("vazia", !ts.length);
-      L.innerHTML = ts.length ? ts.map((t) => this.linha(t)).join("") : `<div class="vazio">Nenhum trabalho ainda. Diga “Jarvis, faz um site…” ou escreva acima.</div>`;
+      L.innerHTML = ts.length ? this.itens(ts) : `<div class="vazio">Nenhum trabalho ainda. Diga “Jarvis, faz um site…” ou escreva acima.</div>`;
       const t = this.det && this.det.id === this.sel ? this.det : ts.find((x) => x.id === this.sel);
       D.innerHTML = this.detalhe(t);
       const o = this.est.orcamento || {};
@@ -545,13 +577,19 @@
       this.t = setInterval(() => this.carregar(), 4000);
       $("#tr-nova").onsubmit = async (e) => {
         e.preventDefault(); const i = $("input", e.target); const v = i.value.trim(); if (!v) return;
-        i.value = ""; const r = await J.api.post("/api/nucleo/portao", { texto: v, origem: "pc", quem: this.quem });
+        const div = $("#tr-dividir"); i.value = "";
+        if (div.checked) {
+          i.placeholder = "Dividindo em passos…"; const r = await J.api.post("/api/nucleo/projeto", { texto: v }).catch(() => ({ erro: "o núcleo não respondeu" })); i.placeholder = "O que é para fazer? (Enter)";
+          if (!r.ok) { i.value = v; return recado("Não deu: " + (r.erro || "tente de novo")); }
+          div.checked = false; this.sel = r.passos[0].id; return this.carregar();
+        }
+        const r = await J.api.post("/api/nucleo/portao", { texto: v, origem: "pc", quem: this.quem });
         if (r.feito) return J.api.post("/api/ilha", { acao: "aviso", titulo: r.feito });
         if (r.tarefa) { this.sel = r.tarefa.id; this.carregar(); }
       };
       const q = $("#tr-quem"); q.onchange = () => { this.quem = q.value; };
       if (!this.ias) J.api.get("/api/nucleo/ias").then((r) => { this.ias = r.ias || []; const s = $("#tr-quem"); if (s) s.innerHTML = this.opcoesQuem(); this.preencher(); }).catch(() => {});
-      $("#tr-parar").onclick = async () => { if (await confirmar("Parar tudo agora?", "Tudo que está rodando ou na fila é cancelado. Dá para tentar de novo depois.", "Parar tudo")) { await J.api.post("/api/nucleo/parar", {}); this.carregar(); } };
+      $("#tr-parar").onclick = async () => { if (await confirmar("Parar tudo agora?", "Trabalhos, mãos no PC, funções e ligação param na hora. Os trabalhos dá para tentar de novo depois.", "Parar tudo")) { await J.api.post("/api/parar_tudo", {}); this.carregar(); } };
       $("#tr-bat").onclick = () => J.api.post("/api/nucleo/batimento", {}).then(() => this.carregar());
       el.addEventListener("click", async (e) => {
         const it = e.target.closest("[data-tr]"); if (it) { this.sel = it.dataset.tr; this.verPrompt = false; this.det = null; this.preencher(); return this.carregar(); }
@@ -704,7 +742,7 @@
       const f = $("#mem-busca"), i = $("input", f); let t;
       f.onsubmit = (e) => { e.preventDefault(); this.procurar(i.value); };
       i.oninput = () => { clearTimeout(t); t = setTimeout(() => this.procurar(i.value), 220); };
-      if (this.aba === "lista") { this.lista(); $("#mem-lista").onclick = (e) => { const b = e.target.closest("[data-apagar]"); if (b) J.api.post("/api/memorias", { acao: "apagar", id: b.dataset.apagar }); }; return; }
+      if (this.aba === "lista") { this.lista(); $("#mem-lista").onclick = (e) => { const ar = e.target.closest("[data-area]"); if (ar) { this.area = ar.dataset.area; return this.lista(i.value); } const b = e.target.closest("[data-apagar]"); if (b) J.api.post("/api/memorias", { acao: "apagar", id: b.dataset.apagar }); }; return; }
       $("#mem-nota").onclick = (e) => {
         const b = e.target.closest("button"); if (!b) return; const D = b.dataset;
         if ("fecha" in D) this.fechar(); else if (D.nota) this.abrir(D.nota); else if (D.fora) J.api.post("/api/abrir", { alvo: "obsidian://open?path=" + encodeURIComponent(D.fora) });
@@ -738,8 +776,9 @@
     },
     fechar() { const c = $("#mem-nota"); if (!c) return; c.hidden = true; $("#mem-area").classList.remove("com"); this.mapa?.escolher(null); this.mapa?.acender(null); },
     lista(q = "") {
-      const ms = S.d.memorias.filter((m) => !q || sem(m.texto).includes(sem(q))).reverse();
-      $("#mem-lista").innerHTML = ms.map((m) => `<div class="linha"><div class="t">${h(m.texto)}</div><div class="acoes-l"><button class="icone-bt" data-apagar="${m.id}" title="Esquecer">${ic("lixo")}</button></div></div>`).join("") || `<div class="vazio">${q ? "Nada com isso." : "Conte algo importante numa conversa e eu guardo aqui. Exemplo: “lembra que meu treino é às 18h”."}</div>`;
+      const nomes = S.d._.areas || {}, tem = Object.keys(nomes).filter((k) => S.d.memorias.some((m) => m.area === k)), area = tem.includes(this.area) ? this.area : "";
+      const ms = S.d.memorias.filter((m) => (!area || m.area === area) && (!q || sem(m.texto).includes(sem(q)))).reverse();
+      $("#mem-lista").innerHTML = (tem.length > 1 ? `<div class="chips mem-areas"><button class="chip ${area ? "" : "on"}" data-area="">Tudo</button>${tem.map((k) => `<button class="chip ${area === k ? "on" : ""}" data-area="${k}">${h(nomes[k])}</button>`).join("")}</div>` : "") + ms.map((m) => `<div class="linha"><div class="t">${h(m.texto)}</div><div class="acoes-l"><button class="icone-bt" data-apagar="${m.id}" title="Esquecer">${ic("lixo")}</button></div></div>`).join("") || `<div class="vazio">${q ? "Nada com isso." : "Conte algo importante numa conversa e eu guardo aqui. Exemplo: “lembra que meu treino é às 18h”."}</div>`;
     },
     sair() { this.mapa?.sair(); this.mapa = null; },
     atualizar(parte) { if (parte === "memorias" && this.aba === "lista") this.lista($("#mem-busca input").value); },

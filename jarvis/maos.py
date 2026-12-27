@@ -22,14 +22,16 @@ from ctypes import wintypes
 from pathlib import Path
 
 import onde
+import telas
 
 PASTA_DADOS = onde.DADOS
 _CRIA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-PEDE_SIM = {"lixeira"}
+PEDE_SIM = {"lixeira", "encerrar_programa"}
 ACOES = ["clicar", "duplo_clique", "clique_direito", "mover_mouse", "arrastar", "rolar", "digitar", "atalho",
          "janelas", "focar", "minimizar", "maximizar", "fechar_janela", "mostrar_area", "volume", "mudo", "brilho",
+         "buscar_dentro", "criar_arquivo", "renomear", "organizar_pasta", "desfazer_arquivos", "configuracao", "tema", "energia",
          "bloquear", "achar_arquivo", "abrir_arquivo", "mover_arquivo", "copiar_arquivo", "nova_pasta", "ler_arquivo",
-         "lixeira", "print"]
+         "lixeira", "print", "telas", "mover_janela", "programas_abertos", "encerrar_programa", "saude"]
 
 
 # ---------------- camada do sistema (os testes trocam por uma falsa) ----------------
@@ -127,6 +129,24 @@ class Sistema:
         else:
             u.ShowWindow(h, {"minimizar": 6, "maximizar": 3}[cmd])
 
+    def area_janela(self, hid: int) -> tuple[int, int, int, int]:
+        r = wintypes.RECT()
+        ctypes.windll.user32.GetWindowRect(wintypes.HWND(hid), ctypes.byref(r))
+        return r.left, r.top, r.right - r.left, r.bottom - r.top
+
+    def mover_janela(self, hid: int, area: tuple[int, int, int, int]) -> None:
+        """Leva a janela para `area`. Se estava em tela cheia (maximizada), chega maximizada."""
+        u = ctypes.windll.user32
+        h = wintypes.HWND(hid)
+        cheia = bool(u.IsZoomed(h))
+        if cheia or u.IsIconic(h):
+            u.ShowWindow(h, 9)
+        x, y, w, a = area
+        if not u.SetWindowPos(h, None, x, y, w, a, 0x0004 | 0x0010):
+            raise RuntimeError("o Windows não deixou mexer nessa janela")
+        if cheia:
+            u.ShowWindow(h, 3)
+
     def volume(self, valor: float | None = None, mudo: bool | None = None) -> tuple[int, bool]:
         import comtypes
         comtypes.CoInitialize()
@@ -163,16 +183,16 @@ class Sistema:
     def abrir(self, caminho: str) -> None:
         os.startfile(caminho)  # noqa: S606
 
-    def foto(self) -> tuple[bytes, int, int, int, int]:
-        import mss
+    def foto(self, tela="") -> tuple[bytes, int, int, int, int]:
         from PIL import Image
-        with mss.mss() as s:
-            m = s.monitors[1]
-            t = s.grab(m)
-            img = Image.frombytes("RGB", t.size, t.rgb)
+        m = telas.achar(tela)
+        try:
+            img = Image.fromarray(telas.foto(m)[:, :, ::-1])
+        finally:
+            telas.largar()
         b = io.BytesIO()
         img.save(b, "JPEG", quality=88)
-        return b.getvalue(), m["width"], m["height"], m["left"], m["top"]
+        return b.getvalue(), m["w"], m["h"], m["x"], m["y"]
 
 
 _sis = Sistema()
@@ -339,6 +359,8 @@ def mover_arquivo(de: str, para: str, copiar: bool = False) -> str:
         shutil.copytree(o, d) if o.is_dir() else shutil.copy2(o, d)
     else:
         shutil.move(str(o), str(d))
+        import arquivos
+        arquivos.anotar(f"a mudança de {o.name}", [(str(o), str(d))])
     return str(d)
 
 
@@ -351,6 +373,9 @@ def ler_arquivo(caminho: str, maximo: int = 12000) -> str:
         from pypdf import PdfReader
         r = PdfReader(str(p))
         t = f"[PDF, {len(r.pages)} páginas]\n" + "\n".join((pg.extract_text() or "") for pg in r.pages[:40])
+    elif ext in (".docx", ".xlsx", ".pptx", ".odt", ".ods"):
+        import arquivos
+        t = arquivos.texto_de(p) or "Não consegui ler: pode estar vazio ou com senha."
     elif ext in (".csv", ".tsv"):
         with p.open(encoding="utf-8-sig", errors="replace", newline="") as f:
             t = "\n".join(" | ".join(l) for _, l in zip(range(300), csv.reader(f, delimiter="\t" if ext == ".tsv" else ",")))
@@ -364,8 +389,27 @@ def ler_arquivo(caminho: str, maximo: int = 12000) -> str:
     return t[:maximo] + ("\n[…cortado]" if len(t) > maximo else "")
 
 
-def print_tela():
-    return _sis.foto()
+def print_tela(tela=""):
+    """Foto de um monitor (vazio = principal; "2", "da direita", "todas"… veja telas.achar)."""
+    return _sis.foto(tela) if tela else _sis.foto()
+
+
+# ---------------- monitores ----------------
+def mover_janela(alvo: str, tela: str) -> str:
+    """"joga o Chrome para o outro monitor": mesma posição e tamanho, na outra tela, sem sair da borda."""
+    j = achar_janela(alvo)
+    x, y, w, h = _sis.area_janela(j["id"])
+    de = telas.do_ponto(x + w // 2, y + h // 2)
+    para = telas.achar(tela or "outro", atual=de)
+    if para["id"] == telas.TODAS:
+        raise ValueError("escolha um monitor só")
+    ox, oy, ow, oh = de.get("util") or (de["x"], de["y"], de["w"], de["h"])
+    px, py, pw, ph = para.get("util") or (para["x"], para["y"], para["w"], para["h"])
+    w, h = min(w, pw), min(h, ph)
+    nx = px + round((x - ox) / max(1, ow) * pw)
+    ny = py + round((y - oy) / max(1, oh) * ph)
+    _sis.mover_janela(j["id"], (max(px, min(nx, px + pw - w)), max(py, min(ny, py + ph - h)), w, h))
+    return f"{j['titulo'][:50]} foi para o monitor {para['nome']}."
 
 
 # ---------------- entrada única (cérebro e celular) ----------------
@@ -420,7 +464,11 @@ def fazer(a: dict) -> str:
         _sis.bloquear()
         return "PC bloqueado."
     if t == "achar_arquivo":
-        return "\n".join(achar_arquivos(alvo)) or f"Não achei nada com “{alvo}”."
+        achou = achar_arquivos(alvo)
+        if not achou:                       # nenhum nome bate: procuro no que está escrito dentro
+            import arquivos
+            achou = [f"{x['arquivo']}: …{x['trecho']}…" for x in arquivos.buscar_dentro(alvo)]
+        return "\n".join(achou) or f"Não achei nada com “{alvo}”, nem no nome nem escrito dentro."
     if t == "abrir_arquivo":
         p = _um(alvo)
         if p.suffix.lower() in (".exe", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".msi", ".scr", ".reg", ".hta", ".wsf"):
@@ -429,6 +477,23 @@ def fazer(a: dict) -> str:
         return f"Abri {p.name}."
     if t in ("mover_arquivo", "copiar_arquivo"):
         return ("Copiei" if t == "copiar_arquivo" else "Movi") + " para " + mover_arquivo(alvo, a.get("para") or "", t == "copiar_arquivo")
+    if t in ("buscar_dentro", "criar_arquivo", "renomear", "organizar_pasta", "desfazer_arquivos"):
+        import arquivos
+        if t == "buscar_dentro":
+            return "\n".join(f"{x['arquivo']}: …{x['trecho']}…" for x in arquivos.buscar_dentro(alvo or a.get("texto") or "")) or f"Nenhum documento com “{alvo}” escrito dentro."
+        if t == "criar_arquivo":
+            return arquivos.criar(alvo, str(a.get("texto") or ""))
+        if t == "renomear":
+            return arquivos.renomear(alvo, a.get("para") or a.get("texto") or "")
+        if t == "desfazer_arquivos":
+            return arquivos.desfazer()
+        if a.get("confirmado") is not True:
+            raise PermissionError("arrumar uma pasta inteira precisa do sim do dono")
+        return arquivos.organizar(alvo or "Downloads", str(a.get("valor") or "tipo"))
+    if t in ("configuracao", "tema", "energia"):
+        import ajustes_windows
+        q = str(a.get("valor") or alvo)
+        return ajustes_windows.abrir(alvo or q) if t == "configuracao" else ajustes_windows.tema(q) if t == "tema" else ajustes_windows.energia(q, a.get("confirmado") is True)
     if t == "nova_pasta":
         p = _livre(alvo)
         p.mkdir(parents=True, exist_ok=True)
@@ -443,10 +508,23 @@ def fazer(a: dict) -> str:
             raise RuntimeError("não consegui mandar para a Lixeira")
         return f"{p.name} foi para a Lixeira."
     if t == "print":
-        jpg, *_ = print_tela()
+        jpg, *_ = print_tela(str(a.get("tela") or ""))
         d = Path.home() / "Pictures" / "Jarvis"
         d.mkdir(parents=True, exist_ok=True)
         arq = d / time.strftime("tela-%Y-%m-%d-%H%M%S.jpg")
         arq.write_bytes(jpg)
         return f"Print salvo em {arq}"
+    if t == "telas":
+        return "Tem " + telas.texto() + "."
+    if t == "mover_janela":
+        return mover_janela(alvo, str(a.get("tela") or a.get("para") or ""))
+    if t in ("programas_abertos", "saude", "encerrar_programa"):
+        import vigia
+        if t == "programas_abertos":
+            return vigia.texto_programas(alvo)
+        if t == "saude":
+            return vigia.texto_saude()
+        if a.get("confirmado") is not True:
+            raise PermissionError("encerrar um programa à força precisa do sim do dono")
+        return vigia.encerrar(alvo)
     raise ValueError(f"não conheço a ação {t}")

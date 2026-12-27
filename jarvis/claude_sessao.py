@@ -20,13 +20,18 @@ APPEND = ("Você está sendo comandado pelo Jarvis, o gerente de IA do dono dest
 FERRAMENTA_APROVAR = "mcp__jarvis__aprovar"
 
 
-def comando(exe: str, sessao: str, nova: bool, mcp_config: str = "", modelo: str = "") -> list[str]:
+PASSOU_GASTO = "Passou do limite de gasto deste trabalho. Está tudo guardado: aumente o limite ou toque em Tentar de novo para continuar."
+
+
+def comando(exe: str, sessao: str, nova: bool, mcp_config: str = "", modelo: str = "", limite_usd: float = 0) -> list[str]:
     c = [exe, "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits",
          "--append-system-prompt", APPEND]
     if mcp_config:
         c += ["--mcp-config", mcp_config, "--permission-prompt-tool", FERRAMENTA_APROVAR]
     if modelo:
         c += ["--model", modelo]
+    if limite_usd > 0:
+        c += ["--max-budget-usd", f"{limite_usd:.2f}"]
     c += ["--session-id", sessao] if nova else ["--resume", sessao]
     return c
 
@@ -135,6 +140,8 @@ def erro_amigavel(texto: str) -> str:
                 "depois é só mandar retomar.")
     if "credit" in t or "usage limit" in t or "rate limit" in t or "limit reached" in t:
         return "O Claude Code bateu no limite de uso agora. Eu tento de novo no próximo batimento."
+    if "budget" in t:
+        return PASSOU_GASTO
     if "no conversation found" in t or "session" in t and "not found" in t:
         return "sessão perdida"
     return (texto or "O Claude Code parou com erro.").strip()[:400]

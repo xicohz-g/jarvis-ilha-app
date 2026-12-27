@@ -26,6 +26,8 @@ LISTA = {
     "regra": ("conversar", "regras", "junta", "algo que ele sempre ou nunca quer (“não me chame de senhor”); vazio apaga todas"),
     "falar_primeiro": ("ajustes", "iniciativa", bool, "puxar assunto por voz quando um trabalho precisa dele"),
     "falar_em_voz_alta": ("ajustes", "falar", bool, "responder falando"),
+    "como_me_ouvir": ("ajustes", "modo_voz", {"chamar": "sempre|chama|nome|direto", "apertar": "apert|atalho|botao|normal|nao", "segurar": "segur", "conversa": "conversa|ativa"},
+                      "chamar (microfone sempre aberto, respondo quando disser o meu nome) | apertar | segurar | conversa"),
     "volume_da_voz": ("ajustes", "volume", int, "0 a 100"),
     "voz": ("cerebro", "voz_live", {k: k for k in _VOZES}, "charon (grave) · orus (firme) · puck (animada) · fenrir (enérgica) · kore (feminina firme) · aoede (feminina leve)"),
     "tema": ("ajustes", "tema", {"claro": "clar", "escuro": "escur|pret"}, "claro|escuro"),
@@ -79,7 +81,9 @@ def entender(nome: str, valor, atual: dict | None = None) -> tuple[str, str, obj
         if not k:
             raise ValueError("as opções são " + ", ".join(tipo))
         frase = {"respostas": {"curto": "Vou responder mais curto.", "medio": "Respostas de tamanho médio.", "detalhado": "Vou explicar com mais detalhes."}.get(k),
-                 "voz": "Troquei de voz. A próxima resposta já vem com ela.", "tema": f"Tema {k}.", "jeito": "Mudei o meu jeito de falar."}[n]
+                 "voz": "Troquei de voz. A próxima resposta já vem com ela.", "tema": f"Tema {k}.", "jeito": "Mudei o meu jeito de falar.",
+                 "como_me_ouvir": {"chamar": "Agora fico sempre ouvindo. É só começar pelo meu nome.", "apertar": "Parei de ficar ouvindo. Agora é só pelo atalho.",
+                                   "segurar": "Agora é segurar o atalho para falar.", "conversa": "Voz ativa: aperta uma vez e a conversa segue."}.get(k)}[n]
         return sec, campo, _VOZES.get(k, k), frase
     if tipo is int:
         m = re.search(r"\d+", v)

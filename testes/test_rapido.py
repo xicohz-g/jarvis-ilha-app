@@ -97,7 +97,7 @@ def test_claude_nao_abre_dois_na_mesma_pasta(pasta, monkeypatch):
     comecou = []
     monkeypatch.setattr(gerente, "_iniciar", lambda t: comecou.append(t["ideia"]))
     for ideia, p in (("a", "C:/p/loja"), ("b", "C:/p/loja/sub"), ("c", "C:/p/outra"), ("d", "C:/p/mais")):
-        fila.mudar(fila.criar(ideia, "pc", p)["id"], estado="na_fila")
+        fila.mudar(fila.criar(ideia, "pc", p, "claude_code")["id"], estado="na_fila")
         time.sleep(0.01)
     gerente.passo_trabalhador()
     assert comecou == ["a", "c", "d"]
@@ -116,8 +116,7 @@ def test_mouse_e_um_so():
 
 
 def test_modelo_travado_nao_segura(monkeypatch):
-    import cerebro
-    monkeypatch.setattr(cerebro, "_descanso", {})
+    import cota
 
     def chamar(t):
         if t[1] == "lento":
@@ -128,7 +127,7 @@ def test_modelo_travado_nao_segura(monkeypatch):
     t0 = time.time()
     assert visao._corrida([("chave0", "quebrado"), ("chave0", "lento"), ("chave0", "bom")], chamar, 0.3) == "ok bom"
     assert time.time() - t0 < 2
-    assert set(cerebro._descanso) == {"chave0quebrado", "chave0lento"}
+    assert not cota.livre("chave0", "quebrado") and not cota.livre("chave0", "lento") and cota.livre("chave0", "bom")
     with pytest.raises(RuntimeError, match="503"):
         visao._corrida([("chave0", "quebrado")], chamar, 0.3)
 
@@ -157,5 +156,24 @@ def test_digitar_e_enter_sem_olhar_de_novo(pasta):
                       '{"acao":"clicar","x":1,"y":1,"alvo":"Buscar","depois":[{"acao":"digitar","texto":"nunca"},{"acao":"clicar","x":2,"y":2}]}',
                       '{"acao":"pronto","resultado":"fim"}'])
     r = operador.rodar("busca", web=s, tela=_Sup(), modelo=lambda *a: idas.append(1) or next(respostas))
-    assert r == {"ok": True, "resultado": "fim"} and len(idas) == 4
+    assert r["ok"] and r["resultado"] == "fim" and "digitar" not in r["passos"] and len(idas) == 4
     assert [f[0] for f in s.fez] == ["abrir", "clicar", "digitar", "tecla", "clicar"]     # clique escondido no "depois" não passa
+
+
+@pytest.mark.parametrize("fala,acao,alvo,tela", [
+    ("joga o Chrome para o outro monitor", "mover_janela", "Google Chrome", "outro monitor"),
+    ("passa a janela pro monitor 2", "mover_janela", "", "monitor 2"),
+    ("leva o discord para a tela da direita", "mover_janela", "Discord", "tela da direita"),
+    ("manda isso pra segunda tela", "mover_janela", "", "segunda tela"),
+    ("coloca a steam no monitor principal", "mover_janela", "Steam", "monitor principal"),
+    ("tira um print do segundo monitor", "print", None, "segundo monitor"),
+    ("quantos monitores eu tenho", "telas", None, None),
+])
+def test_monitores_sem_ia(mundo, fala, acao, alvo, tela):
+    a, = rapido.entender(fala)
+    assert (a["acao"], a.get("alvo"), a.get("tela")) == (acao, alvo, tela)
+
+
+@pytest.mark.parametrize("fala", ["manda uma foto para o monitor da escola", "coloca um filme na tela", "manda oi pro monitor 2 do grupo", "troca de tela"])
+def test_monitor_na_duvida_nao_mexe(mundo, fala):
+    assert rapido.entender(fala) is None

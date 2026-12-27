@@ -400,7 +400,7 @@ def test_mexer_no_pc_e_webcam_pedem_a_digital(portao, monkeypatch):
         def roda(self, v): feito.append(("roda", v))
         def teclas(self, e): feito.append(("teclas", len(e)))
     monkeypatch.setattr(maos, "_sis", S())
-    monkeypatch.setattr(cp, "MONITOR", lambda: (0, 0, 1001, 501))
+    monkeypatch.setattr(cp, "MONITOR", lambda tela="": (0, 0, 1001, 501))
     ap = cp.novo_aparelho()
 
     async def t():
@@ -503,3 +503,76 @@ def test_chave_copiada_so_pega_chave(monkeypatch):
     assert not servidor.chave_copiada("minha senha") and not servidor.chave_copiada("") and not servidor.chave_copiada("veja " + chave)
     assert servidor.chave_copiada(f" {chave}\n") and not servidor.chave_copiada(chave)
     assert avisos == [("chave_copiada", {})]
+
+
+A_, B_ = ({"id": "A", "x": 0, "y": 0, "w": 200, "h": 100, "principal": True}, {"id": "B", "x": 200, "y": 0, "w": 400, "h": 300, "principal": False})
+
+
+def test_escolher_o_monitor_e_trocar_sem_parar(portao, monkeypatch):
+    """O celular escolhe o monitor, o dedo mexe naquele, e se tirarem da tomada volta sozinho para o principal."""
+    import cv2
+    import maos
+    import numpy as np
+    import telas
+    ligados, foi = [A_, B_], []
+    monkeypatch.setattr(telas, "LER", lambda: [dict(m) for m in ligados])
+    monkeypatch.setattr(telas, "foto", lambda m: np.random.randint(0, 255, (m["h"], m["w"], 3), np.uint8))
+    monkeypatch.setattr(maos, "_sis", type("S", (), {"mouse": lambda s, x, y: foi.append((x, y))})())
+    ap = cp.novo_aparelho()
+
+    def tamanho(b):
+        h, w = cv2.imdecode(np.frombuffer(b[2:], np.uint8), 1).shape[:2]
+        return w, h
+
+    async def t():
+        async with Cel(portao, ap) as c:
+            async def quadro():
+                c.eventos.clear()
+                await c.ws.send_json({"t": "vivo", "ok": next(iter(portao.clientes)).vivo.n})
+                return tamanho((await c.ate(lambda e: "bin" in e))["bin"])
+            assert [m["id"] for m in (await c.pedir("pc"))["d"]["telas"]["lista"]] == ["A", "B"]
+            await c.ws.send_json({"t": "vivo", "on": True, "fonte": "tela", "tela": ""})
+            assert tamanho((await c.ate(lambda e: "bin" in e))["bin"]) == (200, 100)
+            await c.ws.send_json({"t": "vivo", "trocar": "B"})
+            assert (await c.ate(lambda e: e.get("e") == "telas" and e["d"]["atual"] == "B"))
+            await quadro()                                    # pode ser o que já estava a caminho
+            assert await quadro() == (400, 300)
+            await c.pedir("liberar", digital=True)
+            await c.ws.send_json({"t": "mao", "a": "mover", "x": 0, "y": 1})
+            await c.pedir("mao")
+            await asyncio.sleep(0.1)
+            assert foi == [(200, 299)]
+            await c.ws.send_json({"t": "vivo", "trocar": "todas"})
+            await c.ate(lambda e: e.get("e") == "telas" and e["d"]["atual"] == "todas")
+            await quadro()
+            assert await quadro() == (600, 300)
+            await c.ws.send_json({"t": "vivo", "trocar": "B"})
+            await c.ate(lambda e: e.get("e") == "telas" and e["d"]["atual"] == "B")
+            c.eventos.clear()
+            ligados.pop()
+            await c.ate(lambda e: e.get("e") == "telas" and "mudou" in e["d"] and e["d"]["atual"] == "A", 8)
+            await quadro()
+            assert await quadro() == (200, 100)
+    rodar(t())
+
+
+def test_tela_de_verdade_deste_pc(portao):
+    """Sem nada falso: cada monitor ligado neste PC chega inteiro pelo portão."""
+    import cv2
+    import numpy as np
+    import telas
+    try:
+        ms = telas.listar()
+        telas.foto(ms[0])
+    except Exception:  # noqa: BLE001 — máquina sem tela (servidor de testes)
+        pytest.skip("sem monitor")
+    ap = cp.novo_aparelho()
+
+    async def t():
+        async with Cel(portao, ap) as c:
+            for m in ms:
+                c.eventos.clear()
+                await c.ws.send_json({"t": "vivo", "on": True, "fonte": "tela", "tela": m["id"]})
+                h, w = cv2.imdecode(np.frombuffer((await c.ate(lambda e: "bin" in e, 8))["bin"][2:], np.uint8), 1).shape[:2]
+                assert abs(w / h - m["w"] / m["h"]) < 0.02
+    rodar(t())

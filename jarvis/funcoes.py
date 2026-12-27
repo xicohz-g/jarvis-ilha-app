@@ -338,11 +338,44 @@ def mudar(nome: str, pedido: str) -> dict:
     with _trava:
         d = ler()
         x = achar(f["id"], d)
+        x["versoes"] = (x.get("versoes") or [])[-9:] + [{"t": time.time(), "desenho": copy.deepcopy(atual)}]
         x.pop("data", None)
         x.update(novo)
         x["mudou"] = time.time()
         _gravar(d)
         return x
+
+
+def voltar(nome: str) -> str:
+    """A função como era antes da última mudança. O que foi anotado continua."""
+    with _trava:
+        d = ler()
+        x = achar(nome, d)
+        if not x.get("versoes"):
+            return f"{x['nome']} não tem versão anterior: ainda não foi mudada."
+        v = x["versoes"].pop()
+        for k in ("descricao", "grupo", "icone", "cor", "papel", "campos", "metas", "contas", "plano", "lista", "lembretes", "botoes", "data"):
+            x.pop(k, None)
+        x.update(v["desenho"])
+        x["mudou"] = time.time()
+        _gravar(d)
+        return f"{x['nome']} voltou a ser como era em {datetime.fromtimestamp(v['t']):%d/%m às %H:%M}. O que você anotou continua."
+
+
+def trazer(nome: str) -> str:
+    """Uma função que ele tirou volta com tudo."""
+    with _trava:
+        d, a = ler(), limpo(nome)
+        g = next((f for f in reversed(d["guardadas"]) if a and (a == limpo(f["nome"]) or a in limpo(f["nome"]))), None)
+        if not g:
+            raise ValueError("não achei essa função entre as que você tirou: " + (", ".join(f["nome"] for f in d["guardadas"][-8:]) or "nenhuma"))
+        if any(limpo(f["nome"]) == limpo(g["nome"]) for f in d["funcoes"]):
+            raise ValueError(f"já existe uma função {g['nome']}")
+        d["guardadas"].remove(g)
+        g["id"] = _livre(d, g["nome"])
+        d["funcoes"].append(g)
+        _gravar(d)
+        return f"{g['nome']} voltou, com {len(g['registros'])} anotações."
 
 
 def tirar(nome: str) -> str:
@@ -528,7 +561,7 @@ def ver(nome: str) -> dict:
     r["metas"], r["grafico"] = _metas(f), _grafico(f)
     r["plano"] = [{**p, "hoje": p["dia"] == hoje.weekday()} for p in f.get("plano") or []]
     r["registros"] = [{"id": x["id"], "t": x["t"], "texto": _linha(f, x["v"]), "contas": _calc(f, x["v"])} for x in f["registros"][-40:][::-1]]
-    r["total"] = len(f["registros"])
+    r["total"], r["versoes"] = len(f["registros"]), len(f.get("versoes") or [])
     if f.get("data"):
         dias = (datetime.strptime(f["data"]["quando"], "%Y-%m-%d").date() - hoje.date()).days
         r["data"] = {"nome": f["data"]["nome"], "dias": dias}

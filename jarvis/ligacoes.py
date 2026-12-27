@@ -465,6 +465,7 @@ class Telefone:
     async def _conversar(self, c: Chamada) -> None:
         import aovivo
         import cerebro
+        import cota
         ultimo, volta = "sem chave do Gemini", {"alca": None}
         for _ in range(4):                      # se a ligação com o Gemini cair no meio, volta e continua a conversa
             caiu = False
@@ -472,8 +473,7 @@ class Telefone:
                 for modelo in aovivo.MODELOS_LIVE:
                     if c.fim.is_set():
                         return
-                    slot = chave[-6:] + modelo
-                    if aovivo._descanso.get(slot, 0) > time.time():
+                    if not cota.livre(chave, modelo):
                         continue
                     try:
                         await self._falar(c, chave, modelo, volta)
@@ -485,7 +485,7 @@ class Telefone:
                             caiu = True         # estava conversando: começa de novo pelo melhor modelo
                             break
                         volta["alca"] = None
-                        aovivo._descanso[slot] = time.time() + (300 if "429" in ultimo or "quota" in ultimo.lower() else 60)
+                        cota.falhou(chave, modelo, e)
                 if caiu:
                     break
             if not caiu:
@@ -496,6 +496,7 @@ class Telefone:
 
     async def _falar(self, c: Chamada, chave: str, modelo: str, volta: dict) -> None:
         import aovivo
+        import cota
         from google import genai
         cfg = {"response_modalities": ["AUDIO"], "system_instruction": _papel(c), "tools": FERRAMENTAS,
                "input_audio_transcription": {}, "output_audio_transcription": {},
@@ -507,6 +508,7 @@ class Telefone:
         ts: list[asyncio.Task] = []
         try:
             volta["abriu"] = True
+            cota.usou(chave, modelo)
             await self._pegar(c)
             ts = [asyncio.ensure_future(x) for x in (self._mandar(c, s), self._receber(c, s, volta), self._vigiar(c), c.fim.wait())]
             feitos, _ = await asyncio.wait(ts, return_when=asyncio.FIRST_COMPLETED)

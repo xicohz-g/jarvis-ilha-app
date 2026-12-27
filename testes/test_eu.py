@@ -40,4 +40,4 @@ def test_o_prompt_sabe_de_onde_ele_fala(pasta):
 def test_app_instalado_direto_nao_manda_ligar_o_que_nao_existe(monkeypatch):
     monkeypatch.setattr(eu, "_celular", lambda: {"sobre": {"permissoes": {"camera": True, "recados": False, "tela": False, "direto": True}}})
     f = eu.faltando()
-    assert "cabo" in f["cel_recados"] and "cabo" in f["cel_tela"] and "cel_camera" not in f
+    assert "app completo" in f["cel_recados"] and "app completo" in f["cel_tela"] and "cel_camera" not in f

@@ -163,7 +163,7 @@ def resumo(mapa: dict, limite: int = 1400) -> str:
     cc, ol = ias.get("claude_code", {}), ias.get("ollama", {})
     ia_txt = []
     if cc.get("ok"):
-        ia_txt.append("Claude Code (programa, mexe em arquivos e pastas, pesquisa e resolve tarefas longas no PC)")
+        ia_txt.append("Claude Code (só quando ele diz para passar para o Claude)")
     if ol.get("ok") and ol.get("modelos"):
         ia_txt.append(f"Ollama no PC, sem internet ({', '.join(ol['modelos'][:3])})")
     elif ol.get("instalado"):

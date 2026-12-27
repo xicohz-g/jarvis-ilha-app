@@ -6,10 +6,18 @@ import pytest
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(Path(__file__).resolve().parent.parent / "jarvis")]
 
 
+@pytest.fixture(autouse=True)
+def _cota_a_parte(tmp_path, monkeypatch):
+    """O contador e o descanso dos modelos nunca passam de um teste para outro nem vão para os dados de verdade."""
+    import cota
+    monkeypatch.setattr(cota, "PASTA", tmp_path / "cota")
+
+
 @pytest.fixture
 def pasta(tmp_path, monkeypatch):
     """Tudo o que a base e o gerente gravam vai para uma pasta temporária."""
     import celular_portao
+    import adb
     import cofre
     import contas
     import ligacoes
@@ -27,7 +35,7 @@ def pasta(tmp_path, monkeypatch):
     d = tmp_path / "dados"
     d.mkdir()
     fila.fechar()
-    for m in (fila, registro, orcamento, gerente, nucleo, cofre, ias_web, navegador, celular_portao, tunel, contas, ligacoes, extensoes):
+    for m in (fila, registro, orcamento, gerente, nucleo, cofre, ias_web, navegador, celular_portao, tunel, contas, ligacoes, extensoes, adb):
         monkeypatch.setattr(m, "PASTA", d)
     monkeypatch.setattr(dados, "PASTA", d)
     monkeypatch.setattr(dados, "ARQ", d / "estado.json")

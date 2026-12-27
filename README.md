@@ -6,7 +6,7 @@
 
 **Um robozinho que mora no topo da sua tela. Você fala, ele faz no computador.**
 
-[**Baixar para Windows**](https://github.com/ferrreiraferreiro-commits/jarvis-ilha-app/releases/latest) · [Faça o seu](#faça-o-seu) · [No celular](#no-celular) · [Dúvidas](#dúvidas) · [Estudar o código](COMO-FUNCIONA.md)
+[**Baixar para Windows**](https://github.com/ferrreiraferreiro-commits/jarvis-ilha-app/releases/latest) · [O que instalar](#o-que-instalar) · [Faça o seu](#faça-o-seu) · [No celular](#no-celular) · [Dúvidas](#dúvidas) · [Estudar o código](COMO-FUNCIONA.md)
 
 Grátis · Windows 10 e 11 · app para Android · usa o Gemini com a sua chave gratuita
 
@@ -30,20 +30,40 @@ Grátis · Windows 10 e 11 · app para Android · usa o Gemini com a sua chave g
 > O Windows pode mostrar “O Windows protegeu o seu PC”, porque o programa é novo e não tem assinatura paga.
 > Clique em **Mais informações** e depois em **Executar assim mesmo**.
 
+## O que instalar
+
+**Nada além do instalador.** Só falta a sua chave grátis do Gemini, e ele te leva até ela. Cada função precisa disto:
+
+| Para usar | Precisa de |
+|---|---|
+| Conversar, mexer no PC, trabalhos, ao vivo na tela | Só a chave do Gemini |
+| **Ligar e atender no WhatsApp** | Ligar a chave e ler o código com o celular. **Não precisa do VB-CABLE** nem de outro programa |
+| O celular | O app para Android, que já vem dentro do Jarvis |
+| Ficar sempre ouvindo pelo nome | Nada: na primeira vez ele baixa 480 MB sozinho |
+| Suas notas | Obsidian, se você quiser |
+| Mandar um trabalho para o Claude | Claude Code, com a sua conta, se você quiser |
+
+Em Configurações → **O que instalar** você vê o que já está pronto e o que falta, com o botão que resolve.
+
+<img src="docs/o-que-instalar.png" width="820" alt="A página O que instalar: cada função, se já está pronta e o botão que resolve">
+
 ## Como usar
 
 - Aperte **Ctrl+Espaço** e fale.
 - **Clique na ilha** para abrir a janela. Clique de novo para guardar.
+- Quer falar sem apertar nada? Em Configurações → **Voz**, escolha **Sempre ouvindo** e comece a frase por “Jarvis”.
 
 | Peça assim | O que acontece |
 |---|---|
 | “abre o navegador” · “volume em 30” | Faz na hora |
+| “fica ao vivo na minha tela” · **Ctrl+Alt+L** | Vê a sua tela, mexe com um cursor só dele e desenha onde você tem que clicar |
 | “olha isso” | Olha a sua tela, ou a câmera do celular, e responde |
 | “comecei a correr” | Cria uma parte só disso, com metas, contas e lembretes |
 | “o que eu anotei sobre a viagem?” | Procura nas suas notas do Obsidian |
 | “liga para a oficina e pergunta se o carro ficou pronto” | Liga no WhatsApp, conversa e te conta a resposta |
 | “acha o contrato no meu Drive” | Procura e lê o documento |
-| “faz um site para uma pizzaria” | Passa o trabalho para o Claude Code e avisa quando terminar |
+| “faz um site para uma pizzaria” | Pesquisa, faz os arquivos, confere e avisa quando terminar |
+| “mostra o celular aqui no PC” | Mostra a tela do celular Android ao vivo, e você usa com o mouse |
 | “não gostei dessa cor” | Ele muda, e dá para desfazer |
 
 <img src="docs/funcoes.png" width="820" alt="A página Funções, com corrida, vestibular, leitura e natação">
@@ -82,7 +102,7 @@ Ele liga e atende no seu WhatsApp, conversa como seu assistente virtual e te con
 <img src="docs/ligacoes.png" width="820" alt="A página Ligações: o resumo de cada ligação e a conversa inteira">
 
 Se alguém ligar e você não atender, ele atende, pergunta o que é e anota o recado. Para ele ligar, você sempre confirma antes.
-Não precisa instalar mais nada, e o seu microfone não é usado. O PC tem que estar ligado, com o Chrome ou o Edge.
+Não precisa instalar mais nada, nem o VB-CABLE, e o seu microfone não é usado. O PC tem que estar ligado, com o Chrome ou o Edge.
 
 > **Antes de usar:** o WhatsApp não oferece um jeito oficial de um assistente ligar por você. O Jarvis usa o WhatsApp Web no
 > seu nome, e o WhatsApp pode limitar contas que usam automação. Use com quem espera a sua ligação, nunca para ligar em massa.
@@ -111,7 +131,7 @@ O PC precisa estar ligado e com internet.
 <details><summary><b>É grátis mesmo?</b></summary>
 
 Sim. O Jarvis é grátis e o Gemini tem uma cota gratuita, que o Google define e pode mudar. Não pede cartão.
-Só os trabalhos feitos pelo Claude Code usam a sua conta do Claude, se você tiver uma.
+Os trabalhos também são feitos com o Gemini. Se você disser “manda pro Claude” e tiver o Claude Code, aí ele usa a sua conta do Claude.
 </details>
 
 <details><summary><b>Onde ficam os meus dados?</b></summary>
@@ -124,6 +144,13 @@ serviços que ele usa: a conversa vai para o Gemini, com a sua chave. A lista co
 [Como funciona](COMO-FUNCIONA.md#onde-ficam-os-dados).
 
 As senhas ficam no Gerenciador de Credenciais do Windows e a IA não vê.
+</details>
+
+<details><summary><b>Ao vivo na tela, o que ele vê?</b></summary>
+
+Só enquanto está ligado, a imagem da tela e o som do microfone vão para o Gemini, com a sua chave. No plano grátis, o Google
+pode usar isso para melhorar os produtos dele. Você escolhe janelas que ele nunca vê, em Configurações → **Ao vivo na tela**.
+Mandar, publicar e apagar pedem o seu sim, e pagar é sempre você que aperta. **Esc** duas vezes para tudo.
 </details>
 
 <details><summary><b>Ele se passa por mim nas ligações?</b></summary>
@@ -163,7 +190,7 @@ pedido, por onde começar a ler e onde mexer.
 | `minhas_funcoes/` | As funções que cada pessoa cria |
 | `nucleo.py`, `servico.py` | O programa sem tela, que segue os trabalhos longos |
 | `celular/` | O app para Android |
-| `instalador/` · `testes/` | O instalador animado · mais de 300 testes |
+| `instalador/` · `testes/` | O instalador animado · mais de 600 testes |
 
 Para rodar, precisa do [Python 3.12](https://www.python.org/downloads/):
 

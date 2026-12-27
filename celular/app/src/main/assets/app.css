@@ -178,6 +178,8 @@ details p { padding: 4px 0; overflow-wrap: anywhere; }
 
 /* ── controle do PC: a tela inteira é o PC ── */
 #remoto { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; flex-direction: column; padding: 0 var(--dir) var(--teclado) var(--esq); }
+.telas { margin-top: 12px; }
+.telas[hidden], .rm-barra button[hidden] { display: none; }
 .rm-tela { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; display: grid; place-items: center; color: var(--texto-2); }
 .rm-tela img { position: absolute; transform-origin: center; will-change: transform; pointer-events: none; }
 .rm-barra { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 7px 10px calc(7px + var(--baixo) / 2); background: var(--cartao); }

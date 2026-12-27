@@ -13,9 +13,11 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 PASTA_FOTOS = Path.home() / "Pictures" / "Jarvis"
+PASTA_CEL = Path.home() / "Downloads" / "Do celular"
 ACOES = {
     "lanterna": "{valor=sim|nao}", "volume": "{valor=0-100}", "bateria": "", "achar": "toca bem alto para achar o celular",
-    "abrir_app": "{alvo} só abre", "musica": "{alvo=música ou artista}", "midia": "{valor=tocar|pausar|proxima|anterior}",
+    "abrir_app": "{alvo} SÓ abre; se ele quer que algo seja visto ou feito lá dentro, é mandar_tarefa com quem=celular", "fechar_app": "{alvo} fecha de verdade", "info": "modelo, Android, espaço, memória e rede do celular",
+    "pegar_arquivo": "{alvo=última foto|último vídeo|último print|nome} traz do celular para o PC", "musica": "{alvo=música ou artista}", "midia": "{valor=tocar|pausar|proxima|anterior}",
     "ligar": "{alvo=contato} (ele confirma)", "whatsapp": "{alvo=contato, texto} (ele confirma)",
     "responder": "{alvo=quem, texto} responde a notificação (ele confirma)", "mensagens": "{alvo=pessoa ou app, valor=minutos} o que chegou",
     "despertador": "{valor=HH:MM, texto}", "timer": "{valor=minutos, texto}", "nao_perturbe": "{valor=sim|nao ou minutos}",
@@ -23,12 +25,16 @@ ACOES = {
     "agenda": "{valor=dias}", "criar_evento": "{texto, quando=AAAA-MM-DD HH:MM, valor=minutos, alvo=local}",
     "ler_tela": "o que está escrito na tela do celular", "tocar": "{alvo=texto do botão}", "escrever": "{texto}", "rolar": "{valor=baixo|cima}",
     "buscar": "{alvo=app, texto} abre o app já com a busca feita (YouTube, Spotify, Play Store, mapa, Google, Instagram…); use antes de tocar",
-    "voltar": "", "inicio": "", "recentes": "",
+    "voltar": "", "inicio": "", "recentes": "", "espelhar": "mostra a tela do celular ao vivo no PC, e ele mexe nela com o mouse",
+    "camera_viva": "{valor=tras|frente} a CÂMERA do celular ao vivo no PC, sem parar (para ele ficar vendo; para você responder sobre algo, use ver)",
     "mandar_texto": "{texto} vai para a área de transferência", "mandar_link": "{alvo=url} abre no celular",
     "mandar_arquivo": "{alvo=nome ou caminho no PC} baixa no celular",
 }
 PEDE_SIM = {"ligar", "whatsapp", "responder"}
 SIMPLES = {"lanterna", "volume", "nao_perturbe", "musica", "midia", "abrir_app", "timer", "navegar", "bateria", "achar"}   # dá para fazer sem a IA
+
+
+_GENERICO = set("ultima ultimo a o de do da que tirei gravei fiz foto fotos imagem selfie video print captura tela screenshot mais recente nova novo minha meu celular agora".split())
 
 
 def _sim(v) -> bool:
@@ -46,6 +52,8 @@ def montar(a: dict) -> dict:
     if acao not in ACOES:
         raise ValueError(f"não sei fazer “{acao}” no celular")
     agora = datetime.now()
+    if acao in ("espelhar", "camera_viva"):
+        raise ValueError("a imagem dele abre na janela do Jarvis, no PC")
     d: dict = {"acao": acao}
     if acao == "lanterna":
         d["ligar"] = _sim(v)
@@ -55,6 +63,15 @@ def montar(a: dict) -> dict:
         if not alvo:
             raise ValueError("faltou dizer o quê")
         d["alvo"] = alvo
+    elif acao == "fechar_app":
+        if not alvo:
+            raise ValueError("faltou dizer qual app")
+        d["alvo"] = alvo
+    elif acao == "pegar_arquivo":
+        from rapido import limpo
+        t = limpo(alvo or "ultima foto")
+        d["tipo"] = "print" if re.search(r"\b(print|captura|screenshot)", t) else "video" if "video" in t else "foto" if re.search(r"\b(foto|imagem|selfie)", t) else ""
+        d["alvo"] = " ".join(w for w in t.split() if w not in _GENERICO) if d["tipo"] else alvo
     elif acao == "midia":
         d["comando"] = str(v or alvo or "pausar")
     elif acao in PEDE_SIM:
@@ -119,7 +136,7 @@ def _mandar(d: dict, espera: float = 25) -> dict:
 
 
 def fazer(a: dict) -> str:
-    r = _mandar(montar(a))
+    r = _mandar(montar(a), 150 if a.get("acao") == "pegar_arquivo" else 25)
     if not r.get("feito", True):
         raise RuntimeError(r.get("texto") or "o celular não conseguiu")
     return r.get("texto") or "Pronto."

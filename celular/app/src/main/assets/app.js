@@ -47,7 +47,7 @@
 
   // ── trabalhos ──
   const EST = { nova: "Começando", perguntando: "Quer saber uma coisa", aguardando_sim: "Esperando o seu sim", na_fila: "Na fila", rodando: "Trabalhando", esperando_resposta: "Quer saber uma coisa", pronta: "Pronto", falhou: "Parou", cancelada: "Cancelado" };
-  const quem = (q) => ({ claude_code: "Claude Code", pc: "Jarvis, no PC", auto: "Jarvis escolhe" }[q] || (S.ias || []).find((i) => i.id === q)?.nome || q || "Claude Code");
+  const quem = (q) => ({ claude_code: "Claude Code", jarvis: "Jarvis", pc: "Jarvis, no PC", celular: "Jarvis, neste celular", auto: "Jarvis escolhe" }[q] || (S.ias || []).find((i) => i.id === q)?.nome || q || "Claude Code");
   const deles = () => Object.values(S.tr).sort((a, b) => (b.criada || 0) - (a.criada || 0));
   const espera = (t) => ["perguntando", "esperando_resposta"].includes(t.estado) || S.perg.some((p) => p.tarefa === t.id);
   const anda = (t) => ["nova", "na_fila", "rodando"].includes(t.estado) && !espera(t);
@@ -115,11 +115,11 @@
     const f = folha(`<h2>O que é para fazer?</h2><textarea class="caixa" placeholder="Um site para a padaria, claro, com WhatsApp e as fotos que mandei"></textarea><div class="anexos"></div>
       <div class="bts"><button class="bt menor" data-an="camera">${ic("camera")} Câmera</button><button class="bt menor" data-an="foto">${ic("foto")} Fotos</button><button class="bt menor" data-an="arquivo">${ic("arquivo")} Arquivo</button></div>
       <p class="sub" style="margin-top:20px">Quem faz</p><div class="opcoes"></div>
-      <div class="bts"><button class="bt largo" data-olhar hidden>Só perguntar sobre a foto</button><button class="bt casca largo" data-vai>Mandar para o PC</button></div>`,
+      <div class="bts"><button class="bt largo" data-olhar hidden>Só perguntar sobre a foto</button><button class="bt largo" data-guarda hidden>Só guardar no PC</button><button class="bt casca largo" data-vai>Mandar para o PC</button></div>`,
       { fechou: () => { rasc = null; an.forEach((a) => a.foi || N.mandar("largar", { arq: a.arq })); } });
     const cx = $("textarea", f.el); cx.value = texto; if (!texto) setTimeout(() => cx.focus(), 350);
-    const ops = () => { $(".opcoes", f.el).innerHTML = ["auto", "claude_code", "pc", ...(S.ias || []).filter((i) => i.tipo === "web").map((i) => i.id)].map((i) => `<button class="op ${i === q ? "on" : ""}" data-q="${h(i)}">${h(quem(i))}</button>`).join(""); };
-    const pin = () => { $(".anexos", f.el).innerHTML = an.map((a, i) => `<div class="anexo" ${a.mini ? `style="background-image:url(${a.mini})"` : ""}>${a.mini ? "" : h(a.nome)}<button data-tira="${i}" aria-label="Tirar">${ic("x")}</button></div>`).join(""); $("[data-olhar]", f.el).hidden = !(an.length === 1 && an[0].mini); };
+    const ops = () => { $(".opcoes", f.el).innerHTML = ["auto", "pc", "celular", "claude_code", ...(S.ias || []).filter((i) => i.tipo === "web").map((i) => i.id)].map((i) => `<button class="op ${i === q ? "on" : ""}" data-q="${h(i)}">${h(quem(i))}</button>`).join(""); };
+    const pin = () => { $(".anexos", f.el).innerHTML = an.map((a, i) => `<div class="anexo" ${a.mini ? `style="background-image:url(${a.mini})"` : ""}>${a.mini ? "" : h(a.nome)}<button data-tira="${i}" aria-label="Tirar">${ic("x")}</button></div>`).join(""); $("[data-olhar]", f.el).hidden = !(an.length === 1 && an[0].mini); $("[data-guarda]", f.el).hidden = !an.length; };
     ops(); if (!S.ias && no()) N.pedir("ias").then((r) => { S.ias = r.ias; ops(); }).catch(() => {});
     rasc = { cx, anexo: (a) => { an.push(a); pin(); } };
     f.el.addEventListener("click", async (e) => {
@@ -131,6 +131,10 @@
         const t = cx.value.trim(); if (!t && !an.length) { cx.focus(); return; }
         an.forEach((a) => a.foi = true); N.mandar("trabalho", { texto: t, quem: q, anexos: an.map(({ arq, nome }) => ({ arq, nome })) }); toque();
         f.fecha(); S.novoFoi = no(); if (!no()) { S.seg = "trabalhos"; ir("fazer"); recado("Guardei. Vai assim que achar o PC."); }
+      } else if ("guarda" in D) {
+        b.disabled = true; b.textContent = "Mandando…"; let n = 0;
+        for (const a of an) if (await tenta(N.guardar({ arq: a.arq, nome: a.nome }))) n++;
+        if (n < an.length) { b.disabled = false; b.textContent = "Tentar de novo"; } else { f.fecha(); recado("Guardei no PC, em Downloads, na pasta Do celular."); }
       } else if ("olhar" in D) {
         const a = an[0], t = cx.value.trim() || "O que é isso?"; b.disabled = true; b.textContent = "Olhando…";
         const r = await tenta(N.olhar({ arq: a.arq, nome: a.nome }, t)); f.fecha();
@@ -223,6 +227,7 @@
   const V = { on: false, fonte: "tela" };
   P.pc = () => `<div class="cab"><h1>Seu PC</h1><button class="bt menor" data-pc="bloquear">${ic("cadeado")} Bloquear</button></div>
       <div class="vista" data-vista><img class="vivo-img" alt="" hidden><button class="bt casca" data-vivo="tela">${ic("olho")} Ver ao vivo</button></div>
+      <div class="opcoes telas" data-telas hidden></div>
       <div class="bts"><button class="bt casca largo" data-controlar>${ic("mao")} Controlar</button><button class="bt largo" data-vivo="camera">${ic("camera")} Webcam</button></div>
       <div id="pc-n"></div>
       <h2 class="sec">Se algo sair do controle</h2><button class="bt perigo segura" data-parar-tudo><span>Segure para parar todos os trabalhos</span></button>`;
@@ -231,11 +236,21 @@
     const med = (n, v) => `<div><b>${v ?? "–"}${v == null ? "" : "%"}</b><span class="mini">${n}</span><div class="enche"><i style="width:${v || 0}%"></i></div></div>`;
     el.innerHTML = `<div class="volume"><button class="redondo" data-pc="mudo" aria-label="Mudo">${ic(p.mudo ? "mudo" : "som")}</button><input type="range" min="0" max="100" value="${p.volume ?? 50}" style="--v:${p.volume ?? 50}" aria-label="Volume do PC" ${p.volume == null ? "disabled" : ""}><output>${p.volume ?? "–"}</output></div><div class="medidas">${med("Processador", p.cpu)}${med("Memória", p.memoria)}${med("Disco", p.disco)}</div>`;
   }
-  const buscarPc = async () => { if (S.aba !== "pc" || !no() || document.hidden || V.on) return; const r = await N.pedir("pc").catch(() => null); if (r) { S.pc = r; numeros(); } };
+  // mais de um monitor: escolhe qual ver, ou todos juntos; com um só, isto nem aparece
+  const T = { lista: [], atual: "" };
+  const nomeTela = () => T.atual === "todas" ? "Todas" : T.lista.find((m) => m.id === T.atual)?.nome || "Tela";
+  function telas(d) {
+    if (d) { T.lista = d.lista || []; T.atual = d.atual || T.lista[0]?.id || ""; }
+    const el = $("[data-telas]"), varias = T.lista.length > 1;
+    if (el) { el.hidden = !varias; el.innerHTML = varias ? [...T.lista, { id: "todas", nome: "Todas" }].map((m) => `<button class="op ${m.id === T.atual ? "on" : ""}" data-tela="${h(m.id)}">${h(m.nome)}</button>`).join("") : ""; }
+    remoto?.telas();
+  }
+  function trocarTela(id) { if (id === T.atual) return; toque(8); T.atual = id; N.mandar("vivo", { trocar: id }); telas(); }
+  const buscarPc = async () => { if (S.aba !== "pc" || !no() || document.hidden || V.on) return; const r = await N.pedir("pc").catch(() => null); if (r) { S.pc = r; numeros(); telas(r.telas); } };
   /** Controlar e webcam pedem a digital; vale 30 minutos. */
   async function liberar() { if (S.livre > Date.now()) return true; if (!no()) { recado("Sem ligação com o PC."); return false; } const r = await tenta(N.pedir("liberar")); if (r) S.livre = Date.now() + r.vale * 1000 - 5000; return !!r; }
   function vista() { const v = $("[data-vista]"); if (!v) return; const im = $("img", v), b = $("button", v); im.hidden = !V.on; b.hidden = false; b.className = V.on ? "aovivo" : "bt casca"; b.dataset.vivo = V.on ? "" : "tela"; b.innerHTML = V.on ? `${V.fonte === "camera" ? "Webcam" : "Tela"} ao vivo. Toque para parar` : `${ic("olho")} Ver ao vivo`; }
-  async function vivo(fonte) { if (fonte === "camera" && !await liberar()) return false; if (!no()) { recado("Sem ligação com o PC."); return false; } V.on = true; V.fonte = fonte; V.veio = false; N.mandar("vivo", { on: true, fonte }); vista(); return true; }
+  async function vivo(fonte) { if (fonte === "camera" && !await liberar()) return false; if (!no()) { recado("Sem ligação com o PC."); return false; } V.on = true; V.fonte = fonte; V.veio = false; N.mandar("vivo", { on: true, fonte, ...(fonte === "tela" ? { tela: T.atual } : {}) }); vista(); return true; }
   function paraVivo() { if (V.on) N.mandar("vivo", { on: false }); V.on = false; vista(); remoto && remoto.fecha(); }
   function quadro(m) {
     const im = remoto ? remoto.img : $("#p-pc .vivo-img"); if (!V.on || !im) return N.mandar("vivo", { on: false });
@@ -248,7 +263,7 @@
   async function controlar() {
     if (!await liberar()) return; const era = V.on; if (!era || V.fonte !== "tela") await vivo("tela");
     const el = document.createElement("div"); el.id = "remoto"; let deitado = true, z = 1, px = 0, py = 0;
-    el.innerHTML = `<div class="rm-tela"><img class="vivo-img" alt="Tela do PC"><p>Trazendo a tela do PC…</p></div><form class="rm-escreve" hidden><input placeholder="Digite e toque em mandar" autocapitalize="sentences" aria-label="Texto para o PC"><button class="bt casca menor">Mandar</button></form><div class="rm-barra"><button data-r="sai">${ic("x")} Sair</button><button data-r="tec">${ic("teclado")} Digitar</button><button data-r="gira" aria-label="Girar">${ic("gira")}</button>${TECLAS.map(([k, n]) => `<button data-k="${k}">${n}</button>`).join("")}</div>`;
+    el.innerHTML = `<div class="rm-tela"><img class="vivo-img" alt="Tela do PC"><p>Trazendo a tela do PC…</p></div><form class="rm-escreve" hidden><input placeholder="Digite e toque em mandar" autocapitalize="sentences" aria-label="Texto para o PC"><button class="bt casca menor">Mandar</button></form><div class="rm-barra"><button data-r="sai">${ic("x")} Sair</button><button data-r="tec">${ic("teclado")} Digitar</button><button data-r="tela" hidden></button><button data-r="gira" aria-label="Girar">${ic("gira")}</button>${TECLAS.map(([k, n]) => `<button data-k="${k}">${n}</button>`).join("")}</div>`;
     document.body.appendChild(el); const area = $(".rm-tela", el), img = $("img", el), mao = (g, d = {}) => N.mandar("mao", { g, ...d });
     const medir = () => { if (!img.naturalWidth) return; $("p", area)?.remove(); const w = area.clientWidth, a = area.clientHeight, r = img.naturalWidth / img.naturalHeight, lw = Math.min(w, a * r), lh = lw / r; px = Math.max(-lw * (z - 1) / 2, Math.min(lw * (z - 1) / 2, px)); py = Math.max(-lh * (z - 1) / 2, Math.min(lh * (z - 1) / 2, py)); Object.assign(img.style, { width: lw + "px", height: lh + "px", left: (w - lw) / 2 + "px", top: (a - lh) / 2 + "px", transform: `translate(${px}px, ${py}px) scale(${z})` }); };
     const xy = (e) => { const r = img.getBoundingClientRect(); return { x: +((e.clientX - r.left) / r.width).toFixed(4), y: +((e.clientY - r.top) / r.height).toFixed(4) }; };
@@ -273,18 +288,20 @@
     area.onpointerup = solta; area.onpointercancel = solta;
     const cx = $(".rm-escreve", el), ro = new ResizeObserver(medir); ro.observe(area);
     cx.onsubmit = (e) => { e.preventDefault(); const i = $("input", cx); if (i.value) mao("texto", { texto: i.value }); i.value = ""; };
-    $(".rm-barra", el).onclick = (e) => { const b = e.target.closest("button"); if (!b) return; toque(8); const D = b.dataset; if (D.k) mao("tecla", { tecla: D.k }); else if (D.r === "sai") remoto.fecha(); else if (D.r === "tec") { cx.hidden = !cx.hidden; if (!cx.hidden) $("input", cx).focus(); } else { deitado = !deitado; N.mandar("girar", { deitado }); } };
-    remoto = { img, medir, fecha() { remoto = null; ro.disconnect(); el.remove(); N.mandar("girar", { deitado: false }); if (era) vista(); else paraVivo(); } };
-    N.mandar("girar", { deitado: true });
+    $(".rm-barra", el).onclick = (e) => { const b = e.target.closest("button"); if (!b) return; toque(8); const D = b.dataset; if (D.k) mao("tecla", { tecla: D.k }); else if (D.r === "sai") remoto.fecha(); else if (D.r === "tela") { const l = [...T.lista.map((m) => m.id), "todas"]; z = 1; px = py = 0; trocarTela(l[(l.indexOf(T.atual) + 1) % l.length]); } else if (D.r === "tec") { cx.hidden = !cx.hidden; if (!cx.hidden) $("input", cx).focus(); } else { deitado = !deitado; N.mandar("girar", { deitado }); } };
+    const bTela = $('[data-r="tela"]', el), pinTela = () => { bTela.hidden = T.lista.length < 2; bTela.innerHTML = `${ic("pc")} ${h(nomeTela())}`; };
+    remoto = { img, medir, telas: pinTela, fecha() { remoto = null; ro.disconnect(); el.remove(); N.mandar("girar", { deitado: false }); if (era) vista(); else paraVivo(); } };
+    N.mandar("girar", { deitado: true }); pinTela(); if (!T.lista.length) buscarTelas();
   }
+  const buscarTelas = () => N.pedir("pc").then((r) => telas(r.telas)).catch(() => {});
 
   // ── Mais ──
   const ACOES = { falar: "Falar com o Jarvis", olhar: "Olhar pela câmera", status: "Contar como está tudo", parar_tudo: "Parar todos os trabalhos" };
   const liga = (k, t, d) => `<button class="item" data-liga="${k}" role="switch" aria-checked="${!!S.aj[k]}"><div><b>${t}</b><small>${d}</small></div><span class="liga ${S.aj[k] ? "on" : ""}"></span></button>`;
   const gestos = () => (S.aj.gestos || "").split(";").filter(Boolean).map((g) => g.split("="));
   const teclas = (s) => `<span class="gesto">${[...s].map((c) => `<i>${c === "-" ? "−" : "+"}</i>`).join("")}</span>`;
-  const LIB = [["camera", "Câmera", "Para “olha isso”. A foto vai só para o PC"], ["recados", "Ler mensagens", "O que chega no WhatsApp, Instagram e SMS"], ["tela", "Mexer na tela", "Ler, tocar e escrever em outros apps"], ["abrir", "Aparecer sobre outros apps", "Abrir apps, mapa e músicas sem você tocar"],
-    ["contatos", "Contatos e ligações", "Ligar e mandar mensagem, sempre com o seu sim"], ["lugar", "Localização", "Onde você está e o caminho de casa"], ["agenda", "Agenda", "Ler e marcar compromissos"], ["silencio", "Não perturbe", "Silenciar pelo tempo que você pedir"], ["bateria", "Sempre ligado", "O Android não me desliga com a tela apagada"]];
+  const LIB = [["camera", "Câmera", "Para “olha isso” e para ver a câmera ao vivo no PC"], ["recados", "Ler mensagens", "O que chega no WhatsApp, Instagram e SMS"], ["tela", "Mexer na tela", "Ler, tocar e escrever em outros apps"], ["abrir", "Aparecer sobre outros apps", "Abrir apps, mapa e músicas sem você tocar"],
+    ["contatos", "Contatos e ligações", "Ligar e mandar mensagem, sempre com o seu sim"], ["lugar", "Localização", "Onde você está e o caminho de casa"], ["agenda", "Agenda", "Ler e marcar compromissos"], ["fotos", "Fotos e vídeos", "Mandar para o PC a foto, o vídeo ou o print que você pedir"], ["silencio", "Não perturbe", "Silenciar pelo tempo que você pedir"], ["bateria", "Sempre ligado", "O Android não me desliga com a tela apagada"]];
   // o APK que instala direto vem sem as duas que o Android só aceita pelo cabo
   const lib = () => LIB.filter(([k]) => !(S.perm.direto && ["recados", "tela"].includes(k)));
   const faltam = () => lib().filter(([k]) => S.perm[k] === false).length;
@@ -301,7 +318,8 @@
     ${S.perm.avisos === false ? `<div class="aviso">As notificações estão desligadas: você não vai ver quando eu precisar do seu sim.<br><button class="bt menor" data-perm="avisos">Ligar as notificações</button></div>` : ""}
     <button class="item" data-celular><div><b>Este celular</b><small>${faltam() ? `${faltam()} ${faltam() === 1 ? "coisa desligada" : "coisas desligadas"}` : "Tudo ligado"}</small></div>${ic("seta")}</button>
     <button class="item" data-eu><div><b>Tudo que eu faço</b><small>O que pedir, o que falta ligar e o que falhou</small></div>${ic("seta")}</button>
-    ${S.uso.notas ? `<button class="item" data-notas><div><b>Memória</b><small>Procurar nas suas ${S.uso.notas} notas do Obsidian</small></div>${ic("seta")}</button>` : ""}
+    <button class="item" data-memoria><div><b>Memória</b><small>O que eu sei sobre você, seus projetos e decisões</small></div>${ic("seta")}</button>
+    ${S.uso.notas ? `<button class="item" data-notas><div><b>Notas do Obsidian</b><small>Procurar nas suas ${S.uso.notas} notas do Obsidian</small></div>${ic("seta")}</button>` : ""}
     ${S.uso.cofre ? `<button class="item" data-cofre><div><b>Cofre de senhas</b><small>O que eu posso usar sozinho e onde já usei</small></div>${ic("seta")}</button>` : ""}
     <h2 class="sec">Segurança</h2>
     ${liga("tranca", "Pedir a digital para abrir", "Toda vez que o app abre ou volta para a tela")}
@@ -342,9 +360,22 @@
     f.el.addEventListener("click", async (e) => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.niv) pin(await tenta(N.pedir("cofre", { acao: "nivel", id: b.dataset.id, nivel: b.dataset.niv }))); else if ("revogar" in b.dataset) { pin(await tenta(N.pedir("cofre", { acao: "revogar" }))); recado("Volto a perguntar em todos."); } });
   }
 
-  // ── memória: as notas dele ──
+  // ── memória: o que o Jarvis sabe ──
+  async function memoria() {
+    const f = folha(`<h2>Memória</h2><p class="sub">Para guardar algo novo, é só falar: “lembra que…”.</p><form class="mem-b"><input class="caixa" placeholder="Procurar no que eu sei" aria-label="Procurar na memória" enterkeyhint="search" autocomplete="off"></form><div class="mem-r"><p class="leve">Lendo…</p></div>`, { cls: "cheia" });
+    const i = $("input", f.corpo), r = $(".mem-r", f.corpo); let t, vez = 0;
+    const busca = async (mais = {}) => {
+      const v = ++vez, d = await tenta(N.pedir("memoria", { q: i.value.trim(), ...mais })); if (!d) { if (v === vez) r.innerHTML = `<p class="leve">Sem ligação com o PC.</p>`; return; } if (v !== vez) return;
+      r.innerHTML = d.areas.map((a) => [a, d.itens.filter((m) => m.area === a.id)]).filter(([, l]) => l.length).map(([a, l]) => `<h2 class="sec">${h(a.nome)}</h2>${l.map((m) => `<div class="item"><div>${h(m.texto)}</div><button class="fino" data-esquece="${h(m.id)}" aria-label="Esquecer">${ic("x")}</button></div>`).join("")}`).join("") || `<p class="leve">${i.value.trim() ? "Não sei nada com isso." : "Ainda não guardei nada."}</p>`;
+    };
+    i.oninput = () => { clearTimeout(t); t = setTimeout(busca, 350); }; $("form", f.corpo).onsubmit = (e) => { e.preventDefault(); clearTimeout(t); busca(); i.blur(); };
+    f.el.addEventListener("click", (e) => { const b = e.target.closest("[data-esquece]"); if (!b) return; if (b.dataset.certeza) return busca({ apagar: b.dataset.esquece }); b.dataset.certeza = 1; b.textContent = "Esquecer?"; });
+    busca();
+  }
+
+  // ── as notas dele no Obsidian ──
   function notas() {
-    const f = folha(`<h2>Memória</h2><form class="mem-b"><input class="caixa" placeholder="Receita, viagem, ideia…" aria-label="Procurar nas notas" enterkeyhint="search" autocomplete="off"></form><div class="mem-r"><p class="leve">Procure do seu jeito. Por voz é a mesma coisa: “qual meu tempo de cem costas?”.</p></div>`, { cls: "cheia" });
+    const f = folha(`<h2>Notas do Obsidian</h2><form class="mem-b"><input class="caixa" placeholder="Receita, viagem, ideia…" aria-label="Procurar nas notas" enterkeyhint="search" autocomplete="off"></form><div class="mem-r"><p class="leve">Procure do seu jeito. Por voz é a mesma coisa: “qual meu tempo de cem costas?”.</p></div>`, { cls: "cheia" });
     const i = $("input", f.corpo), r = $(".mem-r", f.corpo); let vez = 0, t, ach = "";
     const limpa = (x) => x.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, a, b) => b || a).replace(/[*`>]/g, "");
     const busca = async () => {
@@ -387,7 +418,7 @@
     if (!["jarvis", "funcoes", "fazer", "pc", "mais"].includes(aba)) return;
     if (aba !== "pc") { paraVivo(); clearInterval(relPc); }
     const mudou = S.aba !== aba; S.aba = aba; $$(".pagina").forEach((p) => p.hidden = p.id !== "p-" + aba); $$("[data-aba]").forEach((b) => { b.classList.toggle("on", b.dataset.aba === aba); b.setAttribute("aria-current", b.dataset.aba === aba ? "page" : "false"); }); document.body.dataset.aba = aba; pintarAba();
-    if (mudou) { pgFn?.sair(); pgFn = null; if (aba === "funcoes") pgFn = Partes.funcoes($("#p-funcoes"), opsFn()); if (aba === "pc") { $("#p-pc").innerHTML = P.pc(); numeros(); } }
+    if (mudou) { pgFn?.sair(); pgFn = null; if (aba === "funcoes") pgFn = Partes.funcoes($("#p-funcoes"), opsFn()); if (aba === "pc") { $("#p-pc").innerHTML = P.pc(); numeros(); telas(); } }
     if (aba === "pc" && mudou) { buscarPc(); clearInterval(relPc); relPc = setInterval(buscarPc, 5000); }
   }
   $("#ajustes").innerHTML = ic("mais"); $("#ajustes").onclick = () => { toque(8); ir(S.aba === "mais" ? "jarvis" : "mais"); };
@@ -404,13 +435,13 @@
     if (D.tr) verTrabalho(D.tr); else if ("novo" in D) novo();
     else if (D.filaTirar) N.mandar("fila", { unico: D.filaTirar, tirar: true }); else if (D.filaDeNovo) N.mandar("fila", { unico: D.filaDeNovo });
     else if ("vivo" in D) D.vivo && !(V.on && V.fonte === D.vivo) ? vivo(D.vivo) : paraVivo();
-    else if ("controlar" in D) controlar();
+    else if ("controlar" in D) controlar(); else if (D.tela) trocarTela(D.tela);
     else if (D.seg) { S.seg = D.seg; pintarAba(); } else if ("qdo" in D) { S.rasT = $("[data-anota] input").value; S.qdo = D.qdo; document.activeElement?.blur(); pintarAba(); }
     else if (D.fez) { toque(); b.parentNode.classList.toggle("feito"); mudaAfazer({ o: "tarefa", acao: "alternar", id: D.fez }); } else if (D.tiraT) mudaAfazer({ o: "tarefa", acao: "apagar", id: D.tiraT }); else if (D.tiraL) mudaAfazer({ o: "lembrete", acao: "apagar", id: D.tiraL });
     else if ("celular" in D) celular(); else if ("eu" in D) eu();
     else if (D.pc) { toque(); const r = await tenta(N.pedir("pc_acao", { acao: D.pc })); if (r && D.pc === "bloquear") recado("PC bloqueado."); setTimeout(buscarPc, 500); }
     else if (D.liga) N.mandar("ajuste", { k: D.liga, v: !S.aj[D.liga] }); else if ("gesto" in D) editarGesto(D.gesto);
-    else if (D.perm) N.mandar("permissao", { qual: D.perm }); else if ("cofre" in D) cofre(); else if ("notas" in D) notas(); else if ("parear" in D) N.mandar("ler_qr"); else if ("esquecer" in D) N.mandar("esquecer");
+    else if (D.perm) N.mandar("permissao", { qual: D.perm }); else if ("cofre" in D) cofre(); else if ("notas" in D) notas(); else if ("memoria" in D) memoria(); else if ("parear" in D) N.mandar("ler_qr"); else if ("esquecer" in D) N.mandar("esquecer");
   });
   $("#p-fazer").addEventListener("submit", async (e) => {
     e.preventDefault(); const i = $("input", e.target), x = i.value.trim(); if (!x) return i.focus(); const d = new Date();
@@ -449,6 +480,7 @@
       else if (m.e === "aprovacao_resolvida") { S.ped = S.ped.filter((p) => p.id !== d.id); if (d.tipo === "pergunta") S.perg = S.perg.filter((p) => p.tarefa !== d.tarefa); }
       else if (m.e === "envios") S.ped = [...S.ped.filter((p) => p.tipo !== "envio"), ...d.lista];
       else if (m.e === "entrega") { if (S.voz === "parado") { masc.cara("conseguiu"); setTimeout(() => S.voz === "parado" && masc.cara(no() ? "repouso" : "dormindo"), 3500); } recado(`Pronto: ${d.titulo}`); }
+      else if (m.e === "telas") { telas(d); if (d.mudou === "saiu" && V.on) recado("Um monitor foi desligado. Mostrando " + nomeTela() + "."); return; }
       else if (m.e === "conversa") return buscarConv();
       else if (m.e === "afazer") return mudaAfazer({});
       else if (m.e === "clima") { S.clima = d; falou(); return agora(); }

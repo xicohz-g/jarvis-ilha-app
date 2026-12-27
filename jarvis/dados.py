@@ -29,7 +29,7 @@ PADRAO = {
     },
     "ajustes": {
         "tema": "escuro", "voz": "pt-BR-AntonioNeural", "falar": True,
-        "atalho": "ctrl+space", "modo_voz": "apertar", "iniciativa": True, "cidade": "São Paulo", "volume": 100, "microfone": "",
+        "atalho": "ctrl+space", "modo_voz": "apertar", "iniciativa": True, "vigia": True, "cidade": "São Paulo", "volume": 100, "microfone": "",
     },
     "obsidian": {"pasta": ""},
     "boas": {"passo": 0, "visto": False},       # boas-vindas da primeira vez
@@ -40,6 +40,8 @@ PADRAO = {
     "conexoes_on": {"whatsapp": True, "email": True, "agenda": True, "clima": True, "obsidian": True,
                     "arquivos": True, "pc": True, "drive": True, "outlook": True, "casa": True},
     "rosto": {"ligado": False},
+    # ao vivo na tela (piloto.py): esconder = janelas que ele nunca vê, separadas por vírgula
+    "piloto": {"velocidade": "normal", "voz": True, "microfone": True, "instrucoes": "", "esconder": "", "cor": ""},
     # ligações do WhatsApp: ele atende por você depois de tantos segundos tocando (ligacoes.py)
     "ligacoes": {"ligado": False, "atender": True, "segundos": 20, "instrucoes": ""},
     "rotinas": [
@@ -83,21 +85,51 @@ def _data() -> int:
         return 0
 
 
+def _ler_ou_recuperar() -> dict:
+    """O estado.json. Se ele estragou (faltou luz no meio, disco cheio), guardo o estragado ao lado e volto a última cópia boa:
+    antes eu começava do zero e a próxima gravação apagava tudo da pessoa."""
+    for i in range(4):
+        try:
+            d = json.loads(ARQ.read_text(encoding="utf-8-sig"))
+            if isinstance(d, dict):
+                return d
+            break
+        except PermissionError:          # o outro processo está trocando o arquivo neste instante
+            time.sleep(0.05)
+        except ValueError:
+            break
+    else:
+        raise RuntimeError("não consegui abrir o estado.json")
+    global _visto
+    import copia
+    import registro
+    ruim = ARQ.with_name(f"estado.estragado-{time.strftime('%Y%m%d-%H%M%S')}.json")
+    ARQ.replace(ruim)
+    bom = copia.ultimo_bom("estado.json")
+    if bom is not None:
+        ARQ.write_text(json.dumps(bom, ensure_ascii=False, indent=1), encoding="utf-8")
+        _visto = _data()
+    registro.anotar("erro", f"estado.json estragou; guardei como {ruim.name} e " + ("voltei a última cópia boa" if bom is not None else "comecei de novo, porque não havia cópia"))
+    return bom or {}
+
+
+def esquecer_cache() -> None:
+    global _cache
+    with _trava:
+        _cache = None
+
+
 def _carregar() -> dict:
     global _cache, _visto
     if _cache is None or _data() != _visto:
         _visto = _data()
         d = copy.deepcopy(PADRAO)
         if ARQ.exists():
-            try:
-                lido = json.loads(ARQ.read_text(encoding="utf-8-sig"))
-                for k, v in lido.items():
-                    if isinstance(v, dict) and isinstance(d.get(k), dict):
-                        d[k].update(v)
-                    else:
-                        d[k] = v
-            except Exception:
-                pass
+            for k, v in _ler_ou_recuperar().items():
+                if isinstance(v, dict) and isinstance(d.get(k), dict):
+                    d[k].update(v)
+                else:
+                    d[k] = v
         for r in d["rotinas"]:       # os timers saíram do app: o passo vira um lembrete com o mesmo tempo
             for p in r.get("passos", []):
                 if p.get("tipo") == "timer":

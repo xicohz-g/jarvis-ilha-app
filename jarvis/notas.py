@@ -183,10 +183,10 @@ def _notas() -> dict:
 
 
 # ---------------- procurar ----------------
-def _termos(pergunta: str) -> dict[str, float]:
+def _termos(pergunta: str, df=None) -> dict[str, float]:
     """Palavra → peso. Cada palavra leva junto o número por extenso, o que o microfone costuma trocar e os parecidos."""
     ps = re.findall(r"[a-z0-9]+", limpo(pergunta))
-    df, out = _ix["df"], {}
+    df, out = _ix["df"] if df is None else df, {}
 
     def poe(p, w):
         out[p] = max(out.get(p, 0), w)

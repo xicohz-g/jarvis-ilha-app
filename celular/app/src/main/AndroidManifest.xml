@@ -17,9 +17,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- as mãos do Jarvis no celular: cada uma só vale depois que o dono libera na tela Celular -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -94,10 +98,19 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/atalhos" />
         </activity>
 
+        <!-- só faz a pergunta do Android antes de mostrar a tela no PC -->
+        <activity
+            android:name=".Mostrar"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:theme="@style/Invisivel" />
+
         <service
             android:name=".Servico"
             android:exported="false"
-            android:foregroundServiceType="specialUse|microphone|mediaPlayback|camera|location">
+            android:foregroundServiceType="specialUse|microphone|mediaPlayback|camera|location|mediaProjection">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Mantém a ligação com o PC do próprio dono para mostrar pedidos de aprovação na hora" />

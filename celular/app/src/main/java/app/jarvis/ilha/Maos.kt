@@ -115,6 +115,10 @@ class Maos(private val ctx: Context) {
             "lanterna" -> lanterna(m.optBoolean("ligar", true))
             "abrir_app" -> abrirApp(alvo)
             "bateria" -> bateria()
+            "info" -> info()
+            "pacote" -> achar(alvo)?.let { true to it.second } ?: (false to "Não achei o app \"$alvo\" no celular.")
+            "fechar_app" -> fecharApp(alvo)
+            "itens" -> Dedos.instancia?.let { true to it.itens() } ?: (false to BuildConfig.SEM_TELA)
             "volume" -> volume(m.optInt("porcento"))
             "achar" -> achar()
             "onde" -> lugar.onde()
@@ -311,16 +315,44 @@ class Maos(private val ctx: Context) {
         return true to if (ligar) "Lanterna ligada." else "Lanterna desligada."
     }
 
-    private fun abrirApp(nome: String): Pair<Boolean, String> {
-        if (!podeAbrir()) return false to semAbrir
+    /** (nome que aparece, nome técnico) do app instalado. */
+    private fun achar(nome: String): Pair<String, String>? {
         val pm = ctx.packageManager
         val alvo = semAcento(nome)
+        if (alvo.isBlank()) return null
         val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
-        val (rotulo, pkg) = apps.firstOrNull { semAcento(it.first) == alvo }
-            ?: apps.firstOrNull { semAcento(it.first).contains(alvo) }
-            ?: return false to "Não achei o app \"$nome\" no celular."
-        val i = pm.getLaunchIntentForPackage(pkg) ?: return false to "O $rotulo não abre direto."
+        return apps.firstOrNull { semAcento(it.first) == alvo } ?: apps.firstOrNull { semAcento(it.first).contains(alvo) }
+    }
+
+    /** O Android não deixa um app fechar outro: abro as informações dele e aperto "Forçar parada", como a pessoa faria. */
+    private fun fecharApp(nome: String): Pair<Boolean, String> {
+        val (rotulo, pkg) = achar(nome) ?: return false to "Não achei o app \"$nome\" no celular."
+        if (pkg == ctx.packageName) return false to "Esse sou eu. Para me desligar, use Ajustes no app."
+        val d = Dedos.instancia ?: return false to BuildConfig.SEM_TELA
+        if (!podeAbrir()) return false to semAbrir
+        if (ctx.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return false to "O celular está bloqueado: desbloqueie e peça de novo."
+        abrir(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY))
+        val r = d.forcarParada()
+        d.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+        return when (r) { 1 -> true to "Fechei o $rotulo no celular."; 0 -> true to "O $rotulo já estava fechado."; else -> false to "Não achei o botão de fechar o $rotulo neste celular." }
+    }
+
+    /** O que dá para saber sem pedir nada a ele. */
+    private fun info(): Pair<Boolean, String> {
+        val st = android.os.StatFs(android.os.Environment.getDataDirectory().path); val g = 1073741824.0
+        val mem = android.app.ActivityManager.MemoryInfo().also { ctx.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(it) }
+        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java); val c = cm.getNetworkCapabilities(cm.activeNetwork)
+        val rede = when { c == null -> "sem internet"; c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "no Wi-Fi"; c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "nos dados móveis"; else -> "com internet" }
+        val f = { x: Double -> String.format(java.util.Locale("pt", "BR"), "%.1f", x) }
+        return true to "${android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}, $rede. ${bateria().second} " +
+            "Espaço: ${f(st.availableBytes / g)} GB livres de ${f(st.totalBytes / g)}. Memória: ${f(mem.availMem / g)} GB livres de ${f(mem.totalMem / g)}."
+    }
+
+    private fun abrirApp(nome: String): Pair<Boolean, String> {
+        if (!podeAbrir()) return false to semAbrir
+        val (rotulo, pkg) = achar(nome) ?: return false to "Não achei o app \"$nome\" no celular."
+        val i = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return false to "O $rotulo não abre direto."
         abrir(i)
         return true to "Abri o $rotulo."
     }

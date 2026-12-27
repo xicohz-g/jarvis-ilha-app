@@ -8,6 +8,7 @@
         <item name="android:statusBarColor">#00000000</item>
         <item name="android:navigationBarColor">#00000000</item>
     </style>
+    <style name="Invisivel" parent="@android:style/Theme.Translucent.NoTitleBar" />
     <string name="at_falar">Falar</string>
     <string name="at_falar2">Falar com o Jarvis</string>
     <string name="at_novo">Novo trabalho</string>

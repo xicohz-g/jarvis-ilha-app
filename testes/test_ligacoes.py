@@ -63,7 +63,6 @@ def linha(pasta, monkeypatch):
     monkeypatch.setattr(ligacoes.Telefone, "_falar", ia)
     import cerebro
     monkeypatch.setattr(cerebro, "chaves", lambda: ["chave-de-teste"])
-    monkeypatch.setattr("aovivo._descanso", {})
     tel.ouvido = ouvido
     servidor._telefone()
     tel.ligar()

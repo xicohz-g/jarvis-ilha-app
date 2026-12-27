@@ -51,7 +51,7 @@
       ${f.registros.length ? `<h2>O que você anotou</h2>${f.registros.map((r) => `<div class="fn-lin"><div>${h(r.texto)}<small>${h([quando(r.t), ...r.contas.map((c) => c.nome.toLowerCase() + " " + c.texto)].join(", "))}</small></div><button data-apaga="${h(r.id)}" aria-label="Apagar">${ic("x")}</button></div>`).join("")}` : ""}
       <h2>Falar com esta função</h2><form class="fn-fala" data-fala="perguntar"><label class="fn-cx"><input placeholder="Como estou indo?" aria-label="Pergunta"></label><button class="calmo">Perguntar</button></form><div data-resp2></div>
       <form class="fn-fala" data-fala="mudar" style="margin-top:12px"><label class="fn-cx"><input placeholder="Coloca frequência cardíaca" aria-label="O que mudar"></label><button class="calmo">Mudar</button></form>
-      <div class="fn-bts"><button class="calmo" data-tira>Tirar esta função</button></div></div>`;
+      <div class="fn-bts">${f.versoes ? `<button class="calmo" data-volta>Voltar como era antes da mudança</button>` : ""}<button class="calmo" data-tira>Tirar esta função</button></div></div>`;
   }
   /** ops: pedir(dados) devolve a resposta ou dá erro; aviso(texto); saiu(); confirmar(titulo, texto, botao) -> Promise<bool> */
   function funcao(el, id, ops) {
@@ -71,6 +71,7 @@
       else if (D.bt) faz(b, { acao: "botao", i: +D.bt }, (r) => mostra("[data-resp]", r.texto));
       else if (D.marca) faz(null, { acao: "marcar", i: +D.marca }, () => ver(true));
       else if (D.apaga) faz(b, { acao: "apagar", registro: D.apaga }, () => ver(true));
+      else if ("volta" in D) faz(b, { acao: "voltar" }, async (r) => { await ver(true); ops.aviso(r.texto); });
       else if ("tira" in D && await ops.confirmar(`Tirar ${f.nome}?`, "O que você anotou fica guardado. Se criar de novo, volta.", "Tirar")) faz(b, { acao: "tirar" }, () => ops.saiu());
     };
     const manda = (e) => {

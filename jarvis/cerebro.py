@@ -14,6 +14,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import cota
 import creditos
 import dados
 
@@ -26,7 +27,6 @@ ESCOLHIVEIS = [
     {"id": "gemini-3.5-flash", "nome": "Reserva: Gemini 3.5 Flash", "desc": "Usado só se o ao vivo não conectar."},
     {"id": "gemini-3.5-flash-lite", "nome": "Reserva: Gemini 3.5 Flash Lite", "desc": "Reserva mais leve."},
 ]
-_descanso: dict[str, float] = {}
 
 TONS = {
     "amigo": "tom de amigo esperto: direto, leve, sem enrolar",
@@ -53,7 +53,7 @@ CONSULTAS — quando precisar de informação que você não tem, peça e deixe 
 AÇÕES (use só quando ele pedir ou for óbvio):
 - {{"tipo":"tarefa","texto":"..."}} · {{"tipo":"concluir_tarefa","texto":"parte do nome"}}
 - {{"tipo":"lembrete","texto":"...","em_minutos":N}} ou "quando":"AAAA-MM-DD HH:MM"
-- {{"tipo":"memoria","texto":"fato curto sobre ele","grupo":"pessoas|gostos|trabalho|saude|outras"}}
+- {{"tipo":"memoria","texto":"fato curto sobre ele","grupo":"pessoas|gostos|trabalho|saude|outras|decisoes|procedimentos"}}
 - {{"tipo":"musica","cmd":"tocar|pausar|proxima|anterior|mais_alto|mais_baixo"}}
 - {{"tipo":"abrir","alvo":"spotify|youtube|whatsapp|navegador|explorer|<url>|<caminho de arquivo>"}}
 - {{"tipo":"pagina","nome":"inicio|funcoes|conversa|memoria|afazer|rotinas|celular|cofre|eu|configuracoes"}}
@@ -72,6 +72,7 @@ Se o áudio estiver vazio ou for só ruído, devolva "ouvi":"" e "resposta":"" e
 SISTEMA = SISTEMA.replace("{criador}", creditos.para_ia())
 
 CONSULTAS = {
+    "memoria": '- {"fonte":"memoria","termo":"a pergunta"} o que você guardou: sobre ele, decisões, projetos, trabalhos feitos, erros e como fazer',
     "whatsapp": '- {"fonte":"whatsapp"} resumo do WhatsApp (quem mandou, quem espera resposta, ligações perdidas)',
     "whatsapp_conversa": '- {"fonte":"whatsapp_conversa","termo":"nome do contato"} últimas mensagens com alguém',
     "email": '- {"fonte":"email","termo":"assunto ou pessoa (opcional)"} Gmail: não lidos, ou procura e lê',
@@ -122,7 +123,7 @@ def tem_chave() -> bool:
 
 def _contexto(estado: dict, ativas: set[str]) -> dict:
     perf, conv = estado["perfil"], estado.get("conversar", {})
-    mems = "; ".join(m["texto"] for m in estado.get("memorias", [])[-50:]) or "nada ainda"
+    usar = conv.get("usar_memoria", True)
     tar = "; ".join(t["texto"] for t in estado.get("tarefas", []) if not t.get("feita"))[:800] or "nenhuma"
     apelido = (conv.get("apelido") or "").strip()
     return {
@@ -134,7 +135,7 @@ def _contexto(estado: dict, ativas: set[str]) -> dict:
         "consultas": "\n".join(v for k, v in CONSULTAS.items() if k in ativas),
         "acoes_extra": "\n".join(v for k, v in ACOES_EXTRA.items() if k in ativas),
         "agora": datetime.now().strftime("%A, %d/%m/%Y %H:%M") + " (já é a hora do relógio dele; fale esta, sem converter fuso)",
-        "memorias": mems if conv.get("usar_memoria", True) else "(ele pediu para não usar)",
+        "memorias": _memorias(estado.get("_pergunta", "")) if usar else "(ele pediu para não usar)",
         "tarefas": tar, "notas": _notas() if "obsidian" in ativas else "(o Obsidian está desligado nas conexões)",
         "rotinas": ", ".join(r["nome"] for r in estado.get("rotinas", [])) or "nenhuma",
         "recursos": _recursos(),
@@ -146,6 +147,14 @@ def _contexto(estado: dict, ativas: set[str]) -> dict:
 ORIGENS = {
     "celular": 'AGORA ele está falando pelo CELULAR: "olha isso", "o que é isso?", "lê isso" = ver com onde=celular, já. Só use a tela do PC se ele disser PC.',
     "pc": 'AGORA ele está no PC: "olha isso" = ver com onde=tela; se falar da câmera, onde=camera; se falar do celular, onde=celular.'}
+
+
+def _memorias(pergunta: str) -> str:
+    try:
+        import memoria
+        return memoria.contexto(pergunta)
+    except Exception as e:  # noqa: BLE001 — a conversa continua sem ela
+        return f"(não consegui abrir agora: {str(e)[:80]})"
 
 
 def _notas() -> str:
@@ -201,6 +210,8 @@ def pensar(estado: dict, texto: str = "", audio_wav: bytes | None = None, ativas
     ativas = ativas or set()
 
     historico = []
+    if estado.get("resumo_conversa"):
+        historico.append(types.Content(role="user", parts=[types.Part.from_text(text="(Resumo do que já conversamos antes: " + estado["resumo_conversa"]["texto"] + ")")]))
     for m in estado.get("conversa", [])[-10:]:
         papel = "user" if m["de"] == "eu" else "model"
         historico.append(types.Content(role=papel, parts=[types.Part.from_text(text=m["texto"])]))
@@ -226,11 +237,11 @@ def pensar(estado: dict, texto: str = "", audio_wav: bytes | None = None, ativas
         for modelo in _modelos(estado):
             if time.time() - comeco > prazo:         # melhor dizer que não deu do que deixar ele esperando
                 raise RuntimeError("O Gemini não respondeu a tempo. " + ultimo)
-            slot = chave[-6:] + modelo
-            if _descanso.get(slot, 0) > time.time():
+            if not cota.livre(chave, modelo):
                 continue
             try:
                 r = cli.models.generate_content(model=modelo, contents=conteudo, config=cfg)
+                cota.usou(chave, modelo, r)
                 bruto = (r.text or "").strip()
                 if bruto.startswith("```"):
                     bruto = bruto.strip("`").removeprefix("json").strip()
@@ -247,11 +258,6 @@ def pensar(estado: dict, texto: str = "", audio_wav: bytes | None = None, ativas
                 }
             except Exception as e:  # cota, fora do ar, JSON ruim: próximo degrau
                 ultimo = str(e)[:200]
-                low = ultimo.lower()
-                if "429" in ultimo or "quota" in low or "resource_exhausted" in low:
-                    _descanso[slot] = time.time() + 300
-                elif "404" in ultimo or "not found" in low:
-                    _descanso[slot] = time.time() + 6 * 3600
-                elif "503" in ultimo or "504" in ultimo or "unavailable" in low:
-                    _descanso[slot] = time.time() + 120
+                if not isinstance(e, ValueError):        # JSON torto não é culpa do modelo estar cheio
+                    cota.falhou(chave, modelo, e)
     raise RuntimeError("O Gemini não respondeu agora. " + ultimo)

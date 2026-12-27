@@ -10,19 +10,18 @@ derruba nada; o erro aparece em Configurações, Criar com IA.
 from __future__ import annotations
 
 import ast
-import inspect
+import hashlib
 import json
 import re
 import sys
 import threading
 import time
-import traceback
-import types
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 sys.path[:0] = [str(BASE), str(BASE / "jarvis")]        # as peças do Jarvis ficam na pasta jarvis/
 
+import caixa  # noqa: E402
 import creditos  # noqa: E402
 import onde  # noqa: E402
 
@@ -30,7 +29,6 @@ PASTA = onde.DADOS
 CODIGO = BASE / "minhas_funcoes"
 SERVICO = "JarvisIlha/minhas"            # chaves de site ficam no Gerenciador de Credenciais do Windows
 PREFIXO = "minha_"
-_TIPOS = {int: "inteiro", float: "numero", str: "texto", "int": "inteiro", "float": "numero", "str": "texto"}
 _trava = threading.RLock()
 _vistas: dict[str, tuple] = {}           # nome -> (marca do arquivo, Funcao)
 AVISAR = lambda titulo, texto, falar: print(f"[aviso] {titulo}: {texto}")         # o servidor troca: ilha, celular e voz
@@ -94,41 +92,30 @@ def _ch():
 
 
 class Funcao:
-    def __init__(self, arq: Path):
-        self.arq, self.nome, self.erro, self.mod = arq, arq.stem, "", None
+    """O que se sabe de um arquivo sem rodar nada dele aqui dentro: quem lê e executa é a caixa (jarvis/caixa.py)."""
+
+    def __init__(self, arq: Path, ficha: dict | None = None):
+        self.arq, self.nome, self.erro, self.ok = arq, arq.stem, "", False
         self.descricao = self.exemplo = ""
         self.confirmar, self.cada, self.precisa, self.parametros, self.obrigatorios = False, 0.0, {}, {}, []
-        try:
-            self._carregar()
-        except BaseException as e:  # noqa: BLE001 — até SystemExit: o arquivo é de outra pessoa e não pode me fechar
-            self.erro = _explica(e, arq)
-
-    def _carregar(self) -> None:
+        self.permissoes, self.teste, self.ficha = [], {}, {}
         if not re.fullmatch(r"[a-z][a-z0-9_]{1,40}", self.nome):
-            raise ValueError("o nome do arquivo só pode ter letras minúsculas sem acento, números e _")
-        m = types.ModuleType(PREFIXO + self.nome)
-        m.__file__ = str(self.arq)
-        exec(compile(self.arq.read_text(encoding="utf-8-sig"), str(self.arq), "exec"), m.__dict__)  # noqa: S102 — é o programa que a pessoa colocou
-        self.descricao = str(getattr(m, "DESCRICAO", "") or "").strip()[:600]
-        if not self.descricao or not callable(getattr(m, "fazer", None)):
-            raise ValueError("faltou DESCRICAO ou def fazer(j)")
-        textos = getattr(m, "PARAMETROS", {}) or {}
-        ps = list(inspect.signature(m.fazer).parameters.values())
-        if not ps or any(p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD) for p in ps):
-            raise ValueError("fazer tem que ser fazer(j, …), com cada pedido pelo nome")
-        for p in ps[1:]:
-            self.parametros[p.name] = {"tipo": _TIPOS.get(p.annotation, "texto"), "descricao": str(textos.get(p.name, ""))[:200]}
-            if p.default is p.empty:
-                self.obrigatorios.append(p.name)
-        sobra = set(textos) - set(self.parametros)
-        if sobra:
-            raise ValueError(f"PARAMETROS fala de {', '.join(sorted(sobra))}, que não existe em fazer()")
-        self.exemplo, self.confirmar = str(getattr(m, "EXEMPLO", "") or "")[:160], bool(getattr(m, "CONFIRMAR", False))
-        self.precisa = {str(k): str(v) for k, v in (getattr(m, "PRECISA", {}) or {}).items()}
-        self.cada = float(getattr(m, "A_CADA_MINUTOS", 0) or 0)
-        if self.cada and not callable(getattr(m, "rodar", None)):
-            raise ValueError("A_CADA_MINUTOS precisa de def rodar(j)")
-        self.mod = m
+            self.erro = "ValueError: o nome do arquivo só pode ter letras minúsculas sem acento, números e _"
+            return
+        self.ficha = ficha or caixa.usar(arq, "conferir", permissoes=[p for p in _permitidas(self.nome) if p in caixa.PERMISSOES])
+        if "erro" in self.ficha:
+            self.erro = self.ficha["erro"]
+            return
+        for k, v in self.ficha.items():
+            setattr(self, k, v)
+        estranha = [p for p in self.permissoes if p not in caixa.PERMISSOES]
+        if estranha:
+            self.erro = f"PERMISSOES só aceita {', '.join(caixa.PERMISSOES)}; veio {estranha[0]}"
+            return
+        self.ok = True
+
+    def falta_permitir(self) -> list[str]:
+        return [p for p in self.permissoes if p not in _permitidas(self.nome)]
 
     def argumentos(self, args: dict) -> dict:
         out = {}
@@ -142,35 +129,73 @@ class Funcao:
             raise ValueError("faltou dizer: " + ", ".join(falta))
         return out
 
-    def rodar(self, args: dict) -> str:
+    def rodar(self, args: dict, modo: str = "fazer") -> str:
+        falta = self.falta_permitir()
+        if falta:
+            raise RuntimeError("esta função pede a sua permissão para " + " e ".join(caixa.PERMISSOES[p] for p in falta) + ": Configurações, Criar com IA")
         try:
-            r = self.mod.fazer(Jarvis(self.nome), **self.argumentos(args))
-        except Exception as e:
-            _anotar(self.nome, e, self.arq)
-            raise RuntimeError(str(e)[:200] or type(e).__name__) from e
+            args = self.argumentos(args) if modo == "fazer" else {}
+        except ValueError as e:
+            raise RuntimeError(str(e)) from None
+        r = caixa.usar(self.arq, modo, args, Jarvis(self.nome), self.permissoes)
+        if "erro" in r:
+            _erros[self.nome] = r["erro"]
+            raise RuntimeError(r.get("frase") or r["erro"])
         _erros.pop(self.nome, None)
-        return "feito" if r is None else str(r)[:6000]
+        return r["texto"]
 
 
 _erros: dict[str, str] = {}              # o último erro de cada uma rodando, para a tela mostrar e a IA consertar
 
 
-def _explica(e: BaseException, arq: Path) -> str:
-    """O erro como uma IA precisa para consertar: o tipo, a frase e a linha do arquivo da pessoa."""
-    linha = e.lineno if isinstance(e, SyntaxError) else next((q.lineno for q in reversed(traceback.extract_tb(e.__traceback__)) if q.filename == str(arq)), 0)
-    return (f"linha {linha}: " if linha else "") + f"{type(e).__name__}: {e}"[:400]
-
-
-def _anotar(nome: str, e: BaseException, arq: Path) -> None:
-    _erros[nome] = _explica(e, arq)
-
-
 # ───────────── quais existem ─────────────
 def _desligadas() -> set[str]:
+    return set(_config()["desligadas"])
+
+
+def _guardadas() -> dict:
+    """As fichas já conferidas, para não abrir uma caixa por arquivo cada vez que o Jarvis liga."""
     try:
-        return set(json.loads((PASTA / "minhas_funcoes.json").read_text(encoding="utf-8"))["desligadas"])
-    except (OSError, ValueError, KeyError):
-        return set()
+        return json.loads((PASTA / "minhas_funcoes.fichas.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _conhecer(a: Path, nome: str) -> Funcao:
+    h = hashlib.sha256(a.read_bytes()).hexdigest()
+    d = _guardadas()
+    if d.get(nome, {}).get("h") == h and a.parent == CODIGO:
+        return Funcao(a, d[nome]["ficha"])
+    f = Funcao(a)
+    if f.ok:
+        d[nome] = {"h": h, "ficha": f.ficha}
+        PASTA.mkdir(parents=True, exist_ok=True)
+        (PASTA / "minhas_funcoes.fichas.json").write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    return f
+
+
+def _config() -> dict:
+    try:
+        d = json.loads((PASTA / "minhas_funcoes.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    return {"desligadas": list(d.get("desligadas") or []), "permitidas": dict(d.get("permitidas") or {})}
+
+
+def _permitidas(nome: str) -> list[str]:
+    return _config()["permitidas"].get(nome, [])
+
+
+def permitir(nome: str, sim: bool) -> None:
+    """A pessoa leu o que a função quer poder fazer e disse sim (ou tirou). Vale para as permissões que ela pede agora."""
+    f = next((f for f in todas() if f.nome == nome), None)
+    if not f:
+        raise ValueError("não achei essa função")
+    with _trava:
+        d = _config()
+        d["permitidas"][nome] = list(f.permissoes) if sim else []
+        PASTA.mkdir(parents=True, exist_ok=True)
+        (PASTA / "minhas_funcoes.json").write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
 
 
 def todas() -> list[Funcao]:
@@ -188,18 +213,29 @@ def todas() -> list[Funcao]:
             marca = (s.st_mtime_ns, s.st_size)
             if nome not in _vistas or _vistas[nome][0] != marca:
                 _erros.pop(nome, None)
-                _vistas[nome] = (marca, Funcao(a))
+                _vistas[nome] = (marca, _conhecer(a, nome))
         return [_vistas[n][1] for n in arqs if n in _vistas]
 
 
 def prontas() -> list[Funcao]:
     fora = _desligadas()
-    return [f for f in todas() if f.mod and f.nome not in fora]
+    return [f for f in todas() if f.ok and f.nome not in fora]
 
 
 def para_ferramentas() -> list[dict]:
     return [{"nome": PREFIXO + f.nome, "descricao": f.descricao + (" (ele confirma na tela)" if f.confirmar else ""),
              "parametros": f.parametros, "obrigatorios": f.obrigatorios} for f in prontas()]
+
+
+def achar(nome: str) -> str:
+    """O nome como ele falou ("a do ônibus") -> o nome do arquivo."""
+    import dados
+    alvo = re.sub(r"\W+", "_", dados.sem_acento(nome or "").lower()).strip("_").removeprefix(PREFIXO)
+    nomes = [f.nome for f in todas()]
+    achados = [n for n in nomes if n == alvo] or [n for n in nomes if alvo and (alvo in n or set(alvo.split("_")) & set(n.split("_")))]
+    if len(achados) != 1:
+        raise ValueError(("qual delas: " + ", ".join(achados)) if achados else f"não tenho a função {nome}")
+    return achados[0]
 
 
 def pegar(nome: str) -> Funcao:
@@ -214,16 +250,17 @@ def estado() -> dict:
     fora = _desligadas()
     return {"pasta": str(CODIGO.parent), "lista": [
         {"nome": f.nome, "descricao": f.descricao, "exemplo": f.exemplo, "ligada": f.nome not in fora, "erro": f.erro or _erros.get(f.nome, ""),
-         "cada": f.cada, "precisa": [{"nome": k, "texto": v, "tem": bool(_ch().get_password(SERVICO, f"{f.nome}:{k}"))} for k, v in f.precisa.items()]}
+         "cada": f.cada, "versoes": versoes(f.nome), "permissoes": [{"nome": p, "texto": caixa.PERMISSOES[p], "ok": p in _permitidas(f.nome)} for p in f.permissoes] if f.ok else [],
+         "precisa": [{"nome": k, "texto": v, "tem": bool(_ch().get_password(SERVICO, f"{f.nome}:{k}"))} for k, v in f.precisa.items()]}
         for f in todas()]}
 
 
 def ligar(nome: str, on: bool) -> None:
     with _trava:
-        d = _desligadas()
-        d.discard(nome) if on else d.add(nome)
+        d = _config()
+        d["desligadas"] = sorted(set(d["desligadas"]) - {nome} if on else {*d["desligadas"], nome})
         PASTA.mkdir(parents=True, exist_ok=True)
-        (PASTA / "minhas_funcoes.json").write_text(json.dumps({"desligadas": sorted(d)}), encoding="utf-8")
+        (PASTA / "minhas_funcoes.json").write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
 
 
 def guardar_segredo(nome: str, chave: str, valor: str) -> None:
@@ -247,8 +284,8 @@ def pedido(ideia: str, conserto: str = "") -> str:
             "duas frases simples como eu uso falando. Eu não programo e vou só colar a sua resposta no Jarvis, então não precisa dizer onde salvar.\n\nSiga este formato:\n\n" + guia + f"\n\nLICENÇA: {creditos.CURTO}. {creditos.REGRA}")
 
 
-def colar(texto: str, nome: str = "") -> str:
-    """Guarda o arquivo que a IA respondeu. Devolve o nome. Só roda porque a pessoa mandou colocar."""
+def separar(texto: str, nome: str = "") -> tuple[str, str]:
+    """Da resposta de uma IA, o nome e o código."""
     blocos = re.findall(r"```(?:python|py)?[ \t]*\r?\n(.*?)```", texto, re.S)
     codigo = next((b for b in blocos if "def fazer" in b), "" if blocos else texto).strip() + "\n"
     if "def fazer" not in codigo:
@@ -263,14 +300,96 @@ def colar(texto: str, nome: str = "") -> str:
     nome = re.sub(r"\W+", "_", dados.sem_acento(nome or (m[1] if m else "") or titulo).lower()).strip("_")[:40]
     if not re.fullmatch(r"[a-z][a-z0-9_]{1,40}", nome):
         raise ValueError("falta a primeira linha com o nome: # arquivo: nome.py")
+    return nome, codigo
+
+
+def colar(texto: str, nome: str = "") -> str:
+    """Guarda o arquivo que a IA respondeu. Devolve o nome. Só roda porque a pessoa mandou colocar."""
+    nome, codigo = separar(texto, nome)
     CODIGO.mkdir(exist_ok=True)
-    arq = CODIGO / f"{nome}.py"
-    if arq.exists():                     # a versão que funcionava antes não se perde
-        antes = PASTA / "minhas_funcoes" / nome
-        antes.mkdir(parents=True, exist_ok=True)
-        (antes / f"antes-{time.strftime('%Y%m%d-%H%M%S')}.py").write_bytes(arq.read_bytes())
-    arq.write_text(codigo, encoding="utf-8")
+    _por(nome, codigo.encode("utf-8"))
     return nome
+
+
+# ───────────── versões ─────────────
+MAX_VERSOES = 15
+
+
+def _pasta_versoes(nome: str) -> Path:
+    return PASTA / "versoes_funcoes" / nome          # fora da pasta da função: ela não alcança as próprias versões
+
+
+def _por(nome: str, codigo: bytes) -> None:
+    """Põe o arquivo no lugar guardando o que estava lá."""
+    arq = CODIGO / f"{nome}.py"
+    if arq.exists() and arq.read_bytes() != codigo:
+        d = _pasta_versoes(nome)
+        d.mkdir(parents=True, exist_ok=True)
+        base, i = time.strftime("%Y%m%d-%H%M%S"), 0
+        while (d / f"{base}-{i:02d}.py").exists():
+            i += 1
+        (d / f"{base}-{i:02d}.py").write_bytes(arq.read_bytes())
+        for v in sorted(d.glob("*.py"), reverse=True)[MAX_VERSOES:]:
+            v.unlink()
+    arq.write_bytes(codigo)
+
+
+def versoes(nome: str) -> list[dict]:
+    return [{"id": v.stem, "quando": f"{v.stem[6:8]}/{v.stem[4:6]} {v.stem[9:11]}:{v.stem[11:13]}"} for v in sorted(_pasta_versoes(nome).glob("*.py"), reverse=True)]
+
+
+def voltar_versao(nome: str, qual: str = "") -> str:
+    vs = sorted(_pasta_versoes(nome).glob("*.py"), reverse=True)
+    v = next((v for v in vs if v.stem == qual), None) if qual else (vs[0] if vs else None)
+    if not v:
+        raise ValueError("não tenho versão antiga dessa função")
+    _por(nome, v.read_bytes())
+    return f"Voltei {nome} para a versão de {v.stem[6:8]}/{v.stem[4:6]} às {v.stem[9:11]}:{v.stem[11:13]}."
+
+
+# ───────────── criar sozinho, falando ─────────────
+IA = None                # os testes trocam: fn(pedido) -> resposta
+
+
+def _escrever(pedido_: str) -> str:
+    if IA:
+        return IA(pedido_)
+    import visao
+    return visao.gemini("Você escreve funções em Python para o Jarvis Ilha, no formato pedido, completas e testáveis.", pedido_, temperatura=0.2, limite=100)
+
+
+def inventar(ideia: str, conserto: str = "", passo=lambda t: None) -> dict:
+    """Escreve, confere e testa a função na caixa, num rascunho. Só entra no lugar se funcionou; até 3 tentativas."""
+    ideia, texto = (ideia or "").strip(), pedido(ideia, conserto)
+    if not ideia:
+        raise ValueError("faltou dizer o que ela tem que fazer")
+    rasc, erro = PASTA / "rascunhos", ""
+    rasc.mkdir(parents=True, exist_ok=True)
+    for vez in range(3):
+        passo("Escrevendo a função" if not vez else "Consertando: " + erro[:60])
+        resposta = _escrever(texto)
+        try:
+            nome, codigo = separar(resposta, conserto)
+        except ValueError as e:
+            erro = str(e)
+            texto = pedido(ideia, conserto) + f"\n\nA sua última resposta não serviu: {erro}"
+            continue
+        a = rasc / f"{nome}.py"
+        a.write_text(codigo, encoding="utf-8")
+        passo("Testando")
+        f, saiu = Funcao(a), ""
+        erro = f.erro
+        testavel = f.ok and not (f.confirmar or f.precisa or f.permissoes) and set(f.obrigatorios) <= set(f.teste)
+        if testavel:
+            r = caixa.usar(a, "fazer", f.argumentos(f.teste), Jarvis(nome), prazo=45)
+            erro, saiu = r.get("erro", ""), r.get("texto", "")
+        if not erro:
+            _por(nome, codigo.encode("utf-8"))
+            a.unlink(missing_ok=True)
+            return {"nome": nome, "descricao": f.descricao, "exemplo": f.exemplo, "testada": testavel, "resultado": saiu[:300], "precisa": list(f.precisa),
+                    "permissoes": [caixa.PERMISSOES[p] for p in f.permissoes if p not in _permitidas(nome)]}
+        texto = pedido(ideia, conserto) + f"\n\nVocê já tentou e deu erro ao testar. Conserte.\nERRO: {erro}\nCÓDIGO:\n```python\n{codigo}\n```"
+    raise RuntimeError("tentei 3 vezes e não ficou bom: " + erro[:200])
 
 
 # ───────────── as que rodam sozinhas ─────────────
@@ -295,10 +414,9 @@ def _sozinha(f: Funcao) -> None:
         return
     _rodando.add(f.nome)
     try:
-        f.mod.rodar(Jarvis(f.nome))
-        _erros.pop(f.nome, None)
+        f.rodar({}, "rodar")
     except Exception as e:  # noqa: BLE001
-        _anotar(f.nome, e, f.arq)
+        _erros.setdefault(f.nome, str(e)[:300])
     finally:
         _rodando.discard(f.nome)
 
@@ -313,10 +431,10 @@ def _linha_de_comando(a: list[str]) -> int:
         try:
             print(f.rodar(dict(x.split("=", 1) for x in a[2:] if "=" in x)))
             if f.cada:
-                f.mod.rodar(Jarvis(f.nome))
+                f.rodar({}, "rodar")
                 print(f"rodar(j) terminou. No Jarvis, roda a cada {f.cada:g} min.")
         except Exception as e:  # noqa: BLE001
-            print("ERRO:", _erros.get(f.nome) or _explica(e, f.arq))
+            print("ERRO:", _erros.get(f.nome) or e)
             return 1
         return 0
     fs = todas()

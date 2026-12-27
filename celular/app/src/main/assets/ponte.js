@@ -8,6 +8,7 @@
     mandar(a, m = {}) { mandar({ ...m, a }); },
     pedir(r, d = {}) { return new Promise((ok, nao) => { const n = ++i; esperas[n] = [ok, nao]; mandar({ a: "pedir", i: n, r, d }); }); },
     olhar(anexo, texto) { return new Promise((ok, nao) => { const n = ++i; esperas[n] = [ok, nao]; mandar({ a: "olhar", i: n, anexo, texto }); }); },
+    guardar(anexo) { return new Promise((ok, nao) => { const n = ++i; esperas[n] = [ok, nao]; mandar({ a: "guardar", i: n, anexo }); }); },
   };
   window.deNativo = (t) => {
     const m = typeof t === "string" ? JSON.parse(t) : t;

@@ -23,6 +23,15 @@ OLLAMA = "http://127.0.0.1:11434"
 TAREFAS: dict[str, dict] = {}
 
 
+_procs: list = []
+
+
+def parar() -> None:
+    """Parada geral: encerra o que foi pedido a outra IA, com os filhos."""
+    for p in list(_procs):
+        subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
 def _claude() -> str | None:
     return shutil.which("claude")
 
@@ -43,6 +52,7 @@ def _claude_code(pedido: str, pasta: str, ao_terminar) -> str:
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                             errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     saida: list[str] = []
+    _procs.append(proc)
 
     def rodar():
         try:
@@ -52,6 +62,7 @@ def _claude_code(pedido: str, pasta: str, ao_terminar) -> str:
             out = "O Claude Code passou do tempo limite e eu parei."
         except Exception as e:  # noqa: BLE001
             out = f"O Claude Code deu erro: {e}"
+        _procs.remove(proc)
         out = _limpar(out)
         if "not logged in" in out.lower() or "/login" in out.lower():
             out = ("O Claude Code deste PC não está logado. Abra o terminal, digite claude e depois /login; "

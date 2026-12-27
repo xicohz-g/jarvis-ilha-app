@@ -7,7 +7,18 @@ Sem onde.txt (rodando pelo código, por exemplo) os dados ficam em dados/, dentr
 from __future__ import annotations
 
 import os
+import platform
 from pathlib import Path
+
+
+
+def _sem_wmi(*_):
+    raise OSError("não pergunto ao WMI")
+
+
+# Com o PC pesado (logo que o Windows liga), a pergunta do Python ao WMI estoura o tempo e derruba o programa inteiro, sem erro no log.
+# Sem ela, o platform responde a mesma coisa por outro caminho. Mora aqui porque todo programa do Jarvis passa por este arquivo primeiro.
+platform._wmi_query = _sem_wmi
 
 BASE = Path(__file__).resolve().parent.parent
 

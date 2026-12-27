@@ -24,16 +24,25 @@ _whisper = None
 _whisper_trava = threading.Lock()
 
 
-def transcrever(wav_bytes: bytes) -> str:
+def whisper():
+    """O ouvido que mora no PC (480 MB, baixa sozinho na primeira vez). Um só para todo mundo."""
     global _whisper
-    import numpy as np
     with _whisper_trava:
         if _whisper is None:
             from faster_whisper import WhisperModel
-            _whisper = WhisperModel("small", device="cpu", compute_type="int8")
+            try:
+                _whisper = WhisperModel("small", device="cpu", compute_type="int8", local_files_only=True)
+            except Exception:  # noqa: BLE001 — ainda não foi baixado
+                _whisper = WhisperModel("small", device="cpu", compute_type="int8")
+        return _whisper
+
+
+def transcrever(wav_bytes: bytes) -> str:
+    import numpy as np
+    m = whisper()
     with wave.open(io.BytesIO(wav_bytes)) as w:
         pcm = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
-    partes, _ = _whisper.transcribe(pcm, language="pt", beam_size=1, vad_filter=True)
+    partes, _ = m.transcribe(pcm, language="pt", beam_size=1, vad_filter=True)
     return " ".join(p.text.strip() for p in partes).strip()
 
 

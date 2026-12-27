@@ -80,7 +80,7 @@
   .camada[data-m="aviso"] { gap: 12px; padding: 0 14px; }
   .aviso-ic { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--cor-aviso, var(--acento)); color: #111; }
   .aviso-ic svg { width: 20px; height: 20px; }
-  .aviso-tit { font: 600 14px/1.2 Bahnschrift, "Segoe UI", sans-serif; }
+  .aviso-tit { font: 600 14px/1.2 Bahnschrift, "Segoe UI", sans-serif; overflow: hidden; text-overflow: ellipsis; }
   .aviso-sub { font-size: 12px; color: #a6a8af; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; max-width: 270px; }
   .aviso-tempo { position: absolute; left: 14px; right: 14px; bottom: 6px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
   .aviso-tempo i { display: block; height: 100%; background: var(--cor-aviso, var(--acento)); transform-origin: left; }
@@ -89,6 +89,13 @@
   .bt-txt:hover { background: rgba(255,255,255,.2); }
   .bt-txt.verde { background: #5BE38A; color: #06130a; }
   .camada[data-m="confirmar"] { gap: 10px; padding: 0 12px 0 14px; }
+  .camada[data-m="pilotando"] { gap: 9px; padding: 0 9px 0 11px; }
+  .camada[data-m="pilotando"] .texto { flex: 1; white-space: normal; line-height: 17px; max-height: 51px; }
+  .camada[data-m="pilotando"] .barras { width: 38px; justify-content: center; }
+  .pil-campo { width: 168px; height: 26px; border: 0; border-radius: 13px; padding: 0 12px; background: rgba(255,255,255,.1); color: #fff; font: 12.5px "Segoe UI"; outline: none; flex: none; user-select: text; }
+  .pil-campo::placeholder { color: #9a9ca4; } .pil-campo:focus { background: rgba(255,255,255,.16); box-shadow: 0 0 0 1.5px var(--acento); }
+  .bt.mudo { color: #7d8089; background: rgba(255,255,255,.06); }
+  .bt.parar i { width: 9px; height: 9px; border-radius: 2px; background: #fff; }
   .progresso { position: absolute; left: 12px; right: 12px; bottom: 5px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; }
   .progresso i { display: block; height: 100%; width: 0; background: var(--acento); transition: width .3s ease; }
   .pct { font: 600 12px Bahnschrift, sans-serif; color: var(--acento); font-variant-numeric: tabular-nums; }
@@ -146,6 +153,14 @@
     <button class="bt-txt" data-acao="sempre" title="Nunca mais perguntar para este login" hidden>Sempre</button>
     <button class="bt-txt verde" data-acao="mandar">Mandar</button>
   </div>
+  <div class="camada" data-m="pilotando">
+    <div class="mini mini-grande" data-mascote="trabalhando"></div>
+    <span class="texto" id="pil-txt"></span>
+    <span class="barras verde" id="pil-barras"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    <button class="bt mic" id="pil-mic" data-acao="pil-mic"></button>
+    <input class="pil-campo" id="pil-campo" placeholder="Ou escreva aqui" aria-label="Escrever para o Jarvis" autocomplete="off" spellcheck="false">
+    <button class="bt parar" data-acao="pil-parar" title="Parar (ou Esc duas vezes)" aria-label="Parar"><i></i></button>
+  </div>
   <div class="camada" data-m="trabalhando">
     <div class="mini mini-grande" data-mascote="trabalhando"></div>
     <span class="texto" id="trab-txt"></span>
@@ -186,6 +201,10 @@
       case "aviso": return [400, 74];
       case "confirmar": return [500, 74];
       case "trabalhando": return [340, 42];
+      case "pilotando": {
+        const l = textoLargura(info.texto) * 1.06, ao_lado = info.mic ? 366 : 320, w = Math.max(400, Math.min(720, ao_lado + l)), linhas = Math.ceil(l / (w - ao_lado));
+        return [w, linhas <= 1 ? 44 : linhas === 2 ? 50 : 66];
+      }
     }
     return [146, 34];
   }
@@ -262,6 +281,11 @@
       $("#conf-sub").textContent = d.sub || "";
       tocarPlim();
     }
+    if (m === "pilotando") {
+      $("#pil-txt").textContent = d.texto || "Ao vivo"; $("#pil-txt").scrollTop = 999;
+      const b = $("#pil-mic"); b.classList.toggle("mudo", !d.mic); b.innerHTML = J.icone(d.mic ? "mic" : "mic_off");
+      b.title = d.mic ? "Fechar o microfone" : "Abrir o microfone"; $("#pil-barras").hidden = !d.mic;
+    }
     if (m === "trabalhando") {
       $("#trab-txt").textContent = d.texto || "Trabalhando";
       $("#trab-pct").textContent = d.pct != null ? d.pct + "%" : "";
@@ -283,10 +307,11 @@
   // barras do microfone (suavizadas)
   let nivelAlvo = 0, nivelAgora = 0;
   const barras = [...document.querySelectorAll("#barras i")];
+  const pilBarras = [...document.querySelectorAll("#pil-barras i")];
   const pesos = [.45, .7, .9, 1, .85, .65, .4];
   (function anima() {
     nivelAgora += (nivelAlvo - nivelAgora) * .35;
-    if (modo === "ouvindo") barras.forEach((b, i) => {
+    if (modo === "ouvindo" || modo === "pilotando") (modo === "ouvindo" ? barras : pilBarras).forEach((b, i) => {
       const v = Math.min(1, nivelAgora * pesos[i] * (0.75 + Math.random() * .5));
       b.style.height = (4 + v * 14) + "px";
     });
@@ -315,12 +340,20 @@
     hover = false; clearTimeout(hoverTimer);
     hoverTimer = setTimeout(() => { if (!hover && modo === "espiar") mudar("repouso"); }, 380);
   });
+  $("#pil-campo").addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    const t = e.target.value.trim();
+    if (e.key === "Enter" && t) { e.target.value = ""; J.api.post("/api/falar", { texto: t }); }
+  });
   ilhaEl.addEventListener("click", (e) => {
+    if (e.target.id === "pil-campo") return e.stopPropagation();
     const b = e.target.closest("button");
     if (b) {
       e.stopPropagation();
       if (b.id === "bt-mic") return J.api.post("/api/ouvir", { acao: "comecar" });
       const a = b.dataset.acao;
+      if (a === "pil-mic") return J.api.post("/api/piloto", { acao: "microfone" });
+      if (a === "pil-parar") return J.api.post("/api/piloto", { acao: "parar" });
       if (a === "falar") return J.api.post("/api/ouvir", { acao: "comecar" });
       if (a === "cancelar") return J.api.post("/api/ouvir", { acao: "cancelar" });
       if (a === "expandir") return J.api.post("/api/host", { cmd: "abrir_app", pagina: "conversa" });
@@ -330,6 +363,7 @@
       return;
     }
     if (modo === "ouvindo") return J.api.post("/api/ouvir", { acao: "parar" });
+    if (modo === "pilotando") return;
     if (modo === "aviso") return J.api.post("/api/ilha", { acao: "repouso" });
     if (modo === "confirmar") return J.api.post("/api/host", { cmd: "abrir_app", pagina: "conversa" });
     if ((modo === "repouso" || modo === "espiar") && entalho.clique === "falar") return J.api.post("/api/ouvir", { acao: "comecar" });

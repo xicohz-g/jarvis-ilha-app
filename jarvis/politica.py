@@ -19,6 +19,15 @@ import onde
 PORTA_NUCLEO = 8795
 PASTA_DADOS = onde.DADOS
 
+# quanto ele faz sozinho. Publicar, comprar, mandar, apagar e mexer no Windows pedem o sim em TODOS os níveis
+NIVEIS = {
+    "olhar": "Só olha e planeja: não cria, não muda e não roda nada.",
+    "perguntar": "Pergunta antes de começar cada trabalho e antes de rodar cada comando.",
+    "equilibrado": "Trabalha sozinho dentro da pasta do projeto e pergunta no que é importante.",
+    "solto": "Também mexe nas suas pastas (Área de Trabalho, Documentos, Downloads) e usa outras ferramentas sem perguntar.",
+}
+ORDEM = list(NIVEIS)
+
 LEITURA = {"Read", "Glob", "Grep", "LS", "TodoWrite", "TodoRead", "WebSearch", "WebFetch", "NotebookRead", "Task",
            "Agent", "BashOutput", "KillShell", "KillBash", "Skill", "ToolSearch", "ExitPlanMode", "EnterPlanMode",
            "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TaskOutput", "TaskStop", "ListMcpResourcesTool",
@@ -56,6 +65,9 @@ _RISCOS = [  # (motivo, expressão) — testadas em minúsculas
     ("mexer no sistema", r"\breg(\.exe)?\s+(add|delete|import)\b|\bschtasks\b.*/(create|delete|change)\b|"
                          r"\bsc(\.exe)?\s+(delete|config|create)\b"),
 ]
+_SO_OLHA = re.compile(r"^\s*(ls|dir|cat|type|head|tail|pwd|tree|wc|rg|grep|findstr|get-childitem|get-content|select-string|test-path|"
+                      r"git\s+(status|log|diff|show|branch)|(node|npm|python|git|pip)\s+(-v|--version))\b[^;&|<>`$()\n]*$", re.I)
+_MCP_FORA = re.compile(r"send|enviar|post|publish|deploy|delete|remove|trash|pay|buy|purchase|transfer|share|invite|create_(event|issue|pull|comment)|reply|forward|merge|execute_sql|apply")
 _MCP_LEITURA = re.compile(r"(^|_)(get|list|search|read|query|fetch|describe|find|count|aggregate|status|whoami)")
 
 
@@ -120,11 +132,25 @@ def classificar_comando(cmd: str) -> str:
 def _titulo(motivo: str, detalhe: str) -> str:
     verbo = {"publicar": "publicar", "apagar": "apagar", "mandar": "mandar dados para fora",
              "comprar": "comprar ou pagar", "mexer no sistema": "mexer no Windows",
-             "fora da pasta": "mexer fora da pasta do projeto", "ferramenta": "usar"}.get(motivo, motivo)
+             "fora da pasta": "mexer fora da pasta do projeto", "ferramenta": "usar", "comando": "rodar"}.get(motivo, motivo)
     return f"O Claude quer {verbo}: {detalhe[:140]}"
 
 
-def decidir(ferramenta: str, entrada: dict | None, pasta: str = "") -> dict:
+def _pasta_dele(arquivo: str) -> bool:
+    """Área de Trabalho, Documentos e afins, sem nada escondido no caminho (.ssh, .claude…)."""
+    casa = Path.home()
+    return any(_dentro(arquivo, str(casa / n)) for n in ("Desktop", "Documents", "Downloads", "Pictures", "Videos")) and \
+        not any(p.startswith(".") for p in Path(os.path.abspath(arquivo)).relative_to(casa).parts)
+
+
+def decidir(ferramenta: str, entrada: dict | None, pasta: str = "", nivel: str = "equilibrado") -> dict:
+    d = _decidir(ferramenta, entrada, pasta, nivel)
+    if nivel == "olhar" and d["motivo"] not in ("leitura", "pergunta", "protegido"):
+        return {"decisao": "negar", "motivo": "só olhar", "titulo": "O Jarvis está no modo só olhar: não crie, não mude e não rode nada. Termine escrevendo o plano."}
+    return d
+
+
+def _decidir(ferramenta: str, entrada: dict | None, pasta: str, nivel: str) -> dict:
     entrada = entrada or {}
     if ferramenta in PERGUNTA:
         qs = entrada.get("questions") or []
@@ -140,10 +166,16 @@ def decidir(ferramenta: str, entrada: dict | None, pasta: str = "") -> dict:
         arq = entrada.get("file_path") or entrada.get("notebook_path") or entrada.get("path") or ""
         if _dentro(arq, pasta):
             return {"decisao": "liberar", "motivo": "na pasta", "titulo": ""}
+        if nivel == "solto" and _pasta_dele(arq):
+            return {"decisao": "liberar", "motivo": "nas pastas dele", "titulo": ""}
         return {"decisao": "perguntar", "motivo": "fora da pasta", "titulo": _titulo("fora da pasta", arq)}
     if ferramenta in COMANDO:
         cmd = str(entrada.get("command") or "")
         motivo = classificar_comando(cmd)
+        if not motivo and _SO_OLHA.match(cmd):
+            return {"decisao": "liberar", "motivo": "leitura", "titulo": ""}
+        if not motivo and nivel == "perguntar":
+            return {"decisao": "perguntar", "motivo": "comando", "titulo": _titulo("comando", cmd)}
         if not motivo:
             return {"decisao": "liberar", "motivo": "comando comum", "titulo": ""}
         return {"decisao": "perguntar", "motivo": motivo, "titulo": _titulo(motivo, cmd)}
@@ -151,5 +183,7 @@ def decidir(ferramenta: str, entrada: dict | None, pasta: str = "") -> dict:
         acao = ferramenta.split("__")[-1].lower()
         if _MCP_LEITURA.search(acao):
             return {"decisao": "liberar", "motivo": "leitura", "titulo": ""}
+        if nivel == "solto" and not _MCP_FORA.search(acao):
+            return {"decisao": "liberar", "motivo": "ferramenta comum", "titulo": ""}
         return {"decisao": "perguntar", "motivo": "ferramenta", "titulo": _titulo("ferramenta", ferramenta)}
     return {"decisao": "perguntar", "motivo": "ferramenta", "titulo": _titulo("ferramenta", ferramenta)}

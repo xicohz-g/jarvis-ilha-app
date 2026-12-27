@@ -23,13 +23,13 @@ import time
 import wave
 
 import cerebro
+import cota
 import ferramentas
 
 # 3.8 primeiro: nos testes de 15/12 foi o mais rápido e o que melhor usou o resultado das ferramentas
 MODELOS_LIVE = ("models/gemini-3.8-live", "models/gemini-4-live", "models/gemini-3.1-flash-live-preview")
 VOZ_PADRAO = "Charon"
 TAXA_SAIDA = 24_000
-_descanso: dict[str, float] = {}
 
 def _pcm_de_wav(wav_bytes: bytes) -> tuple[bytes, int]:
     with wave.open(io.BytesIO(wav_bytes)) as w:
@@ -196,8 +196,7 @@ def conversar(estado: dict, ativas: set[str], texto: str = "", audio_wav: bytes 
             devendo = comeco if microfone is None else microfone.fim_em
             if ultimo and devendo and time.time() - devendo > 9:      # ele já esperou demais por este caminho
                 raise SemResposta(ultimo)
-            slot = chave[-6:] + modelo
-            if _descanso.get(slot, 0) > time.time():
+            if not cota.livre(chave, modelo):
                 continue
             try:
                 rel = _Relogio()
@@ -209,15 +208,7 @@ def conversar(estado: dict, ativas: set[str], texto: str = "", audio_wav: bytes 
                 if isinstance(e, SemResposta) and rel.mandou:
                     raise
                 ultimo = f"{type(e).__name__}: {str(e)[:180]}"
-                low = ultimo.lower()
-                if "quota" in low or "429" in ultimo or "resource_exhausted" in low:
-                    _descanso[slot] = time.time() + 300
-                elif "not found" in low or "404" in ultimo or "not supported" in low:
-                    _descanso[slot] = time.time() + 6 * 3600
-                elif "free tier" in low or "billing" in low:
-                    _descanso[slot] = time.time() + 1800
-                else:
-                    _descanso[slot] = time.time() + 60
+                cota.falhou(chave, modelo, e)
     raise RuntimeError("O Gemini ao vivo não respondeu. " + ultimo)
 
 
@@ -258,7 +249,7 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
     cli = genai.Client(api_key=chave)
     rel = rel or _Relogio()
     ouvi, resposta = rel.ouvi, []
-    rodadas = 0
+    rodadas, gasto = 0, (0, 0)
     rel.ate(LIGAR)
     alto = None
     falou = False
@@ -268,7 +259,10 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
     async with cli.aio.live.connect(model=modelo, config=cfg) as s:
         # conversa recente, para ele lembrar do assunto
         rel.solto()
+        cota.usou(chave, modelo)
         hist = []
+        if estado.get("resumo_conversa"):
+            hist.append({"role": "user", "parts": [{"text": "(Resumo do que já conversamos antes: " + estado["resumo_conversa"]["texto"] + ")"}]})
         for m in estado.get("conversa", [])[-10:]:
             hist.append({"role": "user" if m["de"] == "eu" else "model", "parts": [{"text": m["texto"]}]})
         if microfone:
@@ -333,6 +327,9 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
                             resposta.append(sc.output_transcription.text)
                             if ao_texto:
                                 ao_texto("jarvis", sc.output_transcription.text)
+                    uso = getattr(r, "usage_metadata", None)
+                    if uso:
+                        gasto = (uso.prompt_token_count or 0, uso.response_token_count or 0)
                     if r.data or (sc and sc.output_transcription and sc.output_transcription.text):
                         rel.esperando = esperando_ferramenta = False
                     if r.data:
@@ -364,6 +361,7 @@ async def _sessao(chave, modelo, estado, ativas, texto, audio_wav, ao_consultar,
                 raise
             raise q from e
         finally:
+            cota.somar_tokens(chave, modelo, *gasto)
             if alto:
                 await loop.run_in_executor(None, alto.fechar, parar is not None and parar.is_set())
     return {

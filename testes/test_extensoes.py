@@ -98,7 +98,7 @@ def test_colar_a_resposta_da_ia(minhas):
     r = servidor._rota_minhas("colar", {"texto": "Claro! Aqui está:\n```python\n" + SOMA + "```\nÉ só pedir a soma."})
     assert r["ok"] and r["nome"] == "soma" and not r["lista"][0]["erro"]
     assert servidor._rota_minhas("colar", {"texto": SOMA.replace("já somei", "somei")})["ok"]          # sem ``` também vale
-    antes = list((extensoes.PASTA / "minhas_funcoes/soma").glob("antes-*.py"))
+    antes = list((extensoes.PASTA / "versoes_funcoes/soma").glob("*.py"))
     assert len(antes) == 1 and "já somei" in antes[0].read_text(encoding="utf-8")
     for ruim, diz in (("oi, tudo bem?", "não achei o código"), (SOMA.split("{a + b")[0], "cortado"), (SOMA.replace("# arquivo: soma.py\n\"\"\"Soma.\"\"\"\n", ""), "primeira linha")):
         r = servidor._rota_minhas("colar", {"texto": ruim})

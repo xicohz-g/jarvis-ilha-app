@@ -47,8 +47,9 @@ def endereco_ok(url: str, local: bool = False) -> str:
 
 
 class Navegador:
-    def __init__(self, perfil: Path | None = None, invisivel: bool = False, local: bool = False):
-        self._perfil, self.invisivel, self.local = perfil, invisivel, local
+    def __init__(self, perfil: Path | None = None, invisivel: bool = False, local: bool = False, longe: bool = False):
+        """longe=True: o de pesquisa. A janela nasce fora da tela para não atrapalhar, e nada é baixado."""
+        self._perfil, self.invisivel, self.local, self.longe = perfil, invisivel, local, longe
         self._fila: queue.Queue = queue.Queue()
         self._t: threading.Thread | None = None
         self._ctx = None
@@ -98,7 +99,8 @@ class Navegador:
         try:
             self._ctx = self._pw.chromium.launch_persistent_context(
                 str(self.perfil), executable_path=_chrome() or None, headless=self.invisivel, locale="pt-BR",
-                viewport={"width": LARGURA, "height": ALTURA}, chromium_sandbox=True, accept_downloads=True)
+                viewport={"width": LARGURA, "height": ALTURA}, chromium_sandbox=True, accept_downloads=not self.longe,
+                args=["--window-position=-9000,-9000", "--mute-audio"] if self.longe else [])
         except Exception as e:
             raise RuntimeError("não consegui abrir o navegador do Jarvis (a janela dele já está aberta?): " + str(e)[:160]) from None
         self._ctx.on("close", lambda *_: self._sumiu())
@@ -117,7 +119,8 @@ class Navegador:
         except Exception:
             pass
         self._abas.setdefault(dono, []).append(p)
-        p.on("download", self._baixou)
+        if not self.longe:
+            p.on("download", self._baixou)
         p.on("dialog", lambda d: d.dismiss())
 
     @staticmethod

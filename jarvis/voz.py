@@ -16,9 +16,17 @@ from pathlib import Path
 TAXA = 16_000
 
 
+def aparelho(nome: str) -> int | None:
+    """O número do microfone escolhido; None = o padrão do Windows."""
+    import sounddevice as sd
+    return next((i for i, d in enumerate(sd.query_devices()) if nome and d["name"] == nome and d["max_input_channels"] > 0), None)
+
+
 def ouvir(nivel_cb, parar: threading.Event, max_seg: float = 14.0, silencio_fim: float = 1.1,
-          microfone: str = "", ao_bloco=None) -> bytes | None:
+          microfone: str = "", ao_bloco=None, chamada=None) -> bytes | None:
     """Grava até a pessoa parar de falar (ou `parar` ser ligado). Devolve WAV ou None se não houve fala.
+
+    chamada (escuta.Chamada): ele me chamou pelo nome e o som vem de lá, com o que já foi dito.
 
     nivel_cb(0..1) é chamado ~20x por segundo para as barrinhas da ilha.
     """
@@ -27,25 +35,20 @@ def ouvir(nivel_cb, parar: threading.Event, max_seg: float = 14.0, silencio_fim:
 
     blocos: list = []
     falou = False
-    ultimo_som = time.time()
-    inicio = time.time()
+    inicio = agora = ultimo_som = 0.0       # conto o tempo pelo som, não pelo relógio: a chamada entrega de uma vez o que já foi dito
     base = None  # ruído do ambiente, medido no primeiro meio segundo
     ganho = 1.0
 
-    dispositivo = None
-    if microfone:
-        for i, d in enumerate(sd.query_devices()):
-            if d["name"] == microfone and d["max_input_channels"] > 0:
-                dispositivo = i
-                break
-    with sd.InputStream(samplerate=TAXA, channels=1, dtype="int16", blocksize=800, device=dispositivo) as st:
+    if chamada:
+        base, ganho = chamada.base, chamada.ganho
+    with chamada or sd.InputStream(samplerate=TAXA, channels=1, dtype="int16", blocksize=800, device=aparelho(microfone)) as st:
         while not parar.is_set():
             dados, _ = st.read(800)
             bloco = dados[:, 0].copy()
             blocos.append(bloco)
             rms = float(np.sqrt(np.mean(bloco.astype(np.float32) ** 2)) + 1e-6)
-            agora = time.time()
-            if agora - inicio < 0.45:
+            agora += 0.05
+            if agora - inicio < 0.45 and not chamada:
                 base = rms if base is None else (base * 0.7 + rms * 0.3)
                 nivel_cb(0.05)
                 continue

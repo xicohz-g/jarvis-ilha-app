@@ -31,6 +31,8 @@ def fazer(j, moeda: str = "USD"):
 | `PARAMETROS` | se tiver | Explica cada pedido de `fazer`. O tipo vem de `: str`, `: int` ou `: float`; sem valor padrão, é obrigatório |
 | `CONFIRMAR = True` | se mandar, gastar ou apagar | O Jarvis mostra o pedido e só roda depois do sim da pessoa |
 | `PRECISA = {"chave": "o que é e onde pegar"}` | se usar chave de site | A pessoa cola a chave nas Configurações, e a função lê com `j.segredo("chave")` |
+| `PERMISSOES = ["arquivos"]` | só se precisar | O que ela pode além do normal (veja abaixo). A pessoa libera em Configurações, Criar com IA |
+| `TESTE = {"moeda": "EUR"}` | se tiver pedido obrigatório | Valores para o Jarvis testar a função sozinho antes de guardar |
 | `A_CADA_MINUTOS = 30` e `def rodar(j)` | se vigiar algo | Roda sozinha enquanto o Jarvis está aberto. Use `j.avisar` quando tiver novidade |
 
 ## O que o `j` faz
@@ -42,6 +44,17 @@ def fazer(j, moeda: str = "USD"):
 - `j.abrir("https://…")`: abre site, programa ou arquivo.
 - `j.segredo("chave")`: lê a chave que a pessoa colou.
 - `j.nome` e `j.assistente`: o nome da pessoa e o do Jarvis dela.
+
+## Onde ela roda
+
+Cada função roda num processo separado, com poucos poderes: usa a internet, lê e escreve só em `j.pasta`, usa até 1 GB de memória e tem
+60 segundos (`rodar` tem 5 minutos). Precisa de mais? Peça só o necessário em `PERMISSOES`:
+
+- `"arquivos"`: ler e mudar arquivos nas pastas da pessoa.
+- `"programas"`: abrir programas (`subprocess`) e usar partes do Windows (`ctypes`, microfone, tela).
+- `"rede_local"`: falar com aparelhos da casa e com programas deste PC.
+
+Senhas do navegador, chaves e os dados do Jarvis ficam fechados sempre. Variável do arquivo não dura entre uma vez e outra: use `j.guardar`.
 
 ## Regras
 

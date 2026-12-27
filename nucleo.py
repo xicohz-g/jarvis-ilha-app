@@ -34,6 +34,8 @@ import onde  # noqa: E402
 import fila  # noqa: E402
 import gerente  # noqa: E402
 import orcamento  # noqa: E402
+import politica  # noqa: E402
+import projetos  # noqa: E402
 import registro  # noqa: E402
 import cofre  # noqa: E402
 
@@ -72,9 +74,10 @@ def publicar(tipo: str, d: dict) -> None:
 
 
 def estado() -> dict:
-    return {"tarefas": [gerente.resumo(t) for t in fila.listar(limite=40)],
+    ts = fila.listar(limite=60)
+    return {"tarefas": [gerente.resumo(t) for t in ts], "projetos": projetos.situacao(ts),
             "aprovacoes": fila.aprovacoes_pendentes(), "orcamento": orcamento.situacao(),
-            "config": gerente.config(), "pasta_projetos": str(gerente.pasta_projetos()), "versao": VERSAO}
+            "config": gerente.config(), "niveis": politica.NIVEIS, "pasta_projetos": str(gerente.pasta_projetos()), "versao": VERSAO}
 
 
 class Tratador(BaseHTTPRequestHandler):
@@ -182,10 +185,40 @@ class Tratador(BaseHTTPRequestHandler):
             return self._json({"logins": cofre.listar(), "usos": cofre.usos()})
         if p == "/celular":
             return self._json(CELULAR.situacao() if CELULAR else {"erro": "o portão do celular não ligou"})
+        if p == "/celular/espelho":
+            return self._json(CELULAR.espelho.situacao() if CELULAR else {"erro": "o portão do celular não ligou"})
+        if p == "/celular/camera":
+            return self._json(CELULAR.camera.situacao() if CELULAR else {"erro": "o portão do celular não ligou"})
+        if p in ("/celular/espelho.mjpg", "/celular/camera.mjpg") and CELULAR:
+            return self._ao_vivo(CELULAR.camera if "camera" in p else CELULAR.espelho)
         if p == "/ias":
             import ias_web
             return self._json({"ias": ias_web.fichas()})
         return self._json({"erro": "rota"}, 404)
+
+    def _ao_vivo(self, fonte):
+        """A tela ou a câmera do celular, quadro a quadro. Fechou a janela, o celular para de mandar."""
+        self.send_response(200)
+        self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=quadro")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        quadros, ultimo, parado = fonte.quadros(), b"", 0
+        abre, comecou = b"Content-Type: image/jpeg\r\n\r\n", False
+        try:
+            self.wfile.write(b"--quadro\r\n")
+            for j in quadros:
+                parado = 0 if j else parado + 1
+                if not j and parado % 3:
+                    continue
+                ultimo = j or ultimo          # parado há 3 s: repete o último, só para saber se a janela ainda está aberta
+                # a abertura do quadro seguinte vai logo atrás deste: o navegador só mostra a imagem quando ela chega
+                self.wfile.write((b"" if comecou else abre) + ultimo + b"\r\n--quadro\r\n" + abre if ultimo else b"X-Espera: 1\r\n")
+                comecou = comecou or bool(ultimo)
+                self.wfile.flush()
+        except OSError:
+            pass
+        finally:
+            quadros.close()
 
     def do_POST(self):
         u = urlparse(self.path)
@@ -205,13 +238,16 @@ class Tratador(BaseHTTPRequestHandler):
 
     def _rota(self, p: str, c: dict) -> dict:
         if p == "/portao":
-            feito = gerente.na_hora(str(c.get("texto") or c.get("ideia") or ""), str(c.get("quem") or "claude_code"),
+            feito = gerente.na_hora(str(c.get("texto") or c.get("ideia") or ""), str(c.get("quem") or "auto"),
                                     origem=str(c.get("origem") or "pc"))
             if feito:
                 return {"ok": True, "feito": feito, "tarefa": {}}
             t = gerente.receber(str(c.get("texto") or c.get("ideia") or ""), origem=str(c.get("origem") or "pc"),
-                                pasta=str(c.get("pasta") or ""), quem=str(c.get("quem") or "claude_code"))
+                                pasta=str(c.get("pasta") or ""), quem=str(c.get("quem") or "auto"),
+                                projeto=str(c.get("projeto") or ""), limite_min=float(c.get("limite_min") or 0), limite_usd=float(c.get("limite_usd") or 0))
             return {"ok": True, "tarefa": t}
+        if p == "/projeto":
+            return {"ok": True, **projetos.criar(str(c.get("texto") or ""), str(c.get("origem") or "pc"), float(c.get("limite_min") or 0), c.get("claude"))}
         if p.startswith("/tarefa/"):
             _, _, tid, acao = (p.split("/") + [""])[:4]
             if acao == "responder":
@@ -299,6 +335,7 @@ def ligar_celular() -> None:
     try:
         import celular_portao
         CELULAR = celular_portao.Portao().iniciar()
+        gerente.AO_PARAR.append(CELULAR.parar_tudo)
         if celular_portao.ler()["ligado"]:
             CELULAR.tunel.ligar()
     except Exception as e:  # noqa: BLE001 — sem celular o resto continua

@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import io
 import queue
-import re
 import threading
 import time
+
+import cota
 
 GEMINI = None   # testes trocam por fn(sistema, pedido, imagens, json_) -> str
 
@@ -28,11 +29,11 @@ def reduzir(jpg: bytes, largura: int = 1366, qualidade: int = 78) -> bytes:
 _clientes: dict[str, object] = {}
 
 
-def _cliente(chave: str):
+def _cliente(chave: str, segundos: int = 30):
     from google import genai
-    c = _clientes.get(chave)
+    c = _clientes.get(f"{chave}{segundos}")
     if c is None:       # reaproveita a ligação: abrir uma nova custa mais de meio segundo
-        c = _clientes[chave] = genai.Client(api_key=chave, http_options={"timeout": 30_000})
+        c = _clientes[f"{chave}{segundos}"] = genai.Client(api_key=chave, http_options={"timeout": segundos * 1000})
     return c
 
 
@@ -65,19 +66,17 @@ def _corrida(tentativas: list, chamar, paciencia: float, limite: float = 40) -> 
                 _descansar(lenta, 45)
             return r
         ultimo = str(e or "resposta vazia")[:200]
-        _descansar(t, 6 * 3600 if "404" in ultimo else 90 if re.search("429|50[34]", ultimo) else 20)
+        cota.falhou(t[0], t[1], e) if e else _descansar(t, 20)
     raise RuntimeError("O Gemini não respondeu: " + ultimo)
 
 
 def _descansar(t, segundos: float) -> None:
-    import cerebro
-    slot = t[0][-6:] + t[1]
-    cerebro._descanso[slot] = max(cerebro._descanso.get(slot, 0), time.time() + segundos)
+    cota.descansar(t[0], t[1], segundos)
 
 
 def gemini(sistema: str, pedido: str, imagens: list[bytes] | None = None, json_: bool = False, rapido: bool = False,
-           temperatura: float = 0.2, limite: float = 40) -> str:
-    """rapido=True: decisões curtas, começa pelos modelos leves."""
+           temperatura: float = 0.2, limite: float = 40, demorado: bool = False) -> str:
+    """rapido=True: decisões curtas, começa pelos modelos leves. demorado=True: resposta grande (um site inteiro), com minutos de prazo."""
     if GEMINI:
         return GEMINI(sistema, pedido, imagens or [], json_)
     import cerebro
@@ -85,18 +84,19 @@ def gemini(sistema: str, pedido: str, imagens: list[bytes] | None = None, json_:
     partes = [types.Part.from_bytes(data=i, mime_type="image/jpeg") for i in imagens or []]
     partes.append(types.Part.from_text(text=pedido))
     cfg = types.GenerateContentConfig(system_instruction=sistema, temperature=temperatura,
-                                      **({"response_mime_type": "application/json"} if json_ else {}))
+                                      **({"response_mime_type": "application/json"} if json_ else {}), **({"max_output_tokens": 65_536} if demorado else {}))
     todas = [(c, m) for m in (cerebro.MODELOS_RAPIDO if rapido else cerebro.MODELOS_ESPERTO) for c in cerebro.chaves()]
     if not todas:
         raise RuntimeError("sem chave do Gemini")
-    livres = [t for t in todas if cerebro._descanso.get(t[0][-6:] + t[1], 0) <= time.time()]
+    livres = [t for t in todas if cota.livre(*t)]
     # todos descansando: tenta o que volta primeiro
-    ordem = livres or sorted(todas, key=lambda t: cerebro._descanso.get(t[0][-6:] + t[1], 0))[:2]
+    ordem = livres or sorted(todas, key=lambda t: cota.ate(*t))[:2]
 
     def chamar(t):
-        return _cliente(t[0]).models.generate_content(model=t[1], contents=[types.Content(role="user", parts=partes)],
-                                                      config=cfg).text
-    return _corrida(ordem, chamar, 2.5 if rapido else 6, limite)
+        r = _cliente(t[0], 200 if demorado else 30).models.generate_content(model=t[1], contents=[types.Content(role="user", parts=partes)], config=cfg)
+        cota.usou(t[0], t[1], r)
+        return r.text
+    return _corrida(ordem, chamar, 2.5 if rapido else 75 if demorado else 6, 280 if demorado else limite)
 
 
 def foto_camera(indice: int = 0) -> bytes:
@@ -121,11 +121,11 @@ SISTEMA = ("Você é os olhos do Jarvis. Responda em português do Brasil, em at
            "códigos nem números de cartão em voz alta.")
 
 
-def capturar(onde: str = "tela") -> bytes:
+def capturar(onde: str = "tela", tela: str = "") -> bytes:
     if onde == "camera":
         return foto_camera()
     import maos
-    return maos.print_tela()[0]
+    return maos.print_tela(tela)[0]
 
 
 class Vista(str):

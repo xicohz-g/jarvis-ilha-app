@@ -24,7 +24,7 @@ São dois programas no seu PC, que conversam entre si por endereços que só exi
 │ web/             o que você vê         │     │ celular_portao.py  (8797) │
 └───────────────┬────────────────────────┘     └───────────┬───────────────┘
                 ▼                                          ▼
-        Gemini (com a sua chave)                 Claude Code, se você tiver
+        Gemini (com a sua chave)          a oficina: o Gemini faz o trabalho
                          │                          │
                          └────► a sua pasta de dados ◄┘
 ```
@@ -75,9 +75,11 @@ Nesta ordem, do menor para o maior:
 | `ferramentas.py` | O que a IA pode pedir e o texto que diz a ela como se comportar |
 | `rapido.py` | Como entender uma frase sem usar IA |
 | `vez.py` | Como interromper uma conversa no meio |
-| `politica.py` | O que o Claude Code pode fazer sozinho e o que precisa do seu sim |
+| `politica.py` | O que o Claude Code pode fazer sozinho, em cada nível de autonomia, e o que precisa do seu sim |
 | `aovivo.py` | Voz ao vivo com o Gemini |
-| `fila.py`, `gerente.py` | Trabalhos longos que sobrevivem a desligar o PC |
+| `fila.py`, `gerente.py`, `projetos.py` | Trabalhos longos que sobrevivem a desligar o PC, e projetos com passos em ordem |
+| `memoria.py` | A memória separada por assunto, e como só o que serve vai para a IA |
+| `caixa.py`, `caixa_filha.py` | Como uma função roda isolada, sem alcançar senhas nem pastas |
 | `tunel.py`, `celular_portao.py` | O celular falando com o PC de qualquer lugar |
 | `ligacoes.py`, `web/telefone.js` | Uma conversa por telefone: como a voz da IA entra na ligação e a da pessoa chega nela |
 | `servidor.py` | Onde tudo se junta. É o maior: deixe por último |
@@ -90,11 +92,23 @@ Os testes em `testes/` também servem de exemplo: cada um mostra uma situação 
 |---|---|
 | Quem pensa | `cerebro.py` (Gemini por texto), `cerebros.py` (qual IA e a reserva), `pipeline.py` (as que não falam ao vivo) |
 | Mexer no PC | `maos.py`, `sistema.py`, `operador.py` (olha a tela e age passo a passo), `superficies.py`, `navegador.py` |
+| Sempre ouvindo: responde quando a frase começa pelo nome | `escuta.py` (procura o nome aqui no PC; o que não é com ele é esquecido) |
+| Ao vivo na tela, com cursor próprio | `piloto.py` (a conversa e as ações), `mira.py` (acha o botão pelo nome e percebe quando você mexe), `lousa.py` (cursor e desenhos), `piloto_ilha.py` (liga tudo na ilha) |
+| Vários monitores, vigia do PC | `telas.py`, `vigia.py` |
+| Tela e câmera do celular ao vivo no PC | `espelho.py`, `adb.py` (sem cabo), `web/espelho.js` |
+| Cota da IA grátis, cópia de segurança | `cota.py`, `copia.py` |
+| Arquivos dele: procurar dentro, criar, arrumar, desfazer | `arquivos.py` |
+| Configurações do Windows, tema, desligar | `ajustes_windows.py` |
+| Tarefas que se repetem | `rotinas.py` |
+| Texto de fora que tenta dar ordens | `fora.py` |
+| Usar um app do celular em vários passos | `operador.py` com `superficies.Celular` |
 | Ver | `visao.py` |
 | As suas funções em Python | `extensoes.py`, `minhas_funcoes/` (cada arquivo vira uma coisa que ele sabe fazer) |
 | Funções criadas na conversa | `funcoes.py`, `modelos_funcoes.py` |
 | Quem criou e a licença | `creditos.py`, `LICENSE` |
-| Trabalhos com o Claude Code | `redator.py`, `claude_sessao.py`, `executores.py`, `aprovador_mcp.py`, `orcamento.py`, `habilidades/` |
+| Trabalhos que o próprio Jarvis faz, com o Gemini | `oficina.py` (pesquisa, escreve os arquivos numa pasta, confere e entrega), `documentos.py` (Word, planilha, PDF), `executores.py` (quem faz) |
+| Pôr um vídeo do YouTube para tocar | `videos.py` |
+| Trabalhos com o Claude Code, **só quando a pessoa diz “manda pro Claude”** | `redator.py`, `claude_sessao.py`, `executores.py`, `aprovador_mcp.py`, `orcamento.py`, `habilidades/` |
 | Outras IAs pelo navegador | `ias.py`, `ias_web.py`, `fichas_ia/` |
 | Notas, arquivos, clima | `notas.py`, `conexoes.py` |
 | Gmail, Google Agenda, LG ThinQ | `contas.py` |
@@ -102,6 +116,7 @@ Os testes em `testes/` também servem de exemplo: cada um mostra uma situação 
 | Ligações do WhatsApp | `ligacoes.py`, `web/telefone.js` |
 | Senhas | `cofre.py` |
 | Celular | `celular_voz.py`, `celular_mao.py`, `celular/` (o app, em Java, com as telas em HTML) |
+| O que falta instalar no PC, com o botão que resolve | `preparo.py` (Configurações, O que instalar) |
 | O Jarvis falando de si | `eu.py`, `ajustar.py`, `iniciativa.py`, `registro.py`, `recursos.py` |
 | Telas | `web/`: `app.js` (janela), `config.js` (configurações), `ilha.html`, `cena.js` (a paisagem), `mascote.js` |
 | Instalador | `instalador/animado/` (o que você vê, em C#), `instalador/JarvisIlha.iss` (o que copia), `instalacao.py` |
@@ -137,6 +152,10 @@ pelo código usa a pasta `dados/`. Nos comentários, `dados/algum-arquivo` quer 
 | `estado.json` | Conversa, tarefas, lembretes, ajustes |
 | `funcoes.json` | As funções que você criou |
 | `fila.db` | Os trabalhos (SQLite) |
+| `memoria.db` | O que ele sabe de você, projetos, decisões, erros e como fazer |
+| `uso.db` | Quantos pedidos foram à IA grátis e quais modelos estão descansando |
+| `copias/` | As cópias de segurança (sem senhas) |
+| `versoes_funcoes/` | As versões antigas das suas funções |
 | `registro.jsonl` | Tudo que ele fez, uma linha por vez |
 | `chave.txt` | A sua chave do Gemini |
 | `celular.json` | Os celulares que podem entrar |

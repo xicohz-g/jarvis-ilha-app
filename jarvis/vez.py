@@ -29,6 +29,7 @@ class Vez:
         self.origem, self.parar = origem, parar or threading.Event()
         self.eu: list[str] = []          # legenda ao vivo: o que ele disse e o que eu já respondi
         self.ele: list[str] = []
+        self.escrito = ""                # quando o pedido veio digitado
         self.desde = 0.0                 # quando ele acabou de falar e a resposta passou a ser devida
         self.respondeu = False
         self._guardada = False

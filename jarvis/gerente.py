@@ -1,5 +1,6 @@
 # Jarvis Ilha · criado por Gabriel Yamashita (@criadoordesites) · grátis, venda proibida (veja LICENSE)
-"""Gerente do Claude: o Jarvis não faz o projeto, ele manda o Claude Code fazer e acompanha.
+"""Gerente dos trabalhos: recebe a ideia, põe na fila, acompanha e entrega. Quem faz é o Jarvis (executores.py); o Claude Code,
+que mora aqui, só quando a pessoa pede por ele.
 
     gerente.receber("quero um site pra academia, escuro, com whatsapp", origem="celular")
     gerente.responder(tid, "é para a academia do bairro")      # pergunta do Jarvis ou do Claude
@@ -23,7 +24,10 @@ from pathlib import Path
 
 import claude_sessao
 import ecossistema
+import copia
 import fila
+import fora
+import memoria
 import onde
 import orcamento
 import politica
@@ -34,7 +38,8 @@ BASE = Path(__file__).resolve().parent.parent
 PASTA = onde.DADOS
 PORTA = 8795
 PADRAO = {"confirmar_inicio": False, "max_paralelo": 3, "batimento_min": 20, "pasta_projetos": "",
-          "expira_aprovacao_h": 6, "lembrar_min": 30, "claude": "", "modelo": ""}
+          "expira_aprovacao_h": 6, "lembrar_min": 30, "claude": "", "modelo": "",
+          "autonomia": "equilibrado", "limite_min": 180, "limite_usd": 0.0, "consertar": True}
 BATIMENTO_MD = """# Batimento do Jarvis
 
 A cada 15 a 30 minutos o Jarvis acorda e olha:
@@ -52,6 +57,7 @@ _IGNORAR_ZIP = {"node_modules", ".git", ".next", "__pycache__", ".venv", "venv",
 LIMITE_ZIP = 300 * 1024 * 1024
 
 ouvintes: list = []          # fn(tipo, dict)
+AO_PARAR: list = []          # o que mais tem que parar junto (o celular se inscreve aqui)
 REDATOR_LLM = None           # testes trocam por uma IA falsa
 _procs: dict[str, subprocess.Popen] = {}
 _tokens: dict[str, str] = {}
@@ -92,6 +98,9 @@ def salvar_config(**novos) -> dict:
             c[k] = v if isinstance(v, bool) else str(v).lower() in ("1", "true", "sim", "on")
         else:
             c[k] = type(PADRAO[k])(v) if PADRAO[k] != "" else str(v)
+    if c["autonomia"] not in politica.NIVEIS:
+        c["autonomia"] = config()["autonomia"]
+    c["limite_min"], c["limite_usd"] = min(1440, max(0, int(c["limite_min"]))), max(0.0, float(c["limite_usd"]))
     c["max_paralelo"] = min(5, max(1, int(c["max_paralelo"])))
     c["batimento_min"] = min(30, max(15, int(c["batimento_min"])))
     PASTA.mkdir(parents=True, exist_ok=True)
@@ -107,7 +116,7 @@ def pasta_projetos() -> Path:
 # ---------------- tarefas ----------------
 _RESUMO = ("id", "titulo", "ideia", "estado", "origem", "progresso", "passo", "todos", "perguntas", "pergunta_claude",
            "entrega", "erro", "custo", "criada", "atualizada", "pasta", "sessao", "prompt", "suposicoes",
-           "habilidades", "por", "resultado", "quem", "anexos")
+           "habilidades", "por", "resultado", "quem", "anexos", "projeto", "depende")
 
 
 def resumo(t: dict | None) -> dict:
@@ -129,7 +138,7 @@ def _mudar(tid: str, **campos) -> dict | None:
 
 def na_hora(ideia: str, quem: str = "auto", anexos=None, origem: str = "pc") -> str | None:
     """Abrir a Steam não é trabalho: comando simples é feito aqui mesmo e devolve a frase. None = precisa virar trabalho."""
-    if anexos or quem not in ("auto", "pc", "claude_code"):
+    if anexos or quem not in ("auto", "pc", "jarvis", "claude_code"):
         return None
     import rapido
     t0 = time.time()
@@ -139,22 +148,30 @@ def na_hora(ideia: str, quem: str = "auto", anexos=None, origem: str = "pc") -> 
     return feito
 
 
-def receber(ideia: str, origem: str = "pc", pasta: str = "", esperar: bool = False, quem: str = "claude_code",
-            anexos: list[str] | None = None) -> dict:
+def receber(ideia: str, origem: str = "pc", pasta: str = "", esperar: bool = False, quem: str = "auto",
+            anexos: list[str] | None = None, projeto: str = "", limite_min: float = 0, limite_usd: float = 0) -> dict:
     """Portão: toda ideia (PC, celular, app) entra aqui e vira uma tarefa na fila.
 
-    quem: claude_code · pc (mãos no PC) · o nome de uma IA com ficha · auto (o Jarvis escolhe)."""
+    quem: auto (o Jarvis escolhe e faz) · jarvis (a oficina) · pc · celular · claude_code (só se a pessoa pediu) · uma IA com ficha."""
     ideia = (ideia or "").strip()
     if not ideia:
         raise ValueError("faltou a ideia")
-    quem = (quem or "claude_code").strip()
-    if quem not in ("claude_code", "pc", "auto"):
+    quem = (quem or "auto").strip()
+    if quem not in ("jarvis", "claude_code", "pc", "celular", "auto"):
         import ias_web
         f = ias_web.achar(quem)
         if not f:
             raise ValueError(f"não conheço a IA {quem}; me diga o site dela para eu aprender")
         quem = f["id"]
+    ja = executores.continua(ideia, quem, origem) if not (anexos or projeto or pasta) else None
+    if ja:
+        return {**resumo(ja), "juntou": True}
+    irmaos = fila.do_projeto(projeto) if projeto else []
+    if irmaos and not pasta:                 # mais um trabalho de um projeto que já existe: mesma pasta
+        pasta = irmaos[0]["pasta"]
     t = fila.criar(ideia, origem, pasta, quem, anexos)
+    if projeto or limite_min or limite_usd:
+        fila.mudar(t["id"], projeto=projeto[:48], limite_min=max(0.0, float(limite_min or 0)), limite_usd=max(0.0, float(limite_usd or 0)))
     registro.anotar("tarefa_nova", ideia, tarefa=t["id"], origem=origem)
     emitir("tarefa", resumo(t))
     th = threading.Thread(target=preparar, args=(t["id"],), daemon=True)
@@ -164,12 +181,43 @@ def receber(ideia: str, origem: str = "pc", pasta: str = "", esperar: bool = Fal
     return resumo(fila.pegar(t["id"]))
 
 
+def comecar_projeto(nome: str, ids: list[str], objetivo: str) -> None:
+    """Os passos de um projeto entram na fila juntos. No nível "perguntar", um sim só vale para o plano inteiro."""
+    memoria.guardar(f"Projeto {nome}: {objetivo[:400]}", "projetos", projeto=nome, origem="sozinho") if not memoria.tem_segredo(objetivo) else None
+    ts = [fila.pegar(i) for i in ids]
+    if config()["autonomia"] in ("olhar", "perguntar") or config()["confirmar_inicio"]:
+        for t in ts:
+            _mudar(t["id"], estado="aguardando_sim", passo="Esperando o seu sim para o plano")
+        _pedir(ids[0], "plano", f"Começar o projeto {nome} ({len(ids)} passos)?", "\n".join(f"{i}. {t['titulo']}" for i, t in enumerate(ts, 1)))
+        return
+    for t in ts:
+        threading.Thread(target=preparar, args=(t["id"],), daemon=True).start()
+
+
 def preparar(tid: str) -> None:
     try:
         _preparar(tid)
     except Exception as e:  # noqa: BLE001 — a tarefa não pode sumir calada
         registro.anotar("erro", f"preparar: {e}", tarefa=tid)
         _mudar(tid, estado="falhou", erro=f"Não consegui preparar o pedido: {str(e)[:200]}", passo="Parou")
+
+
+def _titulo_do_plano(t: dict) -> str:
+    return t["titulo"] if t["projeto"] else ""
+
+
+def _pasta_nova(t: dict) -> str:
+    """A pasta que ele citou, ou uma nova só deste trabalho (nunca por cima de outro)."""
+    citada = redator._pasta_citada(t["ideia"])
+    while citada and not Path(citada).is_dir() and " " in citada:       # "C:\\Sites\\loja e muda a cor": tiro palavras do fim até achar
+        citada = citada.rsplit(" ", 1)[0].rstrip(".,;")
+    if citada and (Path(citada).is_dir() or Path(citada).parent.is_dir()):
+        return citada
+    base = pasta_projetos() / redator._slug(t["ideia"])
+    p, i = base, 2
+    while p.exists() and any(p.iterdir()):
+        p, i = base.with_name(f"{base.name}-{i}"), i + 1
+    return str(p)
 
 
 def _preparar(tid: str) -> None:
@@ -194,7 +242,9 @@ def _preparar(tid: str) -> None:
             return
         t = _mudar(tid, quem=quem)
     if t["quem"] != "claude_code":
-        _mudar(tid, titulo=executores.titulo(t["ideia"]), estado="na_fila", passo="Na fila")
+        if t["quem"] == "jarvis" and not t["pasta"]:
+            fila.mudar(tid, pasta=_pasta_nova(t))
+        _mudar(tid, titulo=_titulo_do_plano(t) or executores.titulo(t["ideia"]), estado="na_fila", passo="Na fila")
         return
     if not _claude_exe():       # sem ele o trabalho não sai: aviso já, antes de fazer perguntas
         return _sem_claude(tid)
@@ -203,9 +253,12 @@ def _preparar(tid: str) -> None:
         ctx = ecossistema.texto()
     except Exception:
         ctx = ecossistema.REGRA
+    sei = memoria.para_trabalho(t["ideia"])
+    if sei:
+        ctx += "\nO QUE JÁ APRENDI E SERVE AQUI (use o que ajudar, ignore o resto):\n" + sei
     r = redator.escrever(t["ideia"], respostas=t["respostas"] or None, pasta=t["pasta"] or "",
                          pasta_base=str(pasta_projetos()), contexto=ctx, llm=REDATOR_LLM)
-    campos = {"titulo": r["titulo"] or t["ideia"][:50], "pasta": r["pasta"] or str(pasta_projetos() / tid),
+    campos = {"titulo": _titulo_do_plano(t) or r["titulo"] or t["ideia"][:50], "pasta": r["pasta"] or str(pasta_projetos() / tid),
               "prompt": r["prompt"], "habilidades": r.get("habilidades", []), "suposicoes": r.get("suposicoes", []),
               "por": r.get("por", "")}
     registro.anotar("prompt_escrito", campos["titulo"], tarefa=tid, por=campos["por"])
@@ -226,7 +279,7 @@ def _pronto_para_mandar(tid: str) -> None:
             _mudar(tid, estado="aguardando_sim", passo="Orçamento do mês estourado")
             _pedir(tid, "orcamento", v["texto"], t["titulo"])
             return
-    if config()["confirmar_inicio"]:
+    if not t["projeto"] and (config()["confirmar_inicio"] or config()["autonomia"] == "perguntar"):
         _mudar(tid, estado="aguardando_sim", passo="Esperando o seu sim para começar")
         _pedir(tid, "comecar", f"Mandar para o Claude Code: {t['titulo']}?", t["prompt"])
         return
@@ -321,6 +374,14 @@ def decidir(aid: str, sim: bool, resposta: str = "") -> dict:
     if ev:
         ev.set()
     t = fila.pegar(a["tarefa"])
+    if a["tipo"] == "plano" and t:
+        for x in fila.do_projeto(t["projeto"]):
+            if x["estado"] == "aguardando_sim":
+                if sim:
+                    _mudar(x["id"], estado="nova", passo="No plano")
+                    threading.Thread(target=preparar, args=(x["id"],), daemon=True).start()
+                else:
+                    _mudar(x["id"], estado="cancelada", passo="Você disse não ao plano")
     if a["tipo"] in ("comecar", "orcamento") and t and t["estado"] == "aguardando_sim":
         if sim:
             _mudar(t["id"], estado="na_fila", passo="Na fila")
@@ -334,7 +395,7 @@ def pedir_permissao(tid: str, token: str, ferramenta: str, entrada: dict) -> dic
     if not tid or not token or _tokens.get(tid) != token:
         return {"behavior": "deny", "message": "Pedido de permissão sem autorização do Jarvis."}
     t = fila.pegar(tid)
-    d = politica.decidir(ferramenta, entrada, (t or {}).get("pasta", ""))
+    d = politica.decidir(ferramenta, entrada, (t or {}).get("pasta", ""), config()["autonomia"])
     if d["decisao"] == "liberar":
         return {"behavior": "allow", "updatedInput": entrada}
     if d["decisao"] == "negar":
@@ -394,16 +455,27 @@ def cancelar(tid: str) -> dict:
             ev.set()
         emitir("aprovacao_resolvida", fila.aprovacao(a["id"]))
     registro.anotar("cancelada", t["titulo"], tarefa=tid)
+    for x in fila.do_projeto(t["projeto"]) if t["projeto"] else []:      # o que esperava por este não tem mais o que esperar
+        if tid in (x["depende"] or []) and x["estado"] in fila.ABERTOS:
+            cancelar(x["id"])
     return {"ok": True}
 
 
 def parar_tudo() -> dict:
-    """Botão de emergência (PC e celular): para tudo que está rodando ou na fila."""
+    """Botão de emergência (PC, celular, voz e Ctrl+Alt+P): trabalhos, mãos no PC, celular ao vivo e, na ilha, voz e funções."""
     n = 0
-    for t in fila.listar(("rodando", "na_fila", "esperando_resposta"), limite=200):
+    for t in fila.listar(fila.ABERTOS, limite=200):
+        if (fila.pegar(t["id"]) or t)["estado"] in fila.FINAIS:
+            continue                 # já caiu junto com o trabalho de que dependia
         cancelar(t["id"])
         n += 1
     registro.anotar("parou_tudo", f"{n} trabalhos")
+    for fn in list(AO_PARAR):
+        try:
+            fn()
+        except Exception as e:  # noqa: BLE001 — uma parte que não parou não segura as outras
+            registro.anotar("erro", f"parar tudo: {e}")
+    emitir("parou_tudo", {"parados": n})
     return {"ok": True, "parados": n}
 
 
@@ -411,6 +483,10 @@ def retomar(tid: str) -> dict:
     t = fila.pegar(tid)
     if not t or t["estado"] not in ("falhou", "cancelada", "pronta"):
         return {"ok": False, "erro": "só dá para retomar tarefa parada"}
+    fila.mudar(tid, comecou=0)               # tentar de novo dá mais um tempo inteiro
+    for i in t["depende"] or []:             # e religa antes o que ele espera, se também parou
+        if (fila.pegar(i) or {}).get("estado") in ("falhou", "cancelada"):
+            retomar(i)
     if t["quem"] != "claude_code":
         _mudar(tid, estado="na_fila", erro="", passo="Na fila de novo", progresso=0)
     elif not t["prompt"]:
@@ -436,8 +512,8 @@ def _claude_exe() -> str | None:
 def _sem_claude(tid: str) -> None:
     t = fila.pegar(tid) or {}
     _mudar(tid, estado="falhou", passo="Parou", titulo=t.get("titulo") or executores.titulo(t.get("ideia", "")),
-           erro="Para criar sites, programas e arquivos eu uso o Claude Code, um programa à parte, da Anthropic. "
-                "Instale por claude.com/claude-code, entre com a sua conta e clique em Tentar de novo.")
+           erro="O Claude Code, da Anthropic, não está neste PC. Instale por claude.com/claude-code, entre com a sua conta e "
+                "clique em Tentar de novo. Ou peça de novo sem falar nele, que eu mesmo faço.")
     registro.anotar("claude_falhou", "claude não instalado", tarefa=tid)
 
 
@@ -471,9 +547,12 @@ def _iniciar(t: dict) -> None:
                              "Você foi interrompido (o PC ou o Jarvis reiniciou). Continue de onde parou. Se já tinha "
                              "terminado, faça só a resposta final no formato combinado.")
     if nova:
-        texto += aviso_anexos
+        texto += aviso_anexos + _de_antes(t)
+        if config()["autonomia"] == "olhar":
+            texto += "\n\nMODO SÓ OLHAR: não crie, não mude e não rode nada. Leia o que precisar e termine com o plano detalhado do que faria."
     token = uuid.uuid4().hex
-    cmd = claude_sessao.comando(exe, sessao, nova, str(_mcp_config(tid, token)), config()["modelo"])
+    cmd = claude_sessao.comando(exe, sessao, nova, str(_mcp_config(tid, token)), config()["modelo"],
+                                _resta_usd(t))
     if exe.endswith(".py"):   # um "claude" escrito em Python (os testes usam um falso)
         cmd = [sys.executable] + cmd
     env = {**os.environ, "MCP_TOOL_TIMEOUT": str(7 * 3600 * 1000), "PYTHONIOENCODING": "utf-8"}
@@ -488,10 +567,67 @@ def _iniciar(t: dict) -> None:
             _mudar(tid, estado="falhou", erro=f"Não consegui abrir o Claude Code: {e}", passo="Parou")
             return
         _procs[tid] = proc
-    _mudar(tid, estado="rodando", sessao=sessao, iniciada=1, proximo=None, pid=proc.pid, pasta=str(pasta), erro="",
+    _mudar(tid, estado="rodando", sessao=sessao, iniciada=1, proximo=None, comecou=t["comecou"] or time.time(), pid=proc.pid, pasta=str(pasta), erro="",
            passo="Abrindo o Claude Code", progresso=0 if nova else t["progresso"])
     registro.anotar("claude_comecou" if nova else "claude_retomou", t["titulo"], tarefa=tid, sessao=sessao)
     threading.Thread(target=_acompanhar, args=(tid, proc, texto, nova, sessao), daemon=True).start()
+
+
+def _de_antes(t: dict) -> str:
+    """O resultado dos passos de que este depende vai junto no pedido."""
+    out = []
+    for i in t.get("depende") or []:
+        a = fila.pegar(i)
+        if a:
+            e = a.get("entrega") or {}
+            out.append(f"- {a['titulo']}" + (f" (arquivos em {a['pasta']})" if a["pasta"] else "") + f": {(e.get('resumo') or a['resultado'] or '')[:1200]}")
+    return ("\n\nJá ficou pronto neste projeto:\n" + fora.marcar("\n".join(out), "resultado dos passos anteriores")) if out else ""
+
+
+def _limite(t: dict, qual: str) -> float:
+    return float(t.get(qual) or config()[qual] or 0)
+
+
+def _resta_usd(t: dict) -> float:
+    lim = _limite(t, "limite_usd")
+    if lim <= 0:
+        return 0.0
+    if (t["custo"] or 0) < lim:
+        return lim - (t["custo"] or 0)
+    return lim                               # já estourou e ele mandou continuar: vale mais uma vez o limite
+
+
+def _olhar_limites() -> None:
+    """Trabalho que passou do tempo para sozinho. Esperar a pessoa não conta."""
+    for t in fila.rodando():
+        lim = _limite(t, "limite_min")
+        if (t.get("passo") or "").startswith("Esperando você"):
+            fila.mudar(t["id"], comecou=(t["comecou"] or time.time()) + 1.5)
+            continue
+        if lim > 0 and t["comecou"] and time.time() - t["comecou"] > lim * 60:
+            erro = f"Passou do limite de {lim:g} minutos deste trabalho e eu parei. Está tudo guardado: toque em Tentar de novo para dar mais tempo."
+            _mudar(t["id"], estado="falhou", passo="Parou no limite de tempo", erro=erro)
+            with _trava:
+                proc = _procs.get(t["id"])
+            if proc:
+                _matar(proc.pid)
+            registro.anotar("limite_tempo", f"{lim:g} min", tarefa=t["id"])
+            emitir("aviso", {"tarefa": t["id"], "titulo": t["titulo"], "texto": erro, "tipo": "falhou"})
+
+
+def _projeto_andou(t: dict) -> None:
+    """Acabou um passo: solta os que esperavam por ele e avisa quando o projeto inteiro terminou."""
+    if not t.get("projeto"):
+        return
+    irmaos = fila.do_projeto(t["projeto"])
+    for x in irmaos:
+        if x["estado"] == "na_fila" and t["id"] in (x["depende"] or []):
+            falta = fila.espera_de(x)
+            _mudar(x["id"], passo="Na fila" if not falta else "Espera: " + falta[0]["titulo"][:60])
+    if all(x["estado"] == "pronta" for x in irmaos):
+        registro.anotar("projeto_pronto", t["projeto"])
+        emitir("aviso", {"tarefa": t["id"], "titulo": f"Projeto pronto: {t['projeto']}", "texto": f"Os {len(irmaos)} passos terminaram.", "tipo": "projeto"})
+    acordar()
 
 
 def _acompanhar(tid: str, proc: subprocess.Popen, texto: str, nova: bool, sessao: str) -> None:
@@ -523,12 +659,17 @@ def _acompanhar(tid: str, proc: subprocess.Popen, texto: str, nova: bool, sessao
     _terminou(tid, a, proc.returncode, "\n".join(outras), nova)
 
 
+def _da_para_consertar(t: dict, erro: str) -> bool:
+    """Uma vez só, e nunca o que depende da pessoa (entrar na conta, limite de uso, limite de gasto)."""
+    return (t["tentativas"] or 0) < 1 and not any(x in erro.lower() for x in ("não está logado", "limite", "sessão perdida", "não consegui abrir"))
+
+
 def _terminou(tid: str, a: dict, rc: int, outras: str, nova: bool) -> None:
     t = fila.pegar(tid)
-    if not t or t["estado"] == "cancelada":
-        return
     if a["custo"]:
         orcamento.gastar(a["custo"], "claude_code", tid)
+    if not t or t["estado"] in fila.FINAIS:      # cancelada, ou parou no limite de tempo
+        return
     custo = round((t["custo"] or 0) + a["custo"], 6)
     if not a["terminou"] or a["erro"]:
         amigavel = claude_sessao.erro_amigavel(a["erro"] or outras or f"o Claude Code saiu (código {rc})")
@@ -536,9 +677,15 @@ def _terminou(tid: str, a: dict, rc: int, outras: str, nova: bool) -> None:
             _mudar(tid, estado="na_fila", iniciada=0, sessao=str(uuid.uuid4()), proximo=None, custo=custo,
                    tentativas=(t["tentativas"] or 0) + 1, passo="Sessão perdida: começando de novo")
             return
+        if config()["consertar"] and _da_para_consertar(t, amigavel):
+            _mudar(tid, estado="na_fila", custo=custo, tentativas=(t["tentativas"] or 0) + 1, passo="Deu erro: tentando de outro jeito",
+                   proximo=f"O trabalho parou com este erro:\n{amigavel[:600]}\nDescubra a causa, conserte e termine o que foi pedido. Se não der, explique o motivo em uma frase.")
+            registro.anotar("consertando", amigavel, tarefa=tid)
+            return
         _mudar(tid, estado="falhou", erro=amigavel, passo="Parou com erro", custo=custo,
                tentativas=(t["tentativas"] or 0) + 1)
         registro.anotar("claude_falhou", amigavel, tarefa=tid)
+        memoria.trabalho(t, False, amigavel)
         emitir("aviso", {"tarefa": tid, "titulo": t["titulo"], "texto": amigavel, "tipo": "falhou"})
         return
     q = claude_sessao.pergunta(a["resultado"])
@@ -552,7 +699,9 @@ def _terminou(tid: str, a: dict, rc: int, outras: str, nova: bool) -> None:
     _mudar(tid, estado="pronta", progresso=100, passo="Pronto", resultado=a["resultado"][-6000:], entrega=e,
            custo=custo)
     registro.anotar("pronta", t["titulo"], tarefa=tid, custo=custo, links=e["links"] or None)
+    memoria.trabalho(t, True, e["resumo"])
     emitir("entrega", {"tarefa": tid, "titulo": t["titulo"], **e})
+    _projeto_andou(t)
 
 
 # ---------------- entrega ----------------
@@ -638,6 +787,12 @@ def passo_trabalhador() -> None:
                     break
                 if t["quem"] != "claude_code" or any(_mesma_pasta(t["pasta"], p) for p in ocupadas):
                     continue        # dois Claudes na mesma pasta passariam por cima um do outro
+                falta = fila.espera_de(t)
+                if falta:
+                    passo = "Espera: " + falta[0]["titulo"][:60] + (" (parou)" if falta[0]["estado"] in fila.FINAIS else "")
+                    if t["passo"] != passo:
+                        _mudar(t["id"], passo=passo)
+                    continue
                 _iniciar(t)
                 ocupadas.append(t["pasta"] or "")
                 vagas -= 1
@@ -648,6 +803,7 @@ def _laco_trabalhador() -> None:
     while not _parar.is_set():
         try:
             passo_trabalhador()
+            _olhar_limites()
         except Exception as e:  # noqa: BLE001
             registro.anotar("erro", f"trabalhador: {e}")
         _acorda.wait(1.5)
@@ -703,6 +859,11 @@ def batimento() -> list[str]:
         if "limite de uso" in (t["erro"] or "") and (t["tentativas"] or 0) < 5:
             _mudar(t["id"], estado="na_fila", erro="", passo="Tentando de novo (limite de uso)")
             feito.append(f"tentar de novo: {t['titulo']}")
+    try:
+        if copia.diaria():
+            feito.append("cópia de segurança do dia")
+    except Exception as e:  # noqa: BLE001
+        registro.anotar("erro", f"cópia de segurança: {e}")
     s = orcamento.situacao()
     if s["nivel"] != "ok" and _uma_vez_hoje("orcamento"):
         emitir("aviso", {"texto": f"Orçamento do mês em {s['pct']}% (US$ {s['gasto']:.2f} de US$ {s['limite']:.2f}).",
@@ -738,7 +899,9 @@ def ligar() -> None:
     for t in fila.recuperar_apos_reinicio():
         if _vivo_e_claude(t.get("pid") or 0):
             _matar(t["pid"])
-        if t["quem"] != "claude_code":     # refazer do zero podia repetir algo que já foi mandado
+        if t["quem"] == "jarvis":          # os arquivos ficaram na pasta: continua de onde estava
+            pass
+        elif t["quem"] != "claude_code":   # refazer do zero podia repetir algo que já foi mandado
             _mudar(t["id"], estado="falhou", passo="Parou", erro="O PC reiniciou no meio. Confira até onde foi antes de tentar de novo.")
         registro.anotar("recuperada", t["titulo"], tarefa=t["id"])
     for t in fila.listar(("esperando_resposta",), limite=200):

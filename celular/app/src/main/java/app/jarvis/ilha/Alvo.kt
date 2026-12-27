@@ -10,6 +10,9 @@ object Alvo {
     private val FORA = setOf("o", "a", "os", "as", "no", "na", "em", "de", "do", "da", "um", "uma", "que", "e", "botao", "video", "esse", "essa",
         "aquele", "primeiro", "clica", "clique", "toca", "abre", "app", "opcao", "escrito")
 
+    /** Põe "novo" no lugar do trecho i..f. Devolve o texto e onde fica o cursor. */
+    fun troca(x: String, i: Int, f: Int, novo: String): Pair<String, Int> = (x.substring(0, i) + novo + x.substring(f)) to (i + novo.length)
+
     fun limpo(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase().trim()
 
     private fun palavras(s: String): List<String> {

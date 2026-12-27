@@ -176,7 +176,8 @@ class Jarvis(QObject):
         app.clipboard().dataChanged.connect(self._copiou)
 
         # ---- atalho para falar ----
-        self._tecla_antes = False
+        self._tecla_antes = self._vivo_antes = False
+        self.lousa = None               # nasce no primeiro uso
         self._atalho = QTimer(self, interval=35, timeout=self._ver_atalho)
         self._atalho.start()
 
@@ -185,7 +186,9 @@ class Jarvis(QObject):
         menu = QMenu()
         self._ac_ilha = QAction("Mostrar a ilha", menu, checkable=True)
         self._ac_ilha.triggered.connect(lambda on: servidor.ligar_ilha(on))
-        menu.aboutToShow.connect(lambda: self._ac_ilha.setChecked(servidor.ilha_ligada()))
+        self._ac_escuta = QAction("Sempre ouvindo", menu, checkable=True)
+        self._ac_escuta.triggered.connect(lambda on: servidor.sempre_ouvindo(on))
+        menu.aboutToShow.connect(lambda: (self._ac_ilha.setChecked(servidor.ilha_ligada()), self._ac_escuta.setChecked(servidor._modo_voz() == "chamar")))
         for nome, fn in (("Abrir o Jarvis", lambda: self.abrir("inicio")), ("Falar", self._ouvir),
                          ("Funções", lambda: self.abrir("funcoes")), (None, None), ("ilha", None), (None, None), ("Sair", self.sair)):
             if nome is None:
@@ -193,6 +196,7 @@ class Jarvis(QObject):
                 continue
             if nome == "ilha":
                 menu.addAction(self._ac_ilha)
+                menu.addAction(self._ac_escuta)
                 continue
             a = QAction(nome, menu)
             a.triggered.connect(fn)
@@ -328,6 +332,12 @@ class Jarvis(QObject):
                 self._sinal_bandeja("repouso")
         elif nome == "sem_ilha":
             self._sinal_bandeja(d.get("modo", ""), d.get("texto", ""), d.get("sub", ""))
+        elif nome == "lousa":           # o cursor e os riscos do modo ao vivo
+            if not self.lousa:
+                import lousa
+                self.lousa = lousa.Lousa(self.app)
+            self.lousa.fazer(d)
+            self._por_cima()
         elif nome == "vigiar_chave":
             self.vigia_chave = bool(d.get("on"))
             if self.vigia_chave:
@@ -386,6 +396,7 @@ class Jarvis(QObject):
                     t = self.tela
                     cheia = (r.left <= t.x() * ratio and r.top <= t.y() * ratio
                              and r.right >= (t.x() + t.width()) * ratio and r.bottom >= (t.y() + t.height()) * ratio)
+            cheia = cheia and servidor.ILHA.get("modo") not in ("pilotando", "confirmar")      # ao vivo, o botão de parar fica sempre à mão
             if cheia and self.ilha.isVisible():
                 self.ilha.hide()
             elif not cheia and not self.ilha.isVisible():
@@ -434,6 +445,16 @@ class Jarvis(QObject):
               and dados.ler()["ajustes"].get("modo_voz") == "segurar"):
             servidor._parar_ouvir.set()     # soltou a tecla: acabou de falar
         self._tecla_antes = apertado
+
+        parar = all(gks(k) & 0x8000 for k in (0x11, 0x12, 0x50))      # Ctrl+Alt+P: parada geral, vale sempre
+        if parar and not getattr(self, "_parar_antes", False):
+            threading.Thread(target=servidor.parar_tudo, args=(True,), daemon=True).start()
+        self._parar_antes = parar
+
+        vivo = all(gks(k) & 0x8000 for k in (0x11, 0x12, 0x4C))       # Ctrl+Alt+L: entrar e sair do modo ao vivo na tela
+        if vivo and not self._vivo_antes:
+            threading.Thread(target=servidor.alternar_piloto, daemon=True).start()
+        self._vivo_antes = vivo
 
     def _ouvir(self):
         servidor.apertou()

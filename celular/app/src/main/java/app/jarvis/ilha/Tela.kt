@@ -231,6 +231,10 @@ class Tela : Activity() {
                 if (!r.optBoolean("ok")) mandar(r.put("t", "resp").put("i", m.optInt("i")))
                 else pedir(s, m.optInt("i"), "olhar", JSONObject().put("arquivo", r.optString("arquivo")).put("texto", m.optString("texto")))
             }
+            "guardar" -> s.subir(m.getJSONObject("anexo")) { r ->
+                if (!r.optBoolean("ok")) mandar(r.put("t", "resp").put("i", m.optInt("i")))
+                else pedir(s, m.optInt("i"), "guardar", JSONObject().put("arquivo", r.optString("arquivo")))
+            }
             "anexar" -> anexar(m.optString("tipo"))
             "largar" -> File(Servico.pasta(this), File(m.optString("arq")).name).delete()
             "ajuste" -> {
@@ -251,6 +255,7 @@ class Tela : Activity() {
                 "contatos" -> liberar(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
                 "lugar" -> liberar(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
                 "agenda" -> liberar(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+                "fotos" -> liberar(*Galeria.PERMISSOES)
                 "silencio" -> startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
                 "abrir" -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
                 "recados" -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))

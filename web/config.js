@@ -10,6 +10,7 @@
 
   const PAGINAS = [
     { id: "inicio", nome: "Início", icone: "casa", c: ["#7EE36B", "#2E9E3A"], desc: "Tudo do Jarvis num lugar só." },
+    { id: "preparo", nome: "O que instalar", icone: "baixar", c: ["#6CE0C6", "#118C7E"], desc: "Quase tudo já vem pronto. Aqui está o que falta, com o botão que resolve." },
     { id: "conversar", nome: "Conversar", icone: "conversar", c: ["#66D4FF", "#1A8FE0"], desc: "O jeito que o Jarvis fala com você." },
     { id: "personalizar", nome: "Personalizar", icone: "pincel", c: ["#FF8AD8", "#D63AA6"], desc: "Deixe o Jarvis do seu jeito — as mudanças aparecem na hora no topo da tela." },
     { id: "cerebro", nome: "Cérebro (IA)", icone: "chip", c: ["#C08BFF", "#7B3FE0"], grupo: "Assistente", desc: "Qual inteligência pensa pelo Jarvis." },
@@ -17,6 +18,8 @@
     { id: "voz", nome: "Voz", icone: "som", c: ["#FF6B8A", "#D7264D"], desc: "Como ele fala e por qual microfone ouve." },
     { id: "rotinas", nome: "Rotinas", icone: "raio", c: ["#FFD15C", "#E09400"], desc: "Várias coisas de uma vez, por um horário ou um pedido." },
     { id: "criar", nome: "Criar com IA", icone: "foguete", c: ["#FFB36B", "#F0561D"], desc: "Precisa de algo que só você usa? Descreva, a sua IA escreve e ele passa a saber fazer." },
+    { id: "piloto", nome: "Ao vivo na tela", icone: "monitor", c: ["#5CE1FF", "#2F6BE8"], desc: "Ele vê a sua tela, mexe com um cursor próprio e te mostra onde clicar." },
+    { id: "autonomia", nome: "O que ele faz sozinho", icone: "foguete", c: ["#B9A6FF", "#6E55E0"], desc: "Quanta liberdade ele tem para trabalhar e onde ele para." },
     { id: "entalho", nome: "Entalho", icone: "ilha", c: ["#7A9BFF", "#3D5AFE"], desc: "A ilha preta no topo da tela." },
     { id: "celular", nome: "Celular e agendas", icone: "celular", c: ["#4BE38B", "#13A04A"], grupo: "Conexões", desc: "Fale com o Jarvis pelo celular, de qualquer lugar, e ligue sua agenda." },
     { id: "rosto", nome: "Proteção com rosto", icone: "cadeado", c: ["#5CE1FF", "#0E8FB5"], desc: "O app só abre quando ele vê você." },
@@ -73,7 +76,7 @@
   }
 
   // busca: filtra a lista e acha ajustes pelo nome
-  const PALAVRAS = { conversar: "tom jeito falar apelido regras memoria", personalizar: "mascote cor olhos gorro acessorio nome visor corpo",
+  const PALAVRAS = { preparo: "instalar baixar falta programa cabo cable vb-cable driver chrome claude code ollama obsidian ouvido requisitos", conversar: "tom jeito falar apelido regras memoria", personalizar: "mascote cor olhos gorro acessorio nome visor corpo",
     cerebro: "ia gemini modelo inteligencia rapido", funcoes: "permissao olhar privacidade ligar desligar", voz: "voz falar microfone antonio francisca",
     rotinas: "bom dia horario automatico", entalho: "ilha topo hora tela cheia", celular: "celular app qr chave agenda google calendario 4g",
     rosto: "rosto camera trancar seguranca", conexoes: "whatsapp email gmail outlook hotmail drive google agenda calendario lg thinq casa ar tv obsidian clima arquivos spotify", ligacoes: "ligar atender telefone chamada whatsapp secretaria recado qr", criar: "minhas funcoes nova funcao codigo programar chatgpt claude cursor extensao personalizar", atalhos: "tecla atalho ctrl espaço", mais: "sobre sair dados versao licenca criador quem fez vender" };
@@ -106,6 +109,7 @@
     if (document.activeElement && el.contains(document.activeElement) && document.activeElement.matches("input,textarea,select")) return;
     const y = $("#pagina").scrollTop; el.innerHTML = atual.html(); atual.montar && atual.montar($("#pagina"), true); $("#pagina").scrollTop = y;
   }
+  const ajusteLargo = (...a) => ajuste(...a).replace(`class="ajuste"`, `class="ajuste" style="flex-wrap:wrap"`);      // opções demais para caber do lado do texto
   const ajuste = (titulo, desc, controle, busca = "") => `<div class="ajuste" ${busca ? `data-busca="${busca}"` : ""}><div class="t"><b>${titulo}</b>${desc ? `<div class="mini-t">${desc}</div>` : ""}</div>${controle}</div>`;
 
   const PG = {};
@@ -121,6 +125,7 @@
         <div class="sub">Clique num cartão para ir direto. As mudanças valem na hora, na ilha, no app e no celular.</div></div></div>
         <div class="mini-grade" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">
         ${card("cerebro", "Cérebro", d._.tem_chave ? "Gemini conectado" : "Sem chave do Gemini", d._.tem_chave)}
+        ${card("preparo", "O que instalar", "o que cada função precisa")}
         ${card("voz", "Voz", (d._.vozes.find((v) => v.id === d.ajustes.voz) || {}).nome || "Antônio", d.ajustes.falar)}
         ${card("celular", "Celular", cel.estado === "online" ? `online · ${cel.conectados || 0} conectado(s)` : "acesso desligado", cel.estado === "online")}
         ${card("conexoes", "Conexões", `${nCx} de 6 contas ligadas`)}
@@ -131,6 +136,38 @@
         ${card("personalizar", "Personalizar", "mascote, cores e nome")}</div>`;
     },
     montar(el) { el.querySelector("#corpo").onclick = (e) => { const b = e.target.closest("[data-ir]"); if (b) ir(b.dataset.ir); }; },
+  };
+
+  // ---------- O que instalar ----------
+  PG.preparo = {
+    html() {
+      const its = S.prep; if (!its) return '<div class="vazio">Olhando o seu PC…</div>';
+      const grupos = [...new Set(its.map((x) => x.grupo))];
+      const lado = (x) => x.tem ? `<span class="selo-ok">${ic("check")} Pronto</span>` : x.estado === "baixando" ? '<span class="mini-t">Baixando…</span>'
+        : `<button class="botao ${x.grupo.startsWith("Só") ? "sec" : ""}" data-prep="${x.id}" ${x.pagina ? `data-ir="${x.pagina}"` : ""}>${h(x.botao)}</button>`;
+      return grupos.map((g) => `<h3 class="sec-t">${h(g)}</h3><div class="cartao" style="padding:4px 18px">${its.filter((x) => x.grupo === g).map((x) =>
+        ajuste(`<span style="display:inline-flex;gap:8px;align-items:center">${ic(x.icone)} ${h(x.nome)}</span>`, h(x.para) + (x.erro ? `<br><span style="color:var(--vermelho)">Não baixou: ${h(x.erro)}</span>` : ""), lado(x))).join("")}</div>`).join("")
+        + `<div style="display:flex;align-items:center;gap:12px;margin-top:14px"><button class="botao sec" id="prep-de-novo">${ic("seta")} Conferir de novo</button><span class="mini-t" id="prep-msg" role="status">O que for pequeno eu baixo sozinho, na hora de usar.</span></div>`;
+    },
+    async buscar() {
+      const r = await J.api.get("/api/preparo").catch(() => null); if (!r) return;
+      S.prep = r.itens; if (S.pagina !== "preparo") return;
+      redesenhar(); clearTimeout(this.tt);
+      if (r.itens.some((x) => x.estado === "baixando")) this.tt = setTimeout(() => this.buscar(), 3000);
+    },
+    montar(el, re) {
+      $("#corpo").onclick = async (e) => {
+        const b = e.target.closest("[data-prep]"), n = e.target.closest("#prep-de-novo");
+        if (n) { n.disabled = true; $("#prep-msg").textContent = "Olhando o seu PC…"; return this.buscar(); }
+        if (!b) return;
+        if (b.dataset.ir) return ir(b.dataset.ir);
+        b.disabled = true;
+        const r = await J.api.post("/api/preparo", { id: b.dataset.prep });
+        await this.buscar(); $("#prep-msg").textContent = r.texto || r.erro;
+      };
+      if (!re) this.buscar();
+    },
+    sair() { clearTimeout(this.tt); },
   };
 
   // ---------- Conversar ----------
@@ -225,13 +262,15 @@
       const ias = rec.ias || {}, cc = ias.claude_code || {}, ol = ias.ollama || {};
       const linhas = [
         ["monitor", "Seu PC", `${rec.apps || 0} programas que eu abro pelo nome`],
-        ["chip", "Claude Code", cc.ok ? "Instalado: eu peço tarefas de programação, arquivos e pesquisa" : "Não instalado"],
+        ["chip", "Claude Code", cc.ok ? "Instalado: só uso quando você diz para passar para o Claude" : "Não instalado"],
         ["chip", "Llama (Ollama)", ol.ok ? `Ligado (${(ol.modelos || []).slice(0, 2).join(", ")})` : ol.instalado ? "Instalado, desligado (eu ligo quando precisar)" : "Não instalado"],
         ["celular", "Celular", "O app do Jarvis no seu celular"],
       ];
       return `<h3 class="sec-t">Qual IA pensa por mim</h3>
         <div class="cfg-grade" style="grid-template-columns:repeat(2,1fr)">${cs.map(card).join("")}</div>
         <p class="mini-t" style="margin:8px 2px 0">Se a escolhida falhar, eu volto sozinho para o Gemini ao vivo.</p>
+        <h3 class="sec-t">Gemini grátis hoje</h3><div class="cartao" style="padding:12px 16px" id="uso-ia"><span class="mini-t">Contando…</span></div>
+        <p class="mini-t" style="margin:8px 2px 0">São dois Geminis diferentes. <b>O que me faz pensar é a API gratuita</b>: usa a sua chave do Google AI Studio e tem limite por dia, contado aqui. <b>O aplicativo Gemini</b> (gemini.google.com) é o site de conversa: tem o limite dele, à parte, e eu só uso se você pedir “pergunta no Gemini”. Assinar o aplicativo não aumenta o limite da API.</p>
         <h3 class="sec-t">O que eu tenho à disposição <button class="chip" id="rec-atualizar" style="margin-left:auto">${ic("seta")} Atualizar</button></h3>
         <div class="cartao" style="padding:4px 16px">${linhas.map(([i, n, t]) => ajuste(n, t, "")).join("")}</div>
         <h3 class="sec-t">Suas contas</h3>
@@ -243,8 +282,17 @@
           ${ajuste("Voz ao vivo", "A voz do Gemini ao vivo.", `<div class="chips">${["Charon", "Orus", "Puck", "Fenrir", "Kore", "Aoede"].map((v) => `<button class="chip ${(c.voz_live || "Charon") === v ? "on" : ""}" data-vlive="${v}">${v}</button>`).join("")}</div>`)}
           ${ajuste("Testar", "Mando um “oi” e a resposta aparece na ilha.", `<button class="botao sec" id="testar">${ic("play")} Testar</button>`)}</div>`;
     },
+    async uso() {
+      const u = await J.api.get("/api/uso_ia").catch(() => null), el = $("#uso-ia"); if (!el) return;
+      if (!u) { el.innerHTML = '<span class="mini-t">Não consegui contar agora.</span>'; return; }
+      const hora = new Date(u.vira * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      el.innerHTML = `<div class="t"><b>${u.pedidos} ${u.pedidos === 1 ? "pedido" : "pedidos"}</b> <span class="mini-t">${u.tokens.toLocaleString("pt-BR")} tokens. A conta do Google zera às ${hora}.</span></div>
+        ${u.modelos.map((m) => `<div class="uso-l"><span>${h(m.modelo)}</span><span class="mini-t">${m.pedidos}${m.limite ? " de " + m.limite : ""}${m.falhas ? `, ${m.falhas} falharam` : ""}</span>${m.limite ? `<div class="tr-barra"><i style="width:${Math.min(100, 100 * m.pedidos / m.limite)}%"></i></div>` : ""}</div>`).join("")}
+        ${u.descansando.length ? `<div class="mini-t" style="margin-top:6px">Descansando: ${u.descansando.map((d) => `${h(d.modelo)} (${h(d.motivo)}) até ${new Date(d.ate * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`).join("; ")}. Enquanto isso uso outro modelo.</div>` : ""}`;
+    },
     montar() {
       const corpo = $("#corpo");
+      this.uso();
       corpo.onclick = async (e) => {
         const u = e.target.closest("[data-usar]"); if (u) { await salvarCfg("cerebro", { principal: u.dataset.usar }); S.d._.cerebros.forEach((x) => x.em_uso = x.id === u.dataset.usar); redesenhar(); }
         const vl = e.target.closest("[data-vlive]"); if (vl) { salvarCfg("cerebro", { voz_live: vl.dataset.vlive }); redesenhar(); }
@@ -276,12 +324,13 @@
   };
 
   // ---------- Voz ----------
+  const escutaTxt = (e) => ({ ouvindo: "Ouvindo agora.", preparando: "Preparando o ouvido… na primeira vez baixa 480 MB.", erro: `Não consegui ouvir: ${h((e || {}).erro || "")}. Tento de novo sozinho.` }[(e || {}).estado] || "Ligando…");
   PG.voz = {
     html() {
       const a = S.d.ajustes;
       const mv = a.modo_voz || "apertar";
       const modo = (k, n) => `<button class="chip ${mv === k ? "on" : ""}" data-modo-voz="${k}">${n}</button>`;
-      return `<div class="cartao" style="padding:4px 18px">${ajuste("Como eu ouço você", { apertar: "Aperte o atalho (ou a ilha) uma vez e fale; eu paro quando você fica quieto.", segurar: "Segure o atalho enquanto fala; soltou, eu respondo.", conversa: "Aperte uma vez e converse: depois que eu respondo, já ouço de novo. Para quando você fica quieto ou aperta o atalho." }[mv], `<div class="chips">${modo("apertar", "Apertar e falar")}${modo("segurar", "Segurar para falar")}${modo("conversa", "Voz ativa")}</div>`)}
+      return `<div class="cartao" style="padding:4px 18px">${ajusteLargo("Como eu ouço você", { apertar: "Aperte o atalho (ou a ilha) uma vez e fale; eu paro quando você fica quieto.", segurar: "Segure o atalho enquanto fala; soltou, eu respondo.", conversa: "Aperte uma vez e converse: depois que eu respondo, já ouço de novo. Para quando você fica quieto ou aperta o atalho.", chamar: `Comece a frase por “${h(S.d.perfil.assistente)}” e eu respondo. O resto eu ignoro: o nome é procurado aqui no PC, sem gravar e sem mandar para a internet. O atalho continua valendo.<br><span id="v-escuta" style="color:var(--texto)">${escutaTxt(S.d._.escuta)}</span>` }[mv], `<div class="chips" style="flex:1 0 100%;margin-top:4px">${modo("apertar", "Apertar e falar")}${modo("segurar", "Segurar para falar")}${modo("conversa", "Voz ativa")}${modo("chamar", "Sempre ouvindo")}</div>`)}
         ${ajuste("Tomar iniciativa", "Quando um trabalho precisa de você (começar, publicar, uma pergunta do Claude), eu falo primeiro e já ouço a sua resposta.", alternar(a.iniciativa !== false, 'data-aj2="iniciativa"'))}
         ${ajuste("Falar as respostas", "Desligado, ele só escreve na ilha. Pelo celular ele sempre fala.", alternar(a.falar, 'data-aj="falar"'))}
         ${ajuste("Microfone", "Qual microfone o Jarvis ouve no PC.", `<select class="campo" id="v-mic" style="width:300px"><option value="">Padrão do Windows</option></select>`)}</div>
@@ -309,11 +358,11 @@
     html() {
       return `<div class="cartao" style="padding:4px 18px">${S.d.rotinas.map((r) => {
         const g = r.gatilho || {};
-        const quando = g.tipo === "hora" ? `Às ${h(g.hora)} · ${(g.dias || []).length === 7 ? "todo dia" : (g.dias || []).join() === "0,1,2,3,4" ? "dias úteis" : (g.dias || []).length + " dias"}` : "Quando você pedir";
+        const quando = g.tipo === "hora" ? `Às ${h(g.hora)} · ${(g.dias || []).length === 7 ? "todo dia" : (g.dias || []).join() === "0,1,2,3,4" ? "dias úteis" : (g.dias || []).length + " dias"}` : g.tipo === "cada" ? `A cada ${g.minutos} minutos` : "Quando você pedir";
         return ajuste(h(r.nome), quando, `<div style="display:flex;gap:8px;align-items:center"><button class="botao sec" data-rodar="${r.id}">${ic("play")} Rodar</button>${alternar(r.ligada, `data-ligar="${r.id}"`)}</div>`);
       }).join("") || '<div class="vazio">Nenhuma rotina.</div>'}</div>
       <button class="botao" id="r-editar" style="margin-top:14px">${ic("raio")} Criar e editar no app</button>
-      <p class="sub">Por voz: “${h(S.d.perfil.assistente)}, bom dia” roda a rotina Bom dia. As de horário rodam sozinhas, uma vez por dia.</p>`;
+      <p class="sub">Por voz: “${h(S.d.perfil.assistente)}, bom dia” roda a rotina Bom dia. Para criar, é só falar: “todo dia útil às 8, abre o e-mail e me diz o tempo”.</p>`;
     },
     montar() {
       $("#corpo").onclick = (e) => {
@@ -491,7 +540,7 @@
       const l = S.lig; if (!l) return `<div class="cartao"><div class="vazio">Olhando…</div></div>`;
       const c = l.chamada, [cls, txt] = LINHA[l.linha] || LINHA.erro;
       const falas = (fs, quem) => fs.map(([q, t]) => `<div class="lig-fala ${q}"><small>${q === "jarvis" ? h(S.d.perfil.assistente) : h(quem)}</small>${h(t)}</div>`).join("");
-      return `<div class="cartao"><div class="rot-topo"><div><b>Ligações do WhatsApp</b><div class="mini-t">Funciona com o PC ligado. Seu microfone não é usado e nada é instalado no Windows.</div></div>${alternar(l.cfg.ligado, 'id="lg-on" aria-label="Ligações do WhatsApp"')}</div>
+      return `<div class="cartao"><div class="rot-topo"><div><b>Ligações do WhatsApp</b><div class="mini-t">Funciona com o PC ligado. Seu microfone não é usado e não precisa instalar nada, nem o VB-CABLE.</div></div>${alternar(l.cfg.ligado, 'id="lg-on" aria-label="Ligações do WhatsApp"')}</div>
         ${l.cfg.ligado ? `<div style="margin-top:12px"><span class="estado-dot ${cls}"><i></i>${h(l.linha === "erro" && l.erro ? "Não abriu: " + l.erro : txt)}</span></div>` : ""}
         ${l.qr ? `<div class="lig-qr"><img src="data:image/png;base64,${l.qr}" alt="QR do WhatsApp"><ol><li>Abra o WhatsApp no celular.</li><li>Vá em Configurações, Aparelhos conectados, Conectar um aparelho.</li><li>Aponte para este código.</li></ol></div>` : ""}
         ${c ? `<div class="lig-agora"><div class="rot-topo"><b>${c.estado === "conversando" ? "Em ligação com" : c.minha ? "Ligando para" : "Está ligando:"} ${h(c.quem)}</b><span class="mini-t">${c.seg ? relogio(c.seg) : ""}</span></div>${falas(c.falas, c.quem)}
@@ -541,8 +590,9 @@
       return m.lista.map((f) => `<div class="cr-item ${f.erro ? "ruim" : ""}" data-f="${h(f.nome)}"><div class="rot-topo"><div class="t"><b>${h(f.nome.replace(/_/g, " "))}</b><div class="mini-t">${h(f.descricao)}</div>
           ${f.exemplo ? `<div class="sub">“${h(S.d.perfil.assistente)}, ${h(f.exemplo[0].toLowerCase() + f.exemplo.slice(1))}”</div>` : ""}${f.cada ? `<div class="mini-t">Roda sozinha a cada ${f.cada} min.</div>` : ""}</div>${alternar(f.ligada, `data-cr="ligar" aria-label="${h(f.nome)}"`)}</div>
         ${f.erro ? `<div class="cr-erro">${h(f.erro)}</div>` : ""}
+        ${(f.permissoes || []).length ? `<div class="cr-perm"><div class="mini-t">Ela pede para ${f.permissoes.map((p) => h(p.texto)).join(" e ")}.</div><button class="botao ${f.permissoes.every((p) => p.ok) ? "sec" : ""}" data-cr="permitir" data-on="${f.permissoes.every((p) => p.ok) ? "" : "1"}">${f.permissoes.every((p) => p.ok) ? "Tirar a permissão" : "Permitir"}</button></div>` : ""}
         ${f.precisa.map((s) => `<form class="cr-chave" data-chave="${h(s.nome)}"><label class="mini-t">${h(s.texto)}</label><div class="linha-campo"><input class="campo" type="password" autocomplete="off" placeholder="${s.tem ? "Guardada. Cole outra para trocar" : h(s.nome)}" aria-label="${h(s.nome)}"><button class="botao sec">Guardar</button></div></form>`).join("")}
-        <div class="acoes-c"><button class="link" data-cr="mudar">${f.erro ? "Pedir conserto para a IA" : "Mudar com a IA"}</button><button class="link" data-cr="tirar">Mandar para a Lixeira</button></div></div>`).join("")
+        <div class="acoes-c"><button class="link" data-cr="mudar">${f.erro ? "Pedir conserto para a IA" : "Mudar com a IA"}</button>${(f.versoes || []).length ? `<button class="link" data-cr="voltar">Voltar à versão de ${h(f.versoes[0].quando)}</button>` : ""}<button class="link" data-cr="tirar">Mandar para a Lixeira</button></div></div>`).join("")
         || '<div class="vazio">As funções que você criar aparecem aqui.</div>';
     },
     html() {
@@ -550,11 +600,12 @@
       return `<div class="cartao"><ol class="cr-passos">
           <li><b>${c ? `O que mudar em “${h(c.replace(/_/g, " "))}”?` : "Diga o que você quer"}</b>${c ? ' <button class="link" id="cr-nova">criar outra nova</button>' : ""}
             <textarea class="campo" id="cr-ideia" rows="3" maxlength="4000" placeholder="${c ? "Ex.: quero que avise também no celular." : "Ex.: quero que ele diga que horas passa o próximo ônibus da linha 875A no meu ponto."}">${h(this.ideia)}</textarea>
-            <button class="botao" id="cr-copiar">Copiar o pedido para a IA</button></li>
+            <div class="acoes-c"><button class="botao" id="cr-sozinho">${c ? "Mudar para mim" : "Fazer para mim"}</button><button class="botao sec" id="cr-copiar">Copiar o pedido para a IA</button></div>
+            <div class="mini-t">“${c ? "Mudar" : "Fazer"} para mim” usa o Gemini grátis: escreve, testa e guarda. Se preferir outra IA, copie o pedido e siga os passos 2 e 3.</div></li>
           <li><b>Cole na IA que você usa</b><div class="mini-t">ChatGPT, Claude, Gemini, qualquer uma. O pedido já ensina para ela como o ${h(S.d.perfil.assistente)} funciona.</div></li>
           <li><b>Copie a resposta e cole aqui</b><textarea class="campo" id="cr-cod" rows="3" spellcheck="false" placeholder="Cole a resposta inteira da IA"></textarea>
             <button class="botao" id="cr-por">Colocar no ${h(S.d.perfil.assistente)}</button><div class="cr-msg" id="cr-msg" role="status"></div></li></ol>
-          <div class="mini-t">Uma função é um programa e pode mexer no seu PC. Coloque só as que você pediu para a sua IA ou de quem você confia.</div></div>
+          <div class="mini-t">Cada função roda isolada: não alcança suas senhas nem suas pastas. Se ela precisar de mais, aparece um botão Permitir aqui embaixo.</div></div>
         <div class="cartao" style="margin-top:14px"><h3>Suas funções</h3><div id="cr-lista">${this.lista()}</div></div>
         <div class="cartao" style="margin-top:14px;padding:4px 18px">${ajuste("Usa Claude Code, Cursor ou parecido?", "Abra a pasta do Jarvis nele e peça. As instruções para a IA já estão lá, no arquivo AGENTS.md, e ela também consegue mudar o visual e o resto.", `<button class="botao sec" id="cr-pasta">Abrir a pasta</button>`)}
         ${ajuste("Pode mudar à vontade", h(S.d._.criador) + ". " + h(S.d._.licenca), "")}</div>`;
@@ -581,10 +632,18 @@
         redesenhar();
         msg(f.erro ? "Coloquei, mas ela tem um erro. Copie o pedido de novo: ele já leva o erro para a IA consertar." : `Pronto, já sei fazer. ${f.exemplo ? `Peça: “${f.exemplo}”` : ""}`, !f.erro);
       };
+      $("#cr-sozinho").onclick = async (e) => {
+        const b = e.currentTarget, c = this.consertar; if (!this.ideia.trim()) { $("#cr-ideia").focus(); return; }
+        b.disabled = true; b.textContent = "Escrevendo e testando…";
+        const r = await manda("inventar", { ideia: this.ideia, nome: c }); if (r.ok) { this.ideia = ""; this.consertar = ""; }
+        if (S.pagina !== "criar") return; redesenhar(); msg(r.ok ? r.texto : r.erro, r.ok);
+      };
       $("#cr-pasta").onclick = () => manda("abrir");
       $("#cr-lista").onclick = async (e) => {
         const b = e.target.closest("[data-cr]"); if (!b) return; const nome = b.closest("[data-f]").dataset.f, a = b.dataset.cr;
         if (a === "ligar") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); await manda("ligar", { nome, on }); }
+        if (a === "permitir") { await manda("permitir", { nome, on: !!b.dataset.on }); $("#cr-lista").innerHTML = this.lista(); }
+        if (a === "voltar") { const r = await manda("voltar", { nome }); $("#cr-lista").innerHTML = this.lista(); msg(r.ok ? r.texto : r.erro, r.ok); }
         if (a === "mudar") { this.consertar = nome; redesenhar(); $("#cr-ideia").focus(); }
         if (a === "tirar") { const r = await manda("tirar", { nome }); $("#cr-lista").innerHTML = this.lista(); if (!r.ok) msg(r.erro); }
       };
@@ -598,6 +657,67 @@
     sair() { clearInterval(this.tt); },
   };
 
+  // ---------- O que ele faz sozinho ----------
+  PG.autonomia = {
+    est: null,
+    html() {
+      const c = this.est && this.est.config;
+      if (!c) return `<div class="cartao"><div class="vazio">O núcleo dos trabalhos está ligando…</div></div>`;
+      const nomes = { olhar: "Só olha", perguntar: "Pergunta antes", equilibrado: "Equilibrado", solto: "Solto" };
+      return `<div class="niveis" role="radiogroup" aria-label="Autonomia">${Object.entries(this.est.niveis).map(([k, d]) => `<button class="nivel ${c.autonomia === k ? "on" : ""}" role="radio" aria-checked="${c.autonomia === k}" data-nivel="${k}"><b>${nomes[k] || k}</b><span>${h(d)}</span></button>`).join("")}</div>
+        <p class="mini-t" style="margin:10px 2px 0">Pagar, publicar, mandar mensagem, apagar e mexer no Windows pedem o seu sim em todos os níveis.</p>
+        <div class="cartao" style="padding:4px 18px;margin-top:14px">
+        ${ajuste("Tempo de cada trabalho", "Passou disso, eu paro, guardo tudo e aviso. Zero tira o limite.", `<span class="campo-un"><input class="campo" type="number" min="0" max="1440" step="10" data-lim="limite_min" value="${c.limite_min}" aria-label="Minutos por trabalho"> min</span>`)}
+        ${ajuste("Gasto de cada trabalho", "Quanto o Claude Code pode usar num trabalho só. Zero deixa só o limite do mês.", `<span class="campo-un">US$ <input class="campo" type="number" min="0" step="0.5" data-lim="limite_usd" value="${c.limite_usd}" aria-label="Dólares por trabalho"></span>`)}
+        ${ajuste("Trabalhos ao mesmo tempo", "", `<input class="campo" style="width:80px" type="number" min="1" max="6" data-lim="max_paralelo" value="${c.max_paralelo}" aria-label="Trabalhos ao mesmo tempo">`)}
+        ${ajuste("Consertar sozinho", "Se um trabalho parar com erro, tento de outro jeito uma vez antes de te chamar.", alternar(c.consertar, 'data-nuc="consertar"'))}
+        ${ajuste("Vigiar o PC", "Aviso se o disco estiver acabando, a memória lotar ou um programa travar.", alternar(S.d.ajustes.vigia !== false, "data-vigia"))}</div>
+        <div class="cartao" style="padding:4px 18px;margin-top:14px">${ajuste("Parar tudo agora", "Trabalhos, mãos no PC, funções, ligação e celular ao vivo. Também: “para tudo” ou Ctrl + Alt + P.", `<button class="botao perigo" id="au-parar">Parar tudo</button>`)}</div>`;
+    },
+    async montar(el, re) {
+      const guarda = async (v) => { const r = await J.api.post("/api/nucleo/config", v).catch(() => null); if (r && r.config) this.est.config = r.config; else await this.buscar(); };
+      $("#corpo").onclick = async (e) => {
+        const n = e.target.closest("[data-nivel]"); if (n) { await guarda({ autonomia: n.dataset.nivel }); return redesenhar(); }
+        const b = e.target.closest("[data-nuc]"); if (b) { const on = !b.classList.contains("on"); b.classList.toggle("on", on); return guarda({ [b.dataset.nuc]: on }); }
+        const v = e.target.closest("[data-vigia]"); if (v) { const on = !v.classList.contains("on"); v.classList.toggle("on", on); S.d.ajustes.vigia = on; return J.api.post("/api/ajustes", { vigia: on }); }
+        const p = e.target.closest("#au-parar"); if (p) { p.disabled = true; const r = await J.api.post("/api/parar_tudo", {}).catch(() => ({ texto: "Não consegui falar com o Jarvis." })); p.textContent = r.texto; }
+      };
+      $("#corpo").onchange = (e) => { const i = e.target.closest("[data-lim]"); if (i) guarda({ [i.dataset.lim]: Number(i.value) || 0 }); };
+      if (!re) { await this.buscar(); if (S.pagina === "autonomia") redesenhar(); }
+    },
+    async buscar() { this.est = await J.api.get("/api/nucleo/estado").catch(() => null); },
+  };
+
+  // ---------- Ao vivo na tela ----------
+  PG.piloto = {
+    html() {
+      const c = S.d.piloto;
+      const vel = [["calmo", "Com calma", "Dá para acompanhar cada movimento."], ["normal", "Normal", "O equilíbrio de sempre."], ["rapido", "Rápido", "Vai direto ao ponto."]];
+      const cores = ["", "#5CE1FF", "#FFD447", "#FF9A3D", "#FF5D62", "#5BE38A", "#FF7BD0", "#B18CFF"];
+      return `<div class="cartao" style="padding:4px 18px">${ajuste("Entrar na tela agora", "Depois é só falar ou escrever na ilha. Também: Ctrl + Alt + L, ou “fica ao vivo na minha tela”.", `<button class="botao" id="pi-ir">Entrar</button>`)}</div>
+        <div class="niveis" role="radiogroup" aria-label="Velocidade" style="margin-top:14px;grid-template-columns:repeat(3,1fr)">${vel.map(([k, n, d]) => `<button class="nivel ${c.velocidade === k ? "on" : ""}" role="radio" aria-checked="${c.velocidade === k}" data-vel="${k}"><b>${n}</b><span>${d}</span></button>`).join("")}</div>
+        <div class="cartao" style="padding:4px 18px;margin-top:14px">
+        ${ajuste("Responder com voz", "Desligado, ele só escreve na ilha.", alternar(c.voz, 'data-pi="voz"'))}
+        ${ajuste("Entrar com o microfone aberto", "Desligado, você escreve; o botão da ilha ou Ctrl + Espaço abre quando quiser.", alternar(c.microfone, 'data-pi="microfone"'))}
+        ${ajuste("Cor do cursor e dos desenhos", "", `<div style="display:flex;gap:7px" role="radiogroup" aria-label="Cor">${cores.map((k) => `<button data-cor="${k}" role="radio" aria-checked="${c.cor === k}" aria-label="${k || "Cor dos olhos do Jarvis"}" title="${k ? "" : "Igual aos olhos dele"}" style="width:24px;height:24px;border-radius:50%;border:0;cursor:pointer;background:${k || S.d.mascote.olhos};box-shadow:${c.cor === k ? "0 0 0 2px var(--fundo, #111), 0 0 0 4px currentColor" : "none"};${k ? "" : "outline:1px dashed currentColor;outline-offset:-5px"}"></button>`).join("")}</div>`)}</div>
+        <div class="cartao" style="margin-top:14px"><h3>Seu jeito de trabalhar</h3><p class="mini-t" style="margin:2px 0 8px">O que ele deve saber sempre que entrar na tela.</p>
+        <textarea class="campo" id="pi-inst" rows="3" maxlength="1500" style="width:100%;box-sizing:border-box;resize:vertical" placeholder="Ex.: uso o Chrome, salvo tudo na pasta Clientes">${h(c.instrucoes)}</textarea></div>
+        <div class="cartao" style="margin-top:14px"><h3>Janelas que ele nunca vê</h3><p class="mini-t" style="margin:2px 0 8px">Parte do nome, separado por vírgula. Ficam pretas para ele. Cofres de senha já ficam.</p>
+        <input class="campo" id="pi-esc" maxlength="400" style="width:100%;box-sizing:border-box" placeholder="Ex.: banco, WhatsApp, fotos" value="${h(c.esconder)}"></div>
+        <p class="mini-t" style="margin:12px 2px 0">Enquanto ele está na tela, a imagem dela e o som do microfone vão para o Gemini, do Google, com a sua chave; no plano grátis o Google pode usar isso para melhorar os produtos dele. O Jarvis não grava nada. Mandar, publicar e apagar pedem o seu sim, e pagar é sempre você que aperta.</p>`;
+    },
+    montar() {
+      $("#corpo").onclick = async (e) => {
+        const v = e.target.closest("[data-vel]"); if (v) { await salvarCfg("piloto", { velocidade: v.dataset.vel }); return redesenhar(); }
+        const k = e.target.closest("[data-cor]"); if (k) { await salvarCfg("piloto", { cor: k.dataset.cor }); return redesenhar(); }
+        const a = e.target.closest("[data-pi]"); if (a) { const on = !a.classList.contains("on"); a.classList.toggle("on", on); return salvarCfg("piloto", { [a.dataset.pi]: on }); }
+        if (e.target.closest("#pi-ir")) { const r = await J.api.post("/api/piloto", { acao: "comecar" }).catch(() => ({})); if (r.ok) J.api.post("/api/host", { cmd: "esconder_config" }); }
+      };
+      $("#pi-inst").onchange = (e) => salvarCfg("piloto", { instrucoes: e.target.value.trim() });
+      $("#pi-esc").onchange = (e) => salvarCfg("piloto", { esconder: e.target.value.trim() });
+    },
+  };
+
   // ---------- Atalhos ----------
   PG.atalhos = {
     html() {
@@ -605,7 +725,7 @@
       const ops = [["ctrl+space", "Ctrl + Espaço"], ["ctrl+alt+j", "Ctrl + Alt + J"], ["f9", "F9"], ["pagedown", "PageDown"]];
       const linha = (tecla, o) => `<div class="linha"><kbd class="chip" style="display:inline-flex;align-items:center">${tecla}</kbd><div class="t">${o}</div></div>`;
       return `<div class="cartao" style="padding:4px 18px">${ajuste("Falar com o Jarvis", "Aperte uma vez para ele ouvir. Se ele estiver falando, corta e já ouve.", `<select class="campo" id="at-falar" style="width:200px">${ops.map(([k, n]) => `<option value="${k}" ${a.atalho === k ? "selected" : ""}>${n}</option>`).join("")}</select>`)}</div>
-        <div class="ajustes-grade" style="margin-top:14px"><div class="cartao"><h3>No app</h3>${linha("Esc", "Guarda o app na ilha")}${linha("Ctrl K", "Ir para qualquer tela")}${linha("Clique na ilha", "Abre o app")}${linha("Mouse na ilha", "Mostra o microfone")}</div>
+        <div class="ajustes-grade" style="margin-top:14px"><div class="cartao"><h3>No app</h3>${linha("Esc", "Guarda o app na ilha")}${linha("Ctrl K", "Ir para qualquer tela")}${linha("Clique na ilha", "Abre o app")}${linha("Mouse na ilha", "Mostra o microfone")}${linha("Ctrl Alt L", "Entra e sai da sua tela, ao vivo")}${linha("Esc Esc", "Para o Jarvis na tela")}${linha("Ctrl Alt P", "Para tudo que ele está fazendo")}</div>
         <div class="cartao"><h3>Frases que funcionam</h3>${[...(S.d._.jarvis_x ? ["quem me mandou mensagem hoje?", "manda no WhatsApp pro Pedro que já tô indo"] : []), "tenho e-mail novo?", "liga para a oficina e pergunta se ficou pronto", "quem me ligou hoje?", "acha o contrato no meu Drive", "o que tenho na agenda amanhã?", "anota no Obsidian que…", "acha o arquivo do contrato", "bom dia (roda a rotina)", "verifica meu PC"].map((f) => `<div class="linha"><span class="mini-t">“${h(S.d.perfil.assistente)}, ${h(f)}”</span></div>`).join("")}</div></div>`;
     },
     montar() { $("#at-falar").onchange = (e) => { S.d.ajustes.atalho = e.target.value; J.api.post("/api/ajustes", { atalho: e.target.value }); lado(); }; },
@@ -617,6 +737,8 @@
       return `<div class="cartao" style="padding:4px 18px">
         ${ajuste(`Jarvis Ilha ${h(S.d._.versao)}`, `<b class="credito">${h(S.d._.criador)}</b>${h(S.d._.licenca)}${S.d._.jarvis_x ? "<br>Usa a mesma chave, o WhatsApp e o rosto do Jarvis X." : ""}`, `<button class="botao sec" id="m-site">Ver no GitHub</button>`)}
         ${ajuste("Seus dados", `Ficam só neste PC: ${h(S.d._.pasta_dados)}`, `<button class="botao sec" id="m-dados">Abrir a pasta</button>`)}
+        ${ajuste("Cópia de segurança", "Todo dia guardo uma, sem senhas. Voltar troca memória, conversas e ajustes pelos daquele dia; o de agora fica guardado antes.", `<button class="botao sec" id="m-copia">Fazer uma agora</button>`)}
+        <div id="m-copias"></div>
         ${ajuste("Boas-vindas", "Mostra de novo como eu funciono, passo a passo.", `<button class="botao sec" id="m-boas">Ver de novo</button>`)}
         ${ajuste("Tema", "", `<div class="chips"><button class="chip ${S.d.ajustes.tema !== "claro" ? "on" : ""}" data-tema="escuro">${ic("lua")} Escuro</button><button class="chip ${S.d.ajustes.tema === "claro" ? "on" : ""}" data-tema="claro">${ic("sol")} Claro</button></div>`)}
         ${ajuste("Abrir o app", "", `<button class="botao sec" id="m-app">Abrir</button>`)}
@@ -626,6 +748,14 @@
       $("#corpo").onclick = (e) => {
         const t = e.target.closest("[data-tema]"); if (t) { S.d.ajustes.tema = t.dataset.tema; J.api.post("/api/ajustes", { tema: t.dataset.tema }); J.aplicarTema(S.d.ajustes, S.d.mascote); redesenhar(); }
       };
+      const copias = (r) => { const el = $("#m-copias"); if (el && r) el.innerHTML = (r.erro ? `<div class="cr-erro">${h(r.erro)}</div>` : "") + (r.lista || []).slice(0, 8).map((c) => `<div class="copia-l"><span>${h(c.quando)}</span><span class="mini-t">${h(c.motivo)}</span><button class="link" data-voltar="${h(c.nome)}">Voltar para esta</button></div>`).join(""); };
+      const copia = (c) => J.api.post("/api/copia", c).catch(() => ({ erro: "Não consegui falar com o Jarvis." }));
+      copia({ acao: "lista" }).then(copias);
+      $("#m-copia").onclick = async (e) => { e.currentTarget.disabled = true; copias(await copia({ acao: "fazer" })); $("#m-copia").disabled = false; };
+      $("#m-copias").onclick = async (e) => {
+        const b = e.target.closest("[data-voltar]"); if (!b) return;
+        if (!b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = "Clique de novo para voltar"; setTimeout(() => { if (b.isConnected) { delete b.dataset.certeza; b.textContent = "Voltar para esta"; } }, 4000); return; }
+        const r = await copia({ acao: "voltar", nome: b.dataset.voltar }); await recarregar(); copias(r); };
       $("#m-boas").onclick = () => J.api.post("/api/host", { cmd: "abrir_app", pagina: "boas" });
       $("#m-site").onclick = () => J.api.post("/api/abrir", { alvo: S.d._.site });
       $("#m-dados").onclick = () => J.api.post("/api/meus_dados", {});
@@ -643,6 +773,8 @@
   // ---------- eventos ao vivo ----------
   J.eventos(async (ev) => {
     if (!S.d) return;
+    if (ev.tipo === "escuta") { S.d._.escuta = ev; const x = $("#v-escuta"); if (x) x.innerHTML = escutaTxt(ev); }
+    if (ev.tipo === "ajustes" && ev.modo_voz !== S.d.ajustes.modo_voz) { S.d.ajustes.modo_voz = ev.modo_voz; if (S.pagina === "voz") redesenhar(); }
     if (ev.tipo === "ilha") {
       const nomes = { ouvindo: "Ouvindo", pensando: "Pensando", falando: "Falando", trabalhando: "Trabalhando" };
       $("#eu-status span").textContent = nomes[ev.modo] || "Pronto";

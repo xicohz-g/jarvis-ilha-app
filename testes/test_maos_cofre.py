@@ -214,6 +214,7 @@ class G:
     def pedir(self, tipo, titulo, detalhe=""): self.pedidos.append((tipo, titulo)); return self.sim, self.resp
     def perguntar(self, t): return "123"
     def parar(self): return self.n >= self.para
+    def recados(self): return []
 
 
 def _rodar(acoes, sup, g, **k):
@@ -233,7 +234,7 @@ ABRE = {"acao": "abrir_site", "url": "https://site.com"}
 def test_operador_chega_no_pronto(pasta):
     s, g = SupFalsa({(10, 10): "Ver mais"}), G()
     r, _ = _rodar([ABRE, {"acao": "clicar", "x": 10, "y": 10}, {"acao": "pronto", "resultado": "42"}], s, g)
-    assert r == {"ok": True, "resultado": "42"} and not g.pedidos
+    assert r == {"ok": True, "resultado": "42", "passos": "abrir site https://site.com > clicar"} and not g.pedidos
 
 
 @pytest.mark.parametrize("nome,tipo", [("Enviar", "acao"), ("Finalizar compra", "pagar"), ("Excluir conta", "acao"),

@@ -139,7 +139,7 @@ def test_portao_exige_token(ligado):
 
 
 def test_do_pedido_a_entrega(ligado):
-    st, d = _req(ligado["porta"], "POST", "/portao", {"texto": "faz um site de pizzaria", "origem": "celular"})
+    st, d = _req(ligado["porta"], "POST", "/portao", {"texto": "faz um site de pizzaria", "origem": "celular", "quem": "claude_code"})
     tid = d["tarefa"]["id"]
     a = _esperar(lambda: fila.aprovacoes_pendentes(tid))[0]
     assert a["tipo"] == "comecar" and fila.pegar(tid)["estado"] == "aguardando_sim"
@@ -159,7 +159,7 @@ def test_do_pedido_a_entrega(ligado):
 
 
 def test_dono_diz_nao_para_comecar(ligado):
-    t = gerente.receber("faz um site", esperar=True)
+    t = gerente.receber("faz um site", esperar=True, quem="claude_code")
     a = fila.aprovacoes_pendentes(t["id"])[0]
     gerente.decidir(a["id"], False)
     assert fila.pegar(t["id"])["estado"] == "cancelada"
@@ -167,7 +167,7 @@ def test_dono_diz_nao_para_comecar(ligado):
 
 def test_publicar_pede_sim_pelo_mcp(ligado):
     gerente.salvar_config(confirmar_inicio=False)
-    t = gerente.receber("site PUBLICAR", esperar=True)
+    t = gerente.receber("site PUBLICAR", esperar=True, quem="claude_code")
     a = _esperar(lambda: [x for x in fila.aprovacoes_pendentes(t["id"]) if x["tipo"] == "permissao"])[0]
     assert "publicar" in a["titulo"] and "git push" in a["detalhe"]
     gerente.decidir(a["id"], True)
@@ -178,7 +178,7 @@ def test_publicar_pede_sim_pelo_mcp(ligado):
 
 def test_publicar_negado(ligado):
     gerente.salvar_config(confirmar_inicio=False)
-    t = gerente.receber("site PUBLICAR", esperar=True)
+    t = gerente.receber("site PUBLICAR", esperar=True, quem="claude_code")
     a = _esperar(lambda: [x for x in fila.aprovacoes_pendentes(t["id"]) if x["tipo"] == "permissao"])[0]
     gerente.decidir(a["id"], False)
     fim = _esperar(lambda: (x := fila.pegar(t["id"]))["estado"] in ("pronta", "falhou") and x)
@@ -187,7 +187,7 @@ def test_publicar_negado(ligado):
 
 def test_pergunta_do_claude_e_retomada(ligado):
     gerente.salvar_config(confirmar_inicio=False)
-    t = gerente.receber("site PERGUNTAR", esperar=True)
+    t = gerente.receber("site PERGUNTAR", esperar=True, quem="claude_code")
     q = _esperar(lambda: (x := fila.pegar(t["id"]))["estado"] == "esperando_resposta" and x)
     assert q["pergunta_claude"] == "Qual a cor principal?"
     gerente.responder(t["id"], "azul")
@@ -197,7 +197,7 @@ def test_pergunta_do_claude_e_retomada(ligado):
 
 def test_nao_logado_vira_erro_amigavel(ligado):
     gerente.salvar_config(confirmar_inicio=False)
-    t = gerente.receber("site LOGIN", esperar=True)
+    t = gerente.receber("site LOGIN", esperar=True, quem="claude_code")
     fim = _esperar(lambda: (x := fila.pegar(t["id"]))["estado"] in ("pronta", "falhou") and x)
     assert fim["estado"] == "falhou" and "/login" in fim["erro"]
     assert gerente.retomar(t["id"])["ok"] and fila.pegar(t["id"])["estado"] == "na_fila"
@@ -208,7 +208,7 @@ def test_perguntas_do_jarvis_antes_de_mandar(pasta, monkeypatch):
     monkeypatch.setattr(gerente, "REDATOR_LLM", lambda s, p: json.dumps(
         {"titulo": "Loja", "pasta": "", "perguntas": ["Vende o quê?"], "prompt": "Objetivo: loja"}
         if "RESPOSTAS DO DONO" not in p else {"titulo": "Loja", "perguntas": [], "prompt": "Objetivo: loja de roupa"}))
-    t = gerente.receber("faz uma loja", esperar=True)
+    t = gerente.receber("faz uma loja", esperar=True, quem="claude_code")
     assert fila.pegar(t["id"])["estado"] == "perguntando"
     gerente.responder(t["id"], "roupa")
     t2 = _esperar(lambda: (x := fila.pegar(t["id"]))["estado"] == "aguardando_sim" and x)

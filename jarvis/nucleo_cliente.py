@@ -41,6 +41,11 @@ def post(caminho: str, corpo: dict | None = None, timeout: float = 30) -> dict:
     return _pedido("POST", caminho, corpo, timeout)
 
 
+def abrir(caminho: str, timeout: float = 30):
+    """Resposta que não acaba (a tela do celular): quem chama lê aos pedaços e fecha."""
+    return urllib.request.urlopen(urllib.request.Request(URL + caminho, headers={"X-Jarvis-Token": _token()}), timeout=timeout)
+
+
 def vivo() -> bool:
     try:
         with urllib.request.urlopen(URL + "/saude", timeout=2) as r:

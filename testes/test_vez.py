@@ -202,7 +202,6 @@ def _vivo(monkeypatch, *roteiro):
     monkeypatch.setattr(cerebro, "_contexto", lambda *a: {})
     monkeypatch.setattr(aovivo.ferramentas, "SISTEMA", "oi")
     monkeypatch.setattr(aovivo.ferramentas, "ias_disponiveis", lambda: [])     # procurar os programas do PC leva segundos sem o mapa pronto
-    monkeypatch.setattr(aovivo, "_descanso", {})
     monkeypatch.setattr(aovivo, "PRIMEIRO_SINAL", 0.4)
     monkeypatch.setattr(aovivo, "DEPOIS_DA_FERRAMENTA", 0.4)
     return tentativas

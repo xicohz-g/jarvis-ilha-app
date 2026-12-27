@@ -139,6 +139,41 @@ class Dedos : AccessibilityService() {
         return "Tela agora (app $app):\n" + vistos.joinToString("\n")
     }
 
+    /**
+     * Tudo o que está na tela, com o lugar de cada coisa (0 a 1000), a janela de cima primeiro: assim o Jarvis confere o que tem
+     * embaixo do dedo antes de tocar, e um aviso por cima do app não passa por botão dele. O que está em campo de senha nunca sai.
+     */
+    fun itens(): String {
+        val (w, h) = Espelho.tela(this)
+        val out = org.json.JSONArray(); val r = Rect()
+        val raizes = windows.sortedByDescending { it.layer }.mapNotNull { it.root }.ifEmpty { listOfNotNull(rootInActiveWindow) }
+        for (raiz in raizes) for (n in todos(raiz)) {
+            if (!n.isVisibleToUser || out.length() >= 500) continue
+            val t = (n.text ?: n.contentDescription)?.toString()?.trim()?.replace('\n', ' ').orEmpty().take(200)
+            val fl = (if (n.isEditable) "c" else "") + (if (n.isClickable) "b" else "") + (if (n.isPassword) "s" else "") + (if (n.isFocused) "f" else "")
+            if (t.isEmpty() && fl.isEmpty()) continue
+            n.getBoundsInScreen(r)
+            out.put(org.json.JSONArray().put(if (n.isPassword) "" else t).put(fl).put(r.left * 1000 / w).put(r.top * 1000 / h).put(r.right * 1000 / w).put(r.bottom * 1000 / h).put(n.packageName?.toString().orEmpty()))
+        }
+        return org.json.JSONObject().put("app", rootInActiveWindow?.packageName?.toString().orEmpty())
+            .put("bloqueado", getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked).put("itens", out).toString()
+    }
+
+    /** Na tela de informações do app: 1 fechou, 0 já estava fechado, -1 não achei o botão. */
+    fun forcarParada(): Int {
+        val nomes = listOf("forcar parada", "forcar interrupcao", "forcar a parada", "forcar fechamento", "force stop", "forzar detencion")
+        fun acha(quais: List<String>) = rootInActiveWindow?.let { x -> todos(x).firstOrNull { n -> n.isVisibleToUser && semAcento((n.text ?: n.contentDescription)?.toString().orEmpty()) in quais } }
+        fun espera(ms: Long, f: () -> AccessibilityNodeInfo?): AccessibilityNodeInfo? { val fim = System.currentTimeMillis() + ms; while (System.currentTimeMillis() < fim) { f()?.let { return it }; Thread.sleep(250) }; return null }
+        val b = espera(6000) { acha(nomes) } ?: return -1
+        var c: AccessibilityNodeInfo? = b
+        while (c != null && !c.isClickable) c = c.parent
+        if (!b.isEnabled || c?.isEnabled == false) return 0
+        if (!clicar(b)) return -1
+        Thread.sleep(500)
+        val ok = espera(3000) { acha(listOf("ok", "sim", "yes")) ?: acha(nomes) } ?: return -1
+        return if (clicar(ok)) { Thread.sleep(600); 1 } else -1
+    }
+
     fun clicar(n0: AccessibilityNodeInfo): Boolean {
         var n: AccessibilityNodeInfo? = n0
         while (n != null && !n.isClickable) n = n.parent
@@ -149,6 +184,50 @@ class Dedos : AccessibilityService() {
         val caminho = android.graphics.Path().apply { moveTo(r.exactCenterX(), r.exactCenterY()) }
         return dispatchGesture(android.accessibilityservice.GestureDescription.Builder()
             .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(caminho, 0, 60)).build(), null, null)
+    }
+
+    /** O mouse e o teclado do PC, na tela que ele está vendo. x e y vêm de 0 a 1. */
+    fun gesto(m: org.json.JSONObject): Pair<Boolean, String> {
+        val (w, h) = Espelho.tela(this)
+        fun px(v: Double) = (v.coerceIn(0.0, 1.0) * (w - 1)).toFloat()
+        fun py(v: Double) = (v.coerceIn(0.0, 1.0) * (h - 1)).toFloat()
+        fun fazer(c: android.graphics.Path, ms: Long) = dispatchGesture(android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(c, 0, ms)).build(), null, null) to "O Android não deixou tocar aí."
+        return when (m.optString("a")) {
+            "tocar" -> fazer(android.graphics.Path().apply { moveTo(px(m.getDouble("x")), py(m.getDouble("y"))) }, 60)
+            "segurar" -> fazer(android.graphics.Path().apply { moveTo(px(m.getDouble("x")), py(m.getDouble("y"))) }, 700)
+            "arrastar" -> {
+                val p = m.getJSONArray("pontos")
+                fazer(android.graphics.Path().apply { for (i in 0 until p.length()) p.getJSONArray(i).let { val x = px(it.getDouble(0)); val y = py(it.getDouble(1)); if (i == 0) moveTo(x, y) else lineTo(x, y) } }, m.optLong("ms", 300).coerceIn(60, 4000))
+            }
+            "tecla" -> tecla(m.optString("tecla"))
+            "texto" -> digitar(m.optString("texto"))
+            else -> false to "Não conheço esse gesto."
+        }
+    }
+
+    private fun campo(): AccessibilityNodeInfo? = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
+
+    private fun tecla(t: String): Pair<Boolean, String> = when (t) {
+        "voltar", "inicio", "recentes", "notificacoes" -> comando(this, t, "", "")
+        "dormir" -> performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) to "O Android não deixou."
+        "enter" -> { val c = campo(); if (c == null) false to "Toque antes no campo onde vai escrever." else c.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id) to "O campo não aceitou o Enter." }
+        "apagar", "del" -> trocar { x, i, f -> if (i != f) Alvo.troca(x, i, f, "") else if (t == "apagar") Alvo.troca(x, maxOf(0, i - 1), i, "") else Alvo.troca(x, i, minOf(x.length, i + 1), "") }
+        else -> false to "Essa tecla só funciona pela Depuração sem fio."
+    }
+
+    private fun digitar(t: String) = trocar { x, i, f -> Alvo.troca(x, i, f, t) }
+
+    /** Escreve onde está o cursor, sem apagar o resto. */
+    private fun trocar(como: (String, Int, Int) -> Pair<String, Int>): Pair<Boolean, String> {
+        val c = campo() ?: return false to "Toque antes no campo onde vai escrever."
+        if (c.isPassword) return false to "Em campo de senha, digite no próprio celular."
+        val x = if (c.isShowingHintText) "" else c.text?.toString().orEmpty()
+        val i = c.textSelectionStart.let { if (it < 0 || it > x.length) x.length else it }; val f = c.textSelectionEnd.let { if (it < i || it > x.length) i else it }
+        val (novo, cursor) = como(x, i, f)
+        val ok = c.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, novo) })
+        if (ok) c.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply { putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, cursor); putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, cursor) })
+        return ok to "O campo não aceitou o texto."
     }
 
     fun tocar(alvo: String): Pair<Boolean, String> {

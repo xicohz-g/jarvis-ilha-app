@@ -39,6 +39,8 @@ class Servico : Service() {
     private lateinit var gestos: Gestos
     private lateinit var maos: Maos
     private lateinit var olho: Olho
+    private lateinit var espelho: Espelho
+    private lateinit var camera: CameraViva
     /** Último quadro da tela ou da webcam do PC, e a última foto: só na memória, nunca em arquivo. A página busca aqui. */
     @Volatile var quadro: ByteArray? = null; private set
     @Volatile var foto: ByteArray? = null; private set
@@ -63,6 +65,7 @@ class Servico : Service() {
         aj = Ajustes(this); avisos = Avisos(this)
         maos = Maos(this); olho = Olho(this)
         con = Conexao(aj, ::mudouLigacao, ::aviso, ::bytes)
+        espelho = Espelho(this, con); camera = CameraViva(this, con)
         voz = Voz(this, aj, con, { JSONObject().put("servico", comMic).put("tela", visivel) }) { m -> tela?.invoke(m); if (m.optString("e") == "estado") mudouVoz() else if (!visivel) vozSemTela(m) }
         gestos = Gestos(this, aj, ::gesto)
         vivo = this
@@ -77,12 +80,13 @@ class Servico : Service() {
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int { frente(visivel); if (aj.pareado) con.ligar(); return START_STICKY }
 
-    override fun onDestroy() { vivo = null; try { unregisterReceiver(pilha) } catch (_: Exception) {}; maos.pararToque(); voz.parar(); con.desligar(); gestos.soltar(); tts?.shutdown(); super.onDestroy() }
+    override fun onDestroy() { vivo = null; try { unregisterReceiver(pilha) } catch (_: Exception) {}; maos.pararToque(); espelho.parar(); camera.parar(); voz.parar(); con.desligar(); gestos.soltar(); tts?.shutdown(); super.onDestroy() }
 
     /** Microfone, câmera e GPS só podem entrar no serviço com o app na tela; depois continuam valendo com ela apagada. */
     private var comMic = false
     private var comOlho = false
     private var comLugar = false
+    private var comTela = false          // mostrando a tela no PC: só depois do sim na pergunta do Android
     fun tem(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
     private fun frente(naTela: Boolean) {
         val novo = Build.VERSION.SDK_INT >= 34
@@ -97,10 +101,47 @@ class Servico : Service() {
             if (m) t = t or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
             if (c) t = t or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
             if (g) t = t or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            if (comTela) t = t or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             startForeground(1, n, t); comMic = m; comOlho = c; comLugar = g; true
         } catch (_: Exception) { false }
         // se a câmera ou o GPS atrapalharem, a voz não pode cair junto
         if (!ligar(mic, cam, gps) && !ligar(mic, false, false)) ligar(false, false, false)
+    }
+
+    // ── a tela deste celular no PC ──
+    /** Abre a pergunta do Android. Com o app fechado e sem "Aparecer sobre outros apps", vai pela notificação. */
+    fun pedirTela() {
+        vibrar(40)
+        val i = Intent(this, Mostrar::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (!visivel) avisos.pedirTela()
+        if (visivel || Settings.canDrawOverlays(this)) try { startActivity(i) } catch (_: Exception) {}
+    }
+
+    fun respondeuTela(codigo: Int, dado: Intent?) {
+        avisos.tirar("tela", 8)
+        if (codigo != android.app.Activity.RESULT_OK || dado == null) return espelho.negou()
+        comTela = true; frente(visivel)            // o Android 14 exige o serviço marcado antes de abrir a projeção
+        espelho.comecar(codigo, dado)
+        if (!espelho.ligado) { comTela = false; frente(visivel) }
+        avisos.fixar(fixa())
+    }
+
+    fun mudouEspelho() { comTela = false; frente(visivel) }
+
+    // ── a câmera deste celular ao vivo no PC ──
+    fun mudouCamera() = avisos.fixar(fixa())
+
+    private fun cameraNoPc(m: JSONObject) {
+        fun nao(t: String) { con.mandar(JSONObject().put("t", "camera").put("e", "naodeu").put("texto", t)) }
+        if (m.optBoolean("on") && !tem(Manifest.permission.CAMERA)) return nao("Falta liberar a câmera no app do Jarvis, em Este celular.")
+        if (m.optBoolean("on") && !comOlho && !visivel) return nao(SO_ABRINDO)
+        camera.recado(m)
+    }
+
+    private fun dedo(m: JSONObject) {
+        val d = Dedos.instancia
+        val (ok, t) = if (d == null) false to BuildConfig.SEM_TELA else try { d.gesto(m) } catch (e: Exception) { false to "O celular não aceitou o toque." }
+        if (!ok) con.mandar(JSONObject().put("t", "espelho").put("e", "naodeu").put("texto", t))
     }
 
     // ── o PC manda no celular ──
@@ -117,7 +158,7 @@ class Servico : Service() {
         .put("contatos", tem(Manifest.permission.READ_CONTACTS) && tem(Manifest.permission.CALL_PHONE))
         .put("lugar", tem(Manifest.permission.ACCESS_FINE_LOCATION) || tem(Manifest.permission.ACCESS_COARSE_LOCATION))
         .put("agenda", tem(Manifest.permission.READ_CALENDAR) && tem(Manifest.permission.WRITE_CALENDAR))
-        .put("recados", Recados.permitido(this)).put("tela", Dedos.ligado(this)).put("abrir", Settings.canDrawOverlays(this))
+        .put("fotos", Galeria.PERMISSOES.all { tem(it) }).put("recados", Recados.permitido(this)).put("tela", Dedos.ligado(this)).put("abrir", Settings.canDrawOverlays(this))
         .put("silencio", getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted || Recados.permitido(this)).put("direto", BuildConfig.DIRETO)
 
     /** Bateria, versão e o que está liberado: o Jarvis precisa saber o que consegue fazer aqui. */
@@ -143,14 +184,31 @@ class Servico : Service() {
         fun feito(ok: Boolean, t: String) { con.mandar(JSONObject().put("t", "feito").put("i", i).put("ok", ok).put("texto", t)) }
         fun mandarFoto(b: ByteArray?, erro: String) {
             if (b == null) return feito(false, erro)
-            foto = b
+            if (!m.optBoolean("quieto")) foto = b
             con.bytes(byteArrayOf(4, (i shr 8).toByte(), i.toByte()) + b); feito(true, "")
-            main.post { vibrar(20); tela?.invoke(JSONObject().put("t", "foto")) }
+            if (!m.optBoolean("quieto")) main.post { vibrar(20); tela?.invoke(JSONObject().put("t", "foto")) }      // no trabalho em vários passos são dezenas
         }
         when (m.optString("acao")) {
             "foto" -> if (!tem(Manifest.permission.CAMERA)) feito(false, "Falta liberar a câmera no app do Jarvis, em Celular.")
-                else olho.foto(m.optBoolean("frente")) { mandarFoto(it, if (comOlho || visivel) "A câmera não abriu. Outro app pode estar usando." else "O Android só libera a câmera depois que o app do Jarvis abre uma vez. Abra e peça de novo.") }
+                else {
+                    val f = m.optBoolean("frente"); val erro = if (comOlho || visivel) "A câmera não abriu. Outro app pode estar usando." else SO_ABRINDO
+                    if (!camera.ligada) olho.foto(f) { mandarFoto(it, erro) }
+                    else if (camera.frente == f) camera.fotografar { mandarFoto(it, erro) }
+                    else camera.emprestar { volta -> olho.foto(f) { volta(); mandarFoto(it, erro) } }
+                }
+            "lanterna" -> if (camera.ligada && !camera.frente) { val l = m.optBoolean("ligar", true); camera.iluminar(l); feito(true, if (l) "Lanterna ligada." else "Lanterna desligada.") }
+                else Thread({ val (ok, t) = maos.executar(m); feito(ok, t) }, "maos").start()
             "print" -> { val d = Dedos.instancia; if (d == null) feito(false, BuildConfig.SEM_TELA) else main.post { d.print { b, e -> mandarFoto(b, e ?: "O print não saiu.") } } }
+            "pegar_arquivo" -> Thread({
+                val a = try { if (Galeria.PERMISSOES.all { tem(it) }) Galeria.achar(this, m.optString("tipo"), m.optString("alvo")) else null } catch (_: Exception) { null }
+                if (a == null) feito(false, if (Galeria.PERMISSOES.all { tem(it) }) "Não achei esse arquivo entre as fotos e os vídeos do celular. Se for documento, abra ele no celular e use Compartilhar, Jarvis." else "Falta liberar Fotos e vídeos no app do Jarvis, em Este celular.")
+                else if (a.tamanho > 60L * 1024 * 1024) feito(false, "${a.nome} tem ${a.tamanho / 1048576} MB, e pela ligação do app vai até 60. Com a Depuração sem fio ligada, vai qualquer tamanho.")
+                else main.post { con.pedir("subir", JSONObject().put("nome", a.nome)) { r ->
+                    val c = r.optJSONObject("d")?.optString("caminho").orEmpty()
+                    if (c.isEmpty()) feito(false, "O PC não aceitou o arquivo.")
+                    else con.subir(c, a.tamanho, { contentResolver.openInputStream(a.uri)!! }) { x -> feito(x.optBoolean("ok"), if (x.optBoolean("ok")) x.optString("arquivo") else x.optString("erro", "O arquivo não subiu.")) }
+                } }
+            }, "galeria").start()
             "baixar" -> try { baixar(m.optString("caminho"), m.optString("nome")); feito(true, "Mandei ${m.optString("nome")} para o celular, na pasta Downloads, em Jarvis.") } catch (e: Exception) { feito(false, "O celular não conseguiu baixar.") }
             else -> Thread({ val (ok, t) = maos.executar(m); feito(ok, t) }, "maos").start()
         }
@@ -176,7 +234,8 @@ class Servico : Service() {
             Voz.E.FALANDO -> "Falando"
             else -> if (pedidos.isNotEmpty()) "Tem algo esperando o seu sim" else if (aj.volume && comMic) "Gesto no volume para falar" else "Toque para abrir"
         }
-        return avisos.fixa(t, x, voz.ativa)
+        if (::camera.isInitialized && camera.ligada) return avisos.fixa("Mostrando a câmera no PC", "Toque em Parar quando quiser", voz.ativa, true)
+        return if (::espelho.isInitialized && espelho.ligado) avisos.fixa("Mostrando a sua tela no PC", "Toque em Parar quando quiser", voz.ativa, true) else avisos.fixa(t, x, voz.ativa)
     }
 
     /** Tela apagada ou em outro app: o que aconteceu com a fala aparece na barra. Antes, um erro ali sumia calado. */
@@ -203,6 +262,7 @@ class Servico : Service() {
     private fun mudouLigacao(e: Conexao.Estado) {
         avisos.fixar(fixa())
         tela?.invoke(estadoLigacao())
+        if (e != Conexao.Estado.LIGADO) { espelho.caiu(); camera.caiu() }
         if (e == Conexao.Estado.LIGADO) { contarSobre(); voz.ligou(); atualizar(); esvaziarFila() } else if (e != Conexao.Estado.PROCURANDO || voz.ativa) voz.caiuALigacao()
     }
 
@@ -224,6 +284,9 @@ class Servico : Service() {
     private fun aviso(m: JSONObject) {
         if (m.optString("t") == "voz") { main.post { voz.evento(m) }; return }
         if (m.optString("t") == "comando") { comando(m); return }
+        if (m.optString("t") == "espelho") { main.post { espelho.recado(m) }; return }
+        if (m.optString("t") == "camera") { main.post { cameraNoPc(m) }; return }
+        if (m.optString("t") == "dedo") { main.post { dedo(m) }; return }
         main.post {
             tela?.invoke(m)
             val d = m.optJSONObject("d") ?: return@post
@@ -285,6 +348,7 @@ class Servico : Service() {
         when (a) {
             "falar" -> gesto("falar")
             "calar" -> voz.parar()
+            "parar_tela" -> { espelho.pararDaqui(); camera.pararDaqui() }
             "sim", "nao" -> quandoLigar { con.pedir("aprovar", JSONObject().put("id", id).put("sim", a == "sim")) { r -> if (r.optBoolean("ok")) resolvido(id) else avisos.pronto(id, "Não consegui responder", r.optString("erro")) } }
             "responder" -> if (texto.isNotBlank()) quandoLigar { con.pedir("responder", JSONObject().put("id", id).put("texto", texto)) { r -> if (r.optBoolean("ok")) respondida(id) else avisos.pergunta(id, "Não chegou. Responda de novo", r.optString("erro")) } }
         }
@@ -374,6 +438,7 @@ class Servico : Service() {
     }
 
     companion object {
+        private const val SO_ABRINDO = "O Android só libera a câmera depois que o app do Jarvis abre uma vez. Abra e peça de novo."
         @Volatile var vivo: Servico? = null; private set
         private val esperando = ArrayList<(Servico) -> Unit>()
 
