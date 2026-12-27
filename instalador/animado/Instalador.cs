@@ -18,7 +18,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-[assembly: AssemblyTitle(Cfg.Nome)] [assembly: AssemblyProduct(Cfg.Nome)] [assembly: AssemblyCompany("Gabriel Yamashita")] [assembly: AssemblyCopyright(Cfg.Autor)] [assembly: AssemblyDescription("Instalador do " + Cfg.Nome)] [assembly: AssemblyVersion(Cfg.Versao + ".0.0")] [assembly: AssemblyFileVersion(Cfg.Versao + ".0.0")]
+[assembly: AssemblyTitle(Cfg.Nome)] [assembly: AssemblyProduct(Cfg.Nome)] [assembly: AssemblyCompany("Gabriel Yamashita")] [assembly: AssemblyCopyright(Cfg.Autor)] [assembly: AssemblyDescription("Instalador do " + Cfg.Nome)] [assembly: AssemblyVersion(Cfg.VersaoWin)] [assembly: AssemblyFileVersion(Cfg.VersaoWin)]
 
 static partial class Cfg
 {
